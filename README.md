@@ -1,115 +1,254 @@
-# 智溯医影 —— 移动影像学习与训练工作台（Demo）
+<div align="center">
 
-面向医学专业学生的医学影像**结构识别与轮廓勾画**训练软件。第一版聚焦**脑部海马**：在真实 MRI 切片上自主勾画整个海马 → 按需查看相似参考病例 → 提交 → 与数据集标准标注逐像素对照 → 查看规则反馈 → 加入错题本并再次练习。
+# 智溯医影
 
-> 定位：教学辅助软件，**不提供临床诊断结论**。所有分数只反映学生轮廓与数据集标准标注的重叠一致性。
+### 让每一次阅片，都成为理解的开始。
 
-![首页](docs/screenshots/01_home_empty_desktop.png)
+面向医学专业学生的影像学习与轮廓勾画训练平台
 
-![训练工作台](docs/screenshots/03_workbench_desktop.png)
+**真实 MRI · 自主勾画 · 相似病例参考 · 逐像素反馈**
 
-## 功能一览
+<sub>React 18 &nbsp; / &nbsp; TypeScript &nbsp; / &nbsp; FastAPI &nbsp; / &nbsp; SQLite</sub>
 
-| 模块 | 已实现内容 |
-|---|---|
-| 界面 | 深色国际化设计：左侧分支树形目录（展开时绘出连接线、当前页高亮，手机上为抽屉）；首页聚光灯色彩网格（指针附近卡片显色），插图来自参考库真实切片 |
-| 真实数据 | MSD Task04_Hippocampus（260 个带标签三维 MRI），自动下载、SHA-256 校验、安全解压、配对与方向校验、RAS 规范化 |
-| 题库 | 104 道题（65 练习 + 39 测验），每题 3 张矢状面目标切片；未完成/已完成/收藏/错题筛选 |
-| 训练工作台 | 真实切片、切片切换、缩放/平移/双指缩放、窗宽窗位、鼠标与触屏绘制、画笔/橡皮/撤销/重做/清空、笔刷大小、轮廓显隐、草稿自动保存与恢复 |
-| 相似检索 | 归一化灰度 + HOG 特征、余弦相似度、Top-K；只用查询切片影像强度，排除当前影像，检索库仅为学习参考库 |
-| 分级提示 | 提示一（相似切片无轮廓）→ 提示二（参考轮廓）→ 提示三（教师观察要点），使用记录区分自主/辅助作答 |
-| 结果反馈 | 原图 / 学生掩膜 / 标准掩膜 / 叠加对照（正确覆盖、漏画、多画），Dice、IoU、mm² 面积差，9 条可追溯的规则反馈 |
-| 学习记录 | 历史作答、Dice 趋势、同题前后对比、错题本、基于真实记录的复习推荐（显示理由） |
-| 教师管理 | 数据导入状态、题目发布/停用、教学说明编辑、答案标签预览与切换、候选标签生成/导入/编辑/确认/驳回、练习统计 |
+<br />
+<br />
 
-## 运行环境（实际验证）
+[界面预览](#界面预览) · [核心功能](#核心功能) · [快速开始](#快速开始) · [开发指南](#开发指南) · [项目文档](#项目文档)
 
-| 项目 | 验证过的版本 |
-|---|---|
-| 操作系统 | SUSE Linux Enterprise 15 SP7，aarch64 |
-| Python | 3.11.7（要求 3.11 或 3.12；scikit-image 0.24 无 3.13 轮子） |
-| Node.js | 22.23.4（仅在需要重新构建前端时使用；要求 18+） |
-| 浏览器 | Chromium 131（Playwright headless，桌面 1366×860 与手机 390×844） |
+</div>
 
-**未验证**：Windows 上的 `start.ps1`（验证环境中无法运行 PowerShell）、macOS、Docker（验证环境无 Docker，因此未提供 Docker Compose）。
+---
+
+## 关于项目
+
+智溯医影将影像观察、轮廓勾画、参考学习与结果复盘串联在一个工作台中。学生在真实 MRI 切片上完成练习，按需获取分级提示，提交后对照标准标注查看遗漏与多画区域。
+
+当前 Demo 以**脑部海马**为训练对象，支持学生与教师两种演示角色。无需 GPU 或第三方模型 API 密钥，即可在本地运行。
+
+| 260 个带标签三维影像 | 104 道训练题 | 156 个参考病例 |
+| :---: | :---: | :---: |
+| MSD Task04_Hippocampus | 65 道练习 · 39 道测验 | 用于相似检索与学习对照 |
+
+> 以上为默认数据集初始化后的规模；每道题包含 3 张矢状面目标切片。
+
+## 界面预览
+
+<table>
+  <tr>
+    <th width="50%">沉浸式欢迎页</th>
+    <th width="50%">轻量绘制工具区</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/28_welcome_current.jpg" alt="深色全屏旋转影像欢迎页与镜面工作台入口" width="100%" /></td>
+    <td><img src="docs/screenshots/29_tools_current.jpg" alt="暖色 JellyRadio 工具切换与连续排列的三个调整滑条" width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center">缓慢旋转的影像菜单 · 镜面入口按钮</td>
+    <td align="center">画笔、橡皮、平移 · 笔刷、亮度、对比度</td>
+  </tr>
+</table>
+
+欢迎页采用深色全屏影像背景，功能区延续米色与暖棕色。角色选择、题库筛选、绘制工具与滑动提交分别采用 GooeyNav、PillNav、JellyRadio、SlideCommit 交互。
+
+<details>
+<summary>查看结果反馈与学习记录示例</summary>
+
+以下为早期版本的功能截图，布局与配色可能与当前版本不同。
+
+| 结果对照 | 学习记录 |
+| :---: | :---: |
+| ![结果反馈](docs/screenshots/05_result_desktop.png) | ![学习记录](docs/screenshots/07_history_desktop.png) |
+
+</details>
+
+## 核心功能
+
+| 模块 | 可以做什么 |
+| --- | --- |
+| **练习与测验** | 按完成状态、收藏和错题筛选；练习支持分级提示，测验用于独立作答 |
+| **影像工作台** | 切片浏览、缩放与平移、画笔与橡皮、笔刷大小、窗宽窗位、轮廓显隐、草稿保存与恢复 |
+| **学习参考库** | 浏览参考病例；按相似切片、参考轮廓和观察要点逐级学习 |
+| **提交与反馈** | 对照原图、学生轮廓与标准标注，查看正确覆盖、漏画、多画及 Dice、IoU、面积差 |
+| **复习与记录** | 查看历史作答、同题前后对比与 Dice 趋势，结合错题本获得复习建议 |
+| **教师管理** | 管理题目发布状态与教学说明，预览答案标签，生成、导入、编辑与审核候选标签 |
+
+### 一次完整的练习
+
+**选择题目 → 观察切片 → 自主勾画 → 按需参考 → 提交答案 → 对照复盘**
+
+- 在标有 **★** 的目标切片上完成整个海马的轮廓。
+- 需要帮助时逐级打开提示；提示使用情况会记录在作答中。
+- 向右滑动操作条保存草稿或提交答案；提交后查看逐像素对照。
+
+### 当前实现
+
+相似检索使用**归一化灰度与 HOG 特征、余弦相似度及 Top-K 检索**。查询仅使用切片影像强度，检索范围限定在学习参考库，并排除当前影像。结果反馈基于轮廓重叠与可追溯规则生成。
 
 ## 快速开始
 
-压缩包内已包含预构建的前端（`frontend/dist`），因此**只需 Python 即可运行**；首次启动会自动下载约 28 MB 的数据集。
+仓库已包含构建好的 `frontend/dist`，**仅运行演示无需安装 Node.js**。
 
-### Linux / macOS
+| 环境 | 要求 |
+| --- | --- |
+| Python | **3.11 或 3.12**，与项目依赖配置匹配 |
+| Node.js | **18+**，仅修改或重新构建前端时需要 |
+| 网络 | 首次安装依赖、下载约 28 MB 的数据集时需要 |
+
+### 1. 获取项目
+
+在 GitHub Desktop 中选择 **Clone repository**，或执行：
 
 ```bash
-unzip zhisuyiying-demo-source.zip && cd zhisuyiying
-./start.sh
-# 已有数据包时：ARCHIVE=/path/to/Task04_Hippocampus.tar ./start.sh
-# 端口/地址：ZSYY_PORT=8000 ZSYY_HOST=127.0.0.1 ./start.sh（默认只监听本机）
+git clone https://github.com/MyDear725/zhisuyiying.git
+cd zhisuyiying
 ```
 
-### Windows PowerShell
+私有仓库需要先登录有访问权限的 GitHub 账号。
+
+### 2. 启动服务
+
+**Windows · PowerShell**
+
+在项目根目录打开 PowerShell，运行：
 
 ```powershell
-Expand-Archive zhisuyiying-demo-source.zip; cd zhisuyiying-demo-source\zhisuyiying
 powershell -ExecutionPolicy Bypass -File .\start.ps1
-# 已有数据包时：.\start.ps1 -Archive D:\data\Task04_Hippocampus.tar
 ```
 
-启动后访问 **http://127.0.0.1:8000**，接口文档（OpenAPI）位于 http://127.0.0.1:8000/docs 。
-
-脚本依次执行：创建 `.venv` → 按 `backend/requirements.lock.txt` 安装依赖 → （如无 `frontend/dist`）构建前端 → （如无数据库）运行 `scripts/init_data.py` → 启动 `uvicorn`。
-
-### 手动步骤（等价于脚本）
+**Linux / macOS · Bash**
 
 ```bash
-python3.11 -m venv .venv && . .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r backend/requirements.lock.txt
-python scripts/init_data.py                              # 或 --archive <本地 tar>
-(cd frontend && npm ci && npm run build)                 # 可选：重新构建前端
-cd backend && uvicorn app.main:app --host 127.0.0.1 --port 8000
+bash start.sh
 ```
 
-开发模式：后端 `uvicorn app.main:app --reload`，前端 `cd frontend && npm run dev`（http://127.0.0.1:5173，自动代理 `/api`）。
+启动脚本会依次创建虚拟环境、安装依赖、初始化数据与检索索引，然后启动服务。依赖及数据准备完成后，后续启动会复用已有文件。
 
-## 常用脚本
+### 3. 打开浏览器
+
+| 入口 | 地址 |
+| --- | --- |
+| 欢迎首页 | http://127.0.0.1:8000 |
+| 功能工作台首页 | http://127.0.0.1:8000/home |
+| API 交互文档 | http://127.0.0.1:8000/docs |
+
+运行时保留启动窗口；在窗口中按 **Ctrl+C** 停止服务。
+
+<details>
+<summary>端口占用、本地数据包与 Python 路径</summary>
+
+**换用 8001 端口**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start.ps1 -Port 8001
+```
+
+然后访问 `http://127.0.0.1:8001`。
+
+**使用已有数据包**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start.ps1 -Archive "D:\data\Task04_Hippocampus.tar"
+```
+
+Linux / macOS：`ARCHIVE=/path/to/Task04_Hippocampus.tar bash start.sh`。
+
+**指定 Python 解释器**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start.ps1 -Python "C:\path\to\python.exe"
+```
+
+请使用本机实际的 Python 3.11 或 3.12 路径。不能直接双击 `frontend/dist/index.html` 运行，页面需要后端提供影像接口。
+
+</details>
+
+## 开发指南
+
+### 目录导航
+
+```text
+zhisuyiying/
+├── frontend/
+│   ├── src/pages/       页面：欢迎页、题库、工作台等
+│   ├── src/components/  影像查看器与交互组件
+│   └── dist/            已构建的前端页面
+├── backend/
+│   ├── app/             API、数据访问、检索与评分
+│   └── tests/           后端测试
+├── config/              数据集与检索配置
+├── scripts/             数据初始化及维护脚本
+├── e2e/                 Playwright 端到端测试
+├── docs/                设计文档、操作指南、截图与数据许可
+├── data/                本地生成的数据与学习记录（不提交 Git）
+├── start.ps1            Windows 启动入口
+├── start.sh             Linux / macOS 启动入口
+└── .env.example         环境变量示例
+```
+
+### 修改前端
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+开发地址为 `http://127.0.0.1:5173`，需要同时运行后端服务。开发服务器会将 `/api` 请求代理至后端。
+
+完成修改后，在 `frontend` 目录执行 `npm run build`，更新随仓库提供的 `dist`。Windows PowerShell 若限制 npm 脚本执行，可使用 `npm.cmd ci`、`npm.cmd run dev` 和 `npm.cmd run build`。
+
+| 修改内容 | 主要文件 |
+| --- | --- |
+| 欢迎页与旋转影像 | `frontend/src/pages/Welcome.tsx`、`Welcome.css` |
+| 练习工具与作答流程 | `frontend/src/pages/Workbench.tsx` |
+| 全局界面样式 | `frontend/src/styles.css` |
+| 交互组件 | `frontend/src/components/` |
+| 后端接口 | `backend/app/main.py` |
+
+<details>
+<summary>数据维护与测试命令</summary>
+
+以下 Python 命令在已激活项目虚拟环境后执行。
 
 | 命令 | 作用 |
-|---|---|
-| `python scripts/init_data.py [--archive X] [--reset-db]` | 数据下载/校验/派生/分组/题库/检索索引/入库；`--reset-db` 会清空学习记录 |
-| `python scripts/build_index.py` | 修改检索参数后单独重建检索索引并输出自检结果 |
-| `python scripts/init_db.py` | 只创建数据库表结构 |
-| `python scripts/reset_learning_records.py --yes` | 清空作答、草稿、提示、错题收藏（保留题库与标签） |
-| `cd backend && python -m pytest -q` | 后端测试（30 项，需先初始化数据） |
-| `cd e2e && npm ci && npx playwright install chromium && ./run_e2e.sh` | 浏览器端到端测试（使用临时数据库，自动截图到 docs/screenshots） |
+| --- | --- |
+| `python scripts/init_data.py` | 下载、校验与初始化数据 |
+| `python scripts/build_index.py` | 重建相似检索索引 |
+| `python scripts/init_db.py` | 创建数据库表结构 |
+| `python scripts/reset_learning_records.py --yes` | 清空本机学习记录，保留题库与标签 |
+| `cd backend && python -m pytest -q` | 运行后端测试，数据相关测试需先初始化数据 |
+| `cd e2e && npm ci && npx playwright install chromium && bash run_e2e.sh` | 在 Bash 环境运行浏览器端到端测试 |
 
-## 目录结构
+`init_data.py --reset-db` 会清空数据库与学习记录，请仅在确实需要重新初始化时使用。原有测试报告记录的是对应版本的结果，不代表当前版本已完成全量回归。
 
-```
-zhisuyiying/
-├── backend/            FastAPI 后端（app/）与 pytest 测试（tests/），依赖与锁定文件
-├── frontend/           React + TypeScript + Vite 前端源码；dist/ 为预构建产物
-├── e2e/                Playwright 端到端测试与运行脚本
-├── scripts/            数据初始化、索引、数据库、清空记录脚本
-├── config/             数据集配置（切面、切片筛选规则、分组、检索参数）
-├── docs/               规划、架构、API、测试报告、演示指南、限制、数据许可、截图
-├── data/               运行时生成（raw/ 原始数据、derived/ 派生数据、app.db），不在压缩包内
-├── start.sh / start.ps1
-└── .env.example
-```
+</details>
 
-## 文档
+## 项目文档
 
-- [开发规划与需求说明](docs/01_开发规划与需求说明.md)
-- [系统架构与数据流](docs/02_系统架构与数据流.md)
-- [API 文档](docs/03_API文档.md)
-- [测试报告](docs/04_测试报告.md)
-- [Demo 演示操作指南](docs/05_演示操作指南.md)
-- [已知限制与后续扩展](docs/06_已知限制与后续扩展.md)
-- [数据来源、引用与许可](docs/07_数据来源引用与许可.md)
-- [真实运行截图](docs/screenshots/)
+| 了解设计 | 使用与维护 |
+| --- | --- |
+| [开发规划与需求](docs/01_开发规划与需求说明.md) | [演示操作指南](docs/05_演示操作指南.md) |
+| [系统架构与数据流](docs/02_系统架构与数据流.md) | [已知限制与后续扩展](docs/06_已知限制与后续扩展.md) |
+| [API 文档](docs/03_API文档.md) | [数据来源、引用与许可](docs/07_数据来源引用与许可.md) |
+| [历史测试报告](docs/04_测试报告.md) | [界面截图](docs/screenshots/) |
 
-## 重要说明
+## 数据与使用边界
 
-- 数据为海马附近的**局部裁剪** T1 MRI，不是完整脑部影像；260 个影像**不等于** 260 位患者。
-- 数据集没有可靠的影像-受试者映射，题库分组**不保证受试者独立**，Demo 中的分数不是科研实验结果。
-- 角色切换（学生/教师）只是本地演示功能，**不是生产级权限控制**。
-- 默认不调用任何付费模型 API，不需要 GPU，不需要第三方密钥，不向外部上传数据。
+数据来自 **Medical Segmentation Decathlon · Task04_Hippocampus**，按 **CC-BY-SA 4.0** 提供。仓库不包含数据集文件，首次运行由初始化脚本下载。出处、许可链接与派生处理说明见[数据许可文档](docs/07_数据来源引用与许可.md)。
+
+<details>
+<summary>查看数据范围与演示限制</summary>
+
+- 影像为海马附近的局部裁剪 T1 MRI，并非完整脑部影像；影像数量不等于受试者数量。
+- 数据集没有可靠的影像—受试者映射，题库分组不保证受试者独立。
+- Dice、IoU 衡量轮廓与标准标注的重叠一致性，不能直接代表全部医学学习能力。
+- 学生 / 教师角色切换用于本地演示，不是生产级权限控制。
+- 软件用于教学辅助，不提供临床诊断结论；演示分数不等同于科研实验结果。
+
+</details>
+
+---
+
+<div align="center">
+<sub>智溯医影 · 从观察到理解</sub>
+</div>
