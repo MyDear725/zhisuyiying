@@ -1,0 +1,422 @@
+"""FastAPI 应用入口：uvicorn app.main:app（工作目录 backend/）。"""
+from __future__ import annotations
+
+import json
+from typing import Iterator, Literal
+
+from fastapi import APIRouter, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel, Field
+
+from . import db as dbm
+from . import services as svc
+from .config import Settings, get_settings, load_dataset_config
+from .imaging import PLANE_ZH
+
+APP_VERSION = "0.1.0"
+ROLE_NOTE = "演示角色切换仅用于本地演示，不是生产级权限控制：任何人都可以在请求中声明教师角色。"
+
+
+# ------------------------------------------------------------------ 请求体大小限制（ASGI 中间件）
+
+class BodySizeLimit:
+    def __init__(self, app, max_bytes: int):
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        for k, v in scope.get("headers", []):
+            if k == b"content-length" and v.isdigit() and int(v) > self.max_bytes:
+                return await self._reject(send, int(v))
+        seen = 0
+
+        async def limited_receive():
+            nonlocal seen
+            msg = await receive()
+            if msg["type"] == "http.request":
+                seen += len(msg.get("body", b""))
+                if seen > self.max_bytes:
+                    raise _TooLarge()
+            return msg
+
+        try:
+            await self.app(scope, limited_receive, send)
+        except _TooLarge:
+            await self._reject(send, seen)
+
+    async def _reject(self, send, n: int):
+        body = json.dumps({"detail": f"请求体过大（{n} 字节），上限为 {self.max_bytes} 字节"},
+                          ensure_ascii=False).encode()
+        await send({"type": "http.response.start", "status": 413,
+                    "headers": [(b"content-type", b"application/json; charset=utf-8")]})
+        await send({"type": "http.response.body", "body": body})
+
+
+class _TooLarge(Exception):
+    pass
+
+
+# ------------------------------------------------------------------ 依赖
+
+def settings_dep(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+def conn_dep(settings: Settings = Depends(settings_dep)) -> Iterator:
+    conn = dbm.connect(settings.db_path)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def teacher_dep(x_demo_role: str | None = Header(default=None)) -> None:
+    if x_demo_role != "teacher":
+        raise HTTPException(403, "该接口需要教师演示角色（请求头 X-Demo-Role: teacher）。" + ROLE_NOTE)
+
+
+# ------------------------------------------------------------------ 请求模型
+
+class DatasetIn(BaseModel):
+    spec: dict
+    region: str | None = Field(None, max_length=32)
+    organ: str | None = Field(None, max_length=40)
+    organ_en: str | None = Field(None, max_length=40)
+    accent: str | None = Field(None, max_length=7)
+    description: str | None = Field(None, max_length=400)
+
+
+class MaskIn(BaseModel):
+    slice_index: int = Field(ge=0)
+    height: int = Field(gt=0, le=1024)
+    width: int = Field(gt=0, le=1024)
+    mask: str = Field(description="base64 编码的 uint8 数组（行优先，每像素 1 字节，取值 0/1）")
+
+
+class MasksIn(BaseModel):
+    label_version_id: int
+    masks: list[MaskIn] = Field(max_length=64)
+
+
+class StartIn(BaseModel):
+    new: bool = False
+
+
+class HintIn(BaseModel):
+    level: Literal[1, 2, 3]
+    slice_index: int | None = None
+
+
+class ExercisePatch(BaseModel):
+    status: Literal["draft", "published", "disabled"] | None = None
+    teaching_note: str | None = None
+    instructions: str | None = None
+    title: str | None = None
+    answer_label_version_id: int | None = None
+
+
+class NoteIn(BaseModel):
+    note: str = ""
+
+
+class LabelSliceIn(BaseModel):
+    height: int = Field(gt=0, le=1024)
+    width: int = Field(gt=0, le=1024)
+    mask: str
+
+
+# ------------------------------------------------------------------ 学生接口
+
+api = APIRouter(prefix="/api")
+
+
+@api.get("/meta")
+def meta(settings: Settings = Depends(settings_dep)):
+    cfg = load_dataset_config(settings)
+    return {
+        "app": "智溯医影", "version": APP_VERSION,
+        "positioning": "医学影像学习与训练辅助软件，仅用于教学，不提供临床诊断结论。",
+        "dataset": {"name": cfg["dataset"]["name"], "license": "CC-BY-SA 4.0",
+                    "citation": "Antonelli M., et al. The Medical Segmentation Decathlon. Nat Commun 13, 4128 (2022); "
+                                "arXiv:1902.09063",
+                    "label_names": cfg["dataset"]["label_names"],
+                    "note": "影像为海马附近的局部裁剪 MRI（T1 加权），不是完整脑部影像；影像数量不等于受试者数量。"},
+        "plane": cfg["plane"], "plane_zh": PLANE_ZH[cfg["plane"]],
+        "training_target": cfg["training_target"],
+        "split_note": "分组单位为影像文件；数据集无可靠受试者映射，分组不保证受试者独立，分数仅为功能演示。",
+        "role_note": ROLE_NOTE,
+        "segmentation_services": svc.segmentation_services(),
+    }
+
+
+@api.get("/home")
+def home(conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return {"summary": svc.home_summary(conn, settings), "recommendations": svc.recommendations(conn, settings, 3)}
+
+
+@api.get("/exercises")
+def exercises(filter: Literal["all", "todo", "done", "favorite", "mistake"] = "all",
+              mode: Literal["all", "practice", "exam"] = "all",
+              dataset: str | None = Query(None, max_length=48),
+              conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.list_exercises(conn, settings, filter_=filter, mode=mode, dataset=dataset)
+
+
+@api.get("/exercises/{ex_id}")
+def exercise(ex_id: int, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.exercise_detail(conn, settings, ex_id)
+
+
+@api.get("/exercises/{ex_id}/slices/{index}")
+def exercise_slice(ex_id: int, index: int, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    ex = svc.exercise_detail(conn, settings, ex_id)
+    return svc.slice_payload(ex["case_id"], ex["plane"], index)
+
+
+@api.get("/exercises/{ex_id}/attempts")
+def exercise_attempts(ex_id: int, conn=Depends(conn_dep)):
+    return svc.exercise_attempts(conn, ex_id)
+
+
+@api.post("/exercises/{ex_id}/attempts")
+def start_attempt(ex_id: int, body: StartIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.start_attempt(conn, settings, ex_id, body.new)
+
+
+@api.get("/thumbs/{case_id}/{index}.png")
+def thumb(case_id: str, index: int, settings: Settings = Depends(settings_dep)):
+    plane = svc._cfg_case(settings, case_id)["plane"]
+    return Response(svc.thumbnail_png(case_id, plane, index), media_type="image/png",
+                    headers={"Cache-Control": "public, max-age=86400"})
+
+
+@api.get("/attempts/{attempt_id}")
+def attempt(attempt_id: int, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.attempt_state(conn, settings, attempt_id)
+
+
+@api.put("/attempts/{attempt_id}/draft")
+def draft(attempt_id: int, body: MasksIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.save_draft(conn, settings, attempt_id, body.label_version_id, [m.model_dump() for m in body.masks])
+
+
+@api.post("/attempts/{attempt_id}/hints")
+def hint(attempt_id: int, body: HintIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.use_hint(conn, settings, attempt_id, body.level, body.slice_index)
+
+
+@api.post("/attempts/{attempt_id}/submit")
+def submit(attempt_id: int, body: MasksIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.submit_attempt(conn, settings, attempt_id, body.label_version_id, [m.model_dump() for m in body.masks])
+
+
+@api.get("/attempts/{attempt_id}/result")
+def result(attempt_id: int, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.attempt_result(conn, settings, attempt_id)
+
+
+@api.get("/compare")
+def compare(a: int, b: int, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    ra = svc.attempt_result(conn, settings, a)
+    rb = svc.attempt_result(conn, settings, b)
+    if ra["exercise"]["id"] != rb["exercise"]["id"]:
+        raise HTTPException(422, "只能对比同一题目的两次作答")
+    return {"a": ra, "b": rb, "dice_change": round(rb["summary"]["dice"] - ra["summary"]["dice"], 4)}
+
+
+@api.get("/history")
+def history(conn=Depends(conn_dep)):
+    return svc.history(conn)
+
+
+@api.get("/bookmarks")
+def bookmarks(kind: Literal["favorite", "mistake"], conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.list_exercises(conn, settings, filter_=kind)
+
+
+@api.put("/bookmarks/{ex_id}/{kind}")
+def add_bookmark(ex_id: int, kind: Literal["favorite", "mistake"], body: NoteIn | None = None, conn=Depends(conn_dep)):
+    return svc.set_bookmark(conn, ex_id, kind, True, body.note if body else "")
+
+
+@api.delete("/bookmarks/{ex_id}/{kind}")
+def del_bookmark(ex_id: int, kind: Literal["favorite", "mistake"], conn=Depends(conn_dep)):
+    return svc.set_bookmark(conn, ex_id, kind, False)
+
+
+@api.get("/review/recommendations")
+def recs(conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.recommendations(conn, settings)
+
+
+@api.get("/reference/cases")
+def ref_cases(dataset: str | None = Query(None, max_length=48), conn=Depends(conn_dep),
+              settings: Settings = Depends(settings_dep)):
+    return svc.reference_cases(conn, settings, dataset)
+
+
+@api.get("/datasets")
+def datasets(conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    """人体部位与数据集目录：已接入 / 配置就绪 / 仅登记 三种状态。"""
+    return svc.datasets_overview(conn, settings)
+
+
+@api.get("/datasets/{ds_id}")
+def dataset(ds_id: str, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.dataset_detail(conn, settings, ds_id)
+
+
+@api.get("/reference/cases/{case_id}")
+def ref_case(case_id: str, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.reference_case(conn, settings, case_id)
+
+
+@api.get("/reference/cases/{case_id}/slices/{index}")
+def ref_slice(case_id: str, index: int, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.reference_slice(conn, settings, case_id, index)
+
+
+@api.get("/reference/cases/{case_id}/slices/{index}/similar")
+def ref_similar(case_id: str, index: int, k: int = Query(4, ge=1, le=12), conn=Depends(conn_dep),
+                settings: Settings = Depends(settings_dep)):
+    svc._require_reference(conn, case_id)
+    return svc.similar_slices(settings, case_id, None, index, k)
+
+
+# ------------------------------------------------------------------ 教师/管理接口
+
+admin = APIRouter(prefix="/api/admin", dependencies=[Depends(teacher_dep)])
+
+
+@admin.get("/import-status")
+def a_import(dataset: str | None = Query(None, max_length=48), conn=Depends(conn_dep),
+             settings: Settings = Depends(settings_dep)):
+    return svc.import_status(conn, settings, dataset)
+
+
+@admin.post("/datasets")
+def a_register_dataset(body: DatasetIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    """注册新数据集的导入配置。注册后在服务器上运行 scripts/init_data.py --dataset <id> 完成导入。"""
+    return svc.register_dataset(conn, settings, body.model_dump())
+
+
+@admin.get("/exercises")
+def a_exercises(conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.admin_exercises(conn, settings)
+
+
+@admin.patch("/exercises/{ex_id}")
+def a_patch(ex_id: int, body: ExercisePatch, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.admin_update_exercise(conn, settings, ex_id, body.model_dump())
+
+
+@admin.get("/exercises/{ex_id}/preview/{index}")
+def a_preview(ex_id: int, index: int, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.admin_preview(conn, settings, ex_id, index)
+
+
+@admin.get("/stats")
+def a_stats(conn=Depends(conn_dep)):
+    return svc.admin_stats(conn)
+
+
+@admin.get("/segmentation/services")
+def a_seg():
+    return svc.segmentation_services()
+
+
+@admin.get("/cases/{case_id}/labels")
+def a_labels(case_id: str, conn=Depends(conn_dep)):
+    return svc.case_labels(conn, case_id)
+
+
+@admin.post("/cases/{case_id}/candidates/generate")
+def a_generate(case_id: str, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.generate_candidate(conn, settings, case_id)
+
+
+@admin.post("/cases/{case_id}/candidates/import")
+async def a_import_candidate(case_id: str, file: UploadFile = File(...), method: str = Form("imported"),
+                             conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    data = await file.read()
+    return svc.import_candidate(conn, settings, case_id, file.filename or "upload.nii.gz", data, method)
+
+
+@admin.get("/labels/{lv_id}/slices/{index}")
+def a_label_slice(lv_id: int, index: int, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.admin_label_slice(conn, settings, lv_id, index)
+
+
+@admin.put("/labels/{lv_id}/slices/{index}")
+def a_edit_slice(lv_id: int, index: int, body: LabelSliceIn, conn=Depends(conn_dep),
+                 settings: Settings = Depends(settings_dep)):
+    return svc.admin_edit_label_slice(conn, settings, lv_id, index, body.height, body.width, body.mask)
+
+
+@admin.post("/labels/{lv_id}/approve")
+def a_approve(lv_id: int, body: NoteIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.approve_candidate(conn, settings, lv_id, body.note)
+
+
+@admin.post("/labels/{lv_id}/reject")
+def a_reject(lv_id: int, body: NoteIn, conn=Depends(conn_dep)):
+    return svc.reject_candidate(conn, lv_id, body.note)
+
+
+# ------------------------------------------------------------------ 应用工厂
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    app = FastAPI(title="智溯医影 API", version=APP_VERSION,
+                  description="移动影像学习与训练工作台（教学辅助，非临床诊断）。" + ROLE_NOTE)
+    app.state.settings = settings
+    if settings.db_path.is_file():  # 旧版数据库自动补充多数据集字段（幂等）
+        _c = dbm.connect(settings.db_path)
+        try:
+            dbm.init_schema(_c)
+        finally:
+            _c.close()
+
+    @app.exception_handler(svc.ServiceError)
+    async def _svc_err(_: Request, exc: svc.ServiceError):
+        return JSONResponse({"detail": exc.message}, status_code=exc.status)
+
+    @app.exception_handler(FileNotFoundError)
+    async def _fnf(_: Request, exc: FileNotFoundError):
+        return JSONResponse({"detail": str(exc)}, status_code=503)
+
+    @app.exception_handler(IndexError)
+    async def _idx(_: Request, exc: IndexError):
+        return JSONResponse({"detail": str(exc)}, status_code=404)
+
+    @app.exception_handler(ValueError)
+    async def _val(_: Request, exc: ValueError):
+        return JSONResponse({"detail": str(exc)}, status_code=422)
+
+    @app.get("/api/health")
+    def health():
+        ok = settings.db_path.is_file() and settings.report_path.is_file()
+        return {"status": "ok" if ok else "data_not_initialized", "db": str(settings.db_path.name)}
+
+    app.include_router(api)
+    app.include_router(admin)
+
+    dist = settings.frontend_dist
+    if dist.is_dir():
+        index_html = dist / "index.html"
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def spa(full_path: str):
+            if full_path.startswith("api/"):
+                raise HTTPException(404, "接口不存在")
+            target = (dist / full_path).resolve()
+            if full_path and target.is_file() and str(target).startswith(str(dist.resolve())):
+                return FileResponse(target)
+            return FileResponse(index_html)
+
+    return BodySizeLimit(app, settings.max_body_bytes)  # type: ignore[return-value]
+
+
+app = create_app()

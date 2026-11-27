@@ -1,0 +1,200 @@
+{
+  "started_at": "2026-11-05T03:24:05+00:00",
+  "dataset": "MSD Task04_Hippocampus",
+  "plane": "sagittal",
+  "training_target": {
+    "id": "whole_hippocampus",
+    "name": "整个海马",
+    "foreground_labels": [
+      1,
+      2
+    ],
+    "description": "将数据集标签 1（前部）与 2（后部）合并为同一前景"
+  },
+  "archive_source": "local:/lus/lfs1aip2/projects/u6aah/jiawang/WJ_CVPR/runs/gzy/_datacache/Task04_Hippocampus.tar",
+  "archive_sha256": "282d808a3e84e5a52f090d9dd4c0b0057b94a6bd51ad41569aef5ff303287771",
+  "archive_bytes": 28425216,
+  "archive_sha256_matches_expected": true,
+  "extraction": {
+    "extracted_files": 651,
+    "skipped": [
+      {
+        "member": "./._Task04_Hippocampus",
+        "reason": "macOS AppleDouble 元数据文件（._*）"
+      },
+      {
+        "member": "Task04_Hippocampus/._.DS_Store",
+        "reason": "macOS AppleDouble 元数据文件（._*）"
+      },
+      {
+        "member": "Task04_Hippocampus/.DS_Store",
+        "reason": "macOS .DS_Store 系统文件"
+      },
+      {
+        "member": "Task04_Hippocampus/._labelsTr",
+        "reason": "macOS AppleDouble 元数据文件（._*）"
+      },
+      {
+        "member": "Task04_Hippocampus/._imagesTr",
+        "reason": "macOS AppleDouble 元数据文件（._*）"
+      },
+      {
+        "member": "Task04_Hippocampus/._imagesTs",
+        "reason": "macOS AppleDouble 元数据文件（._*）"
+      },
+      {
+        "member": "Task04_Hippocampus/._dataset.json",
+        "reason": "macOS AppleDouble 元数据文件（._*）"
+      },
+      {
+        "member": "Task04_Hippocampus/imagesTs/._hippocampus_002.nii.gz",
+        "reason": "macOS AppleDouble 元数据文件（._*）"
+      },
+      {
+        "member": "Task04_Hippocampus/imagesTr/._hippocampus_001.nii.gz",
+        "reason": "macOS AppleDouble 元数据文件（._*）"
+      },
+      {
+        "member": "Task04_Hippocampus/labelsTr/._hippocampus_243.nii.gz",
+        "reason": "macOS AppleDouble 元数据文件（._*）"
+      },
+      {
+        "member": "Task04_Hippocampus/labelsTr/._.DS_Store",
+        "reason": "macOS AppleDouble 元数据文件（._*）"
+      },
+      {
+        "member": "Task04_Hippocampus/labelsTr/.DS_Store",
+        "reason": "macOS .DS_Store 系统文件"
+      },
+      {
+        "member": "Task04_Hippocampus/labelsTr/._hippocampus_003.nii.gz",
+        "reason": "macOS AppleDouble 元数据文件（._*）"
+      }
+    ],
+    "skipped_count": 13
+  },
+  "dataset_json": {
+    "name": "Hippocampus",
+    "description": "Left and right hippocampus segmentation",
+    "reference": " Vanderbilt University Medical Center",
+    "licence": "CC-BY-SA 4.0",
+    "relase": "1.0 04/05/2018",
+    "tensorImageSize": "3D",
+    "modality": {
+      "0": "MRI"
+    },
+    "labels": {
+      "0": "background",
+      "1": "Anterior",
+      "2": "Posterior"
+    },
+    "numTraining": 260,
+    "numTest": 130
+  },
+  "file_counts": {
+    "imagesTr": 260,
+    "labelsTr": 260,
+    "imagesTs": 130,
+    "dataset_json_training_entries": 260,
+    "dataset_json_test_entries": 130,
+    "imagesTr_not_in_dataset_json": [],
+    "labelsTr_without_image": []
+  },
+  "imagesTs_usage": "imagesTs 无公开标签，未用于任何评分题库或检索库。",
+  "validation": {
+    "valid_pairs": 260,
+    "excluded": [],
+    "excluded_count": 0,
+    "orig_axcodes": {
+      "R×A×S": 260
+    },
+    "canonical_axcodes": {
+      "R×A×S": 260
+    },
+    "spacing_mm": {
+      "1.0×1.0×1.0": 260
+    },
+    "shape_range": {
+      "min": [
+        31,
+        40,
+        24
+      ],
+      "max": [
+        43,
+        59,
+        47
+      ]
+    },
+    "orientation_label_check": {
+      "rule": "RAS 规范化后，标签 1（前部）质心的 y（A 方向）坐标应大于标签 2（后部）",
+      "consistent": 260,
+      "inconsistent": 0
+    },
+    "affine_note": "所有影像的仿射矩阵为单位旋转（仅含平移），说明这些是裁剪后的局部影像，不包含可用于判断左/右侧海马的世界坐标位置；界面只显示由轴编码推导的方位字母，不标注左侧或右侧海马。"
+  },
+  "split": {
+    "counts": {
+      "eval": 39,
+      "practice": 65,
+      "reference": 156
+    },
+    "unit": "影像文件（病例）",
+    "subject_independent": false,
+    "note": "数据集未提供影像与受试者的可靠映射（论文描述 195 名受试者，而发布包含 390 个影像文件），因此无法保证同一受试者的左右海马或重复影像不跨组。分组仅用于功能演示，不报告受试者独立泛化性能。"
+  },
+  "slices": {
+    "plane": "sagittal",
+    "total": 9198,
+    "qualifying": 3305,
+    "targets": 780,
+    "rule": {
+      "_comment": "切片进入题库/参考库的条件：前景面积 >= min_area_px 且 >= min_fraction_of_max × 该病例最大切片面积。每个病例从合格切片中按面积从大到小挑选目标切片，目标切片之间至少相隔 min_target_spacing 张。",
+      "min_area_px": 40,
+      "min_fraction_of_max": 0.5,
+      "targets_per_case": 3,
+      "min_target_spacing": 2
+    }
+  },
+  "exercises": {
+    "created": 104,
+    "updated_targets": 0,
+    "kept_with_attempts": 0,
+    "total": 104
+  },
+  "retrieval_index": {
+    "method_id": "intensity_hog_cosine_v1",
+    "config": {
+      "method_id": "intensity_hog_cosine_v1",
+      "resize_hw": [
+        32,
+        48
+      ],
+      "hog_orientations": 9,
+      "hog_pixels_per_cell": [
+        8,
+        8
+      ],
+      "hog_cells_per_block": [
+        2,
+        2
+      ],
+      "weight_intensity": 0.5,
+      "weight_hog": 0.5,
+      "top_k": 4
+    },
+    "n_entries": 2007,
+    "feature_dim": 2076,
+    "built_at": "2026-11-05T03:24:16+00:00",
+    "source_split": "reference",
+    "uses_labels": false
+  },
+  "retrieval_sanity": {
+    "description": "评估集目标切片：Top-1 检索参考切片的标准掩膜迁移 Dice vs 随机参考切片（功能性自检，非科研结论，分组不保证受试者独立）",
+    "n_queries": 117,
+    "top1_transfer_dice_mean": 0.8247,
+    "random_transfer_dice_mean": 0.6745
+  },
+  "finished_at": "2026-11-05T03:24:36+00:00",
+  "elapsed_s": 31.5
+}

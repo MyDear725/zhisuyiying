@@ -1,0 +1,120 @@
+"""派生数据（离线生成的规范化病例 .npz）的只读访问层，带内存缓存。"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+from collections import OrderedDict
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from .config import get_settings
+from .imaging import extract_slice, in_plane_spacing, orientation_labels, slice_shape
+
+
+@dataclass
+class CaseVolume:
+    case_id: str
+    image: np.ndarray          # float32, RAS+ 规范化
+    label: np.ndarray          # uint8, 原始标签 0/1/2，RAS+ 规范化
+    meta: dict
+
+    @property
+    def axcodes(self) -> tuple[str, str, str]:
+        return tuple(self.meta["canonical_axcodes"])  # type: ignore[return-value]
+
+    @property
+    def zooms(self) -> tuple[float, float, float]:
+        return tuple(self.meta["spacing_mm"])  # type: ignore[return-value]
+
+    def image_slice(self, plane: str, index: int) -> np.ndarray:
+        return extract_slice(self.image, plane, index)
+
+    def label_slice(self, plane: str, index: int) -> np.ndarray:
+        """原始多类别标签切片（0/1/2）。"""
+        return extract_slice(self.label, plane, index)
+
+    def target_slice(self, plane: str, index: int, fg_labels: list[int]) -> np.ndarray:
+        return np.isin(self.label_slice(plane, index), fg_labels).astype(np.uint8)
+
+    def slice_hw(self, plane: str) -> tuple[int, int]:
+        return slice_shape(self.image.shape, plane)
+
+    def spacing2d(self, plane: str) -> tuple[float, float]:
+        return in_plane_spacing(self.zooms, plane)
+
+    def orientation(self, plane: str) -> dict:
+        return orientation_labels(self.axcodes, plane)
+
+
+def case_path(case_id: str, cases_dir: Path | None = None) -> Path:
+    d = cases_dir or get_settings().cases_dir
+    if not case_id.replace("_", "").isalnum():
+        raise ValueError(f"非法病例编号：{case_id!r}")
+    return d / f"{case_id}.npz"
+
+
+# 按内存占用限制的 LRU 缓存：不同数据集的体数据大小差异很大（海马约 0.3 MB/例，心脏 MRI 约 60 MB/例），
+# 只按条目数限制会在大体积数据集上占满内存。上限可用 ZSYY_CASE_CACHE_MB 调整（默认 1024）。
+_CACHE: "OrderedDict[tuple[str, float], CaseVolume]" = OrderedDict()
+_CACHE_BYTES = 0
+_CACHE_LOCK = threading.Lock()
+
+
+def _cache_limit() -> int:
+    return int(os.environ.get("ZSYY_CASE_CACHE_MB", "1024")) * 1024 * 1024
+
+
+def _load(path_str: str, mtime: float) -> CaseVolume:
+    global _CACHE_BYTES
+    key = (path_str, mtime)
+    with _CACHE_LOCK:
+        hit = _CACHE.get(key)
+        if hit is not None:
+            _CACHE.move_to_end(key)
+            return hit
+    with np.load(path_str, allow_pickle=False) as z:
+        image = z["image"].astype(np.float32)
+        label = z["label"].astype(np.uint8)
+        meta = json.loads(str(z["meta"]))
+    vol = CaseVolume(case_id=meta["case_id"], image=image, label=label, meta=meta)
+    size = image.nbytes + label.nbytes
+    with _CACHE_LOCK:
+        if key not in _CACHE:
+            _CACHE[key] = vol
+            _CACHE_BYTES += size
+            while _CACHE_BYTES > _cache_limit() and len(_CACHE) > 1:
+                _, old = _CACHE.popitem(last=False)
+                _CACHE_BYTES -= old.image.nbytes + old.label.nbytes
+    return vol
+
+
+_RESOLVED: dict[tuple[str, str], Path] = {}
+
+
+def resolve_case_path(case_id: str) -> Path:
+    """病例编号全局唯一：先查默认数据集目录 data/derived/cases，再查 data/derived/<数据集>/cases。"""
+    s = get_settings()
+    key = (str(s.data_dir), case_id)
+    hit = _RESOLVED.get(key)
+    if hit is not None and hit.is_file():
+        return hit
+    p = case_path(case_id, s.cases_dir)
+    if not p.is_file():
+        for d in sorted((s.data_dir / "derived").glob("*/cases")):
+            q = d / p.name
+            if q.is_file():
+                p = q
+                break
+    if p.is_file():
+        _RESOLVED[key] = p
+    return p
+
+
+def load_case(case_id: str) -> CaseVolume:
+    p = resolve_case_path(case_id)
+    if not p.is_file():
+        raise FileNotFoundError(f"未找到病例派生数据：{p.name}，请先运行 scripts/init_data.py")
+    return _load(str(p), p.stat().st_mtime)

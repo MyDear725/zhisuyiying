@@ -1,0 +1,75 @@
+{
+  "_comment": "MSD Task02_Heart（左心房）导入配置。运行：python scripts/init_data.py --dataset msd_task02_heart",
+  "id": "msd_task02_heart",
+  "format": "msd",
+  "dataset": {
+    "name": "MSD Task02_Heart",
+    "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task02_Heart.tar",
+    "expected_sha256": "4277dc6dfe100142aa8060e895f6ff0f81c5b733703ea250bd294df8f820bcba",
+    "root_dir_in_archive": "Task02_Heart",
+    "allowed_label_values": [
+      0,
+      1
+    ],
+    "label_names": {
+      "0": "背景",
+      "1": "左心房 (Left atrium)"
+    },
+    "modality": "MRI",
+    "license": "CC-BY-SA 4.0",
+    "citation": "Antonelli M., et al. The Medical Segmentation Decathlon. Nat Commun 13, 4128 (2022); arXiv:1902.09063",
+    "note": "单序列心脏 MRI；影像数量不等于受试者数量。",
+    "gt_method": "manual_msd",
+    "gt_note": "MSD Task02 数据集原始人工标注（左心房）"
+  },
+  "training_target": {
+    "id": "left_atrium",
+    "name": "左心房",
+    "foreground_labels": [
+      1
+    ],
+    "description": "数据集标签 1（左心房）"
+  },
+  "plane": "axial",
+  "slice_selection": {
+    "min_area_px": 150,
+    "min_fraction_of_max": 0.5,
+    "targets_per_case": 3,
+    "min_target_spacing": 3
+  },
+  "split": {
+    "seed": 20261105,
+    "reference": 0.6,
+    "practice": 0.25,
+    "eval": 0.15,
+    "note": "按影像文件随机分组；数据集未提供受试者映射，分组不保证受试者独立，分数仅为功能演示。"
+  },
+  "retrieval": {
+    "method_id": "intensity_hog_cosine_v1",
+    "resize_hw": [
+      48,
+      48
+    ],
+    "hog_orientations": 9,
+    "hog_pixels_per_cell": [
+      8,
+      8
+    ],
+    "hog_cells_per_block": [
+      2,
+      2
+    ],
+    "weight_intensity": 0.5,
+    "weight_hog": 0.5,
+    "top_k": 4
+  },
+  "scoring": {
+    "boundary_tolerance_px": 1.5,
+    "mistake_dice_threshold": 0.7
+  },
+  "text": {
+    "practice": "在标有 ★ 的{plane_zh}目标切片上勾画左心房。可滚动查看相邻切片辅助判断；需要时可使用分级提示，提示使用情况会被记录。",
+    "exam": "测验模式：在标有 ★ 的{plane_zh}目标切片上勾画左心房。测验不提供提示与参考病例，提交前不显示任何标准答案。",
+    "teaching_note": "观察要点（默认教学说明，教师可在管理页修改）：\n1. 左心房位于心脏后上部，与肺静脉相连。\n2. 先找到相邻切片中连续的腔室结构，再确定边界。\n3. 方位以图像四周的方向标记为准。"
+  }
+}

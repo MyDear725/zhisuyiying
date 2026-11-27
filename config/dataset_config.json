@@ -1,0 +1,93 @@
+{
+  "_comment": "智溯医影数据初始化配置。修改后重新运行 scripts/init_data.py 生效（已有学习记录不会被删除，除非使用 --reset-db）。 本文件是默认数据集（海马）的导入配置，结构说明见 docs/08_数据集接入指南.md。",
+  "id": "msd_task04_hippocampus",
+  "format": "msd",
+  "storage": "legacy",
+  "dataset": {
+    "name": "MSD Task04_Hippocampus",
+    "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task04_Hippocampus.tar",
+    "expected_sha256": "282d808a3e84e5a52f090d9dd4c0b0057b94a6bd51ad41569aef5ff303287771",
+    "root_dir_in_archive": "Task04_Hippocampus",
+    "allowed_label_values": [
+      0,
+      1,
+      2
+    ],
+    "label_names": {
+      "0": "背景",
+      "1": "海马前部 (Anterior)",
+      "2": "海马后部 (Posterior)"
+    },
+    "modality": "MRI",
+    "license": "CC-BY-SA 4.0",
+    "citation": "Antonelli M., et al. The Medical Segmentation Decathlon. Nat Commun 13, 4128 (2022); arXiv:1902.09063",
+    "note": "影像为海马附近的局部裁剪 MRI（T1 加权），不是完整脑部影像；影像数量不等于受试者数量。",
+    "gt_method": "manual_tracing_msd",
+    "gt_note": "MSD Task04 数据集原始人工标注（标签 1/2 合并为整个海马）"
+  },
+  "training_target": {
+    "id": "whole_hippocampus",
+    "name": "整个海马",
+    "foreground_labels": [
+      1,
+      2
+    ],
+    "description": "将数据集标签 1（前部）与 2（后部）合并为同一前景"
+  },
+  "plane": "sagittal",
+  "slice_selection": {
+    "_comment": "切片进入题库/参考库的条件：前景面积 >= min_area_px 且 >= min_fraction_of_max × 该病例最大切片面积。每个病例从合格切片中按面积从大到小挑选目标切片，目标切片之间至少相隔 min_target_spacing 张。",
+    "min_area_px": 40,
+    "min_fraction_of_max": 0.5,
+    "targets_per_case": 3,
+    "min_target_spacing": 2
+  },
+  "split": {
+    "_comment": "按影像文件（病例）随机分组。数据集未提供可靠的受试者映射，分组不保证受试者独立。",
+    "seed": 20261105,
+    "reference": 0.6,
+    "practice": 0.25,
+    "eval": 0.15,
+    "note": "数据集未提供影像与受试者的可靠映射（论文描述 195 名受试者，而发布包含 390 个影像文件），因此无法保证同一受试者的左右海马或重复影像不跨组。分组仅用于功能演示，不报告受试者独立泛化性能。"
+  },
+  "retrieval": {
+    "method_id": "intensity_hog_cosine_v1",
+    "resize_hw": [
+      32,
+      48
+    ],
+    "hog_orientations": 9,
+    "hog_pixels_per_cell": [
+      8,
+      8
+    ],
+    "hog_cells_per_block": [
+      2,
+      2
+    ],
+    "weight_intensity": 0.5,
+    "weight_hog": 0.5,
+    "top_k": 4
+  },
+  "scoring": {
+    "boundary_tolerance_px": 1.5,
+    "mistake_dice_threshold": 0.7
+  },
+  "orientation_check": {
+    "label_a": 1,
+    "label_b": 2,
+    "axis": 1,
+    "rule": "RAS 规范化后，标签 1（前部）质心的 y（A 方向）坐标应大于标签 2（后部）"
+  },
+  "affine_note": "所有影像的仿射矩阵为单位旋转（仅含平移），说明这些是裁剪后的局部影像，不包含可用于判断左/右侧海马的世界坐标位置；界面只显示由轴编码推导的方位字母，不标注左侧或右侧海马。",
+  "parts_feedback": {
+    "1": "前部",
+    "2": "后部",
+    "structure": "海马"
+  },
+  "text": {
+    "practice": "在标有 ★ 的{plane_zh}目标切片上勾画整个海马（数据集标签“前部”与“后部”合并为同一目标）。可滚动查看相邻切片辅助判断；需要时可使用分级提示，提示使用情况会被记录。",
+    "exam": "测验模式：在标有 ★ 的{plane_zh}目标切片上勾画整个海马（前部 + 后部）。测验不提供提示与参考病例，提交前不显示任何标准答案。",
+    "teaching_note": "观察要点（默认教学说明，教师可在管理页修改）：\n1. 图像为 T1 加权 MPRAGE 影像中裁剪出的海马附近局部区域，并非完整脑部；方位以图像四周的方向标记为准。\n2. 在 T1 加权像上，海马属于灰质信号，一般比相邻白质暗、比脑脊液亮。\n3. 矢状面上海马大致呈前后走行的条带状结构。数据集中“前部”标签对应海马头部，“后部”对应体部与尾部（据数据集论文定义）。\n4. 边界不清时，可前后滚动相邻切片，观察结构的连续性后再勾画。"
+  }
+}

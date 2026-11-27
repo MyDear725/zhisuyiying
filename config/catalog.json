@@ -1,0 +1,93 @@
+{
+  "_comment": "人体部位与数据集目录。每个条目对应首页“人体部位导航”中的一个部位。spec 指向可导入的数据集配置（相对 config/）；为 null 表示仅登记了数据集信息，尚未提供导入配置。数量信息摘自 MSD 论文（Antonelli et al., Nat Commun 2022），以数据集官方发布为准。新增数据集：在 config/datasets/ 写配置并在此登记，或通过教师接口 POST /api/admin/datasets 注册（见 docs/08_数据集接入指南.md）。",
+  "regions": [
+    {"id": "head", "name": "头部", "name_en": "Head"},
+    {"id": "thorax", "name": "胸部", "name_en": "Thorax"},
+    {"id": "abdomen", "name": "腹部", "name_en": "Abdomen"},
+    {"id": "pelvis", "name": "盆腔", "name_en": "Pelvis"}
+  ],
+  "datasets": [
+    {
+      "id": "msd_task04_hippocampus", "region": "head", "organ": "海马", "organ_en": "Hippocampus",
+      "name": "MSD Task04_Hippocampus", "modality": "MRI (T1w)", "task": "海马前部 / 后部分割",
+      "n_train": 260, "n_test": 130, "license": "CC-BY-SA 4.0",
+      "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task04_Hippocampus.tar",
+      "accent": "#8E9AAF", "spec": "dataset_config.json",
+      "description": "海马附近的局部裁剪 T1 加权 MRI，标注海马前部（头）与后部（体、尾）。"
+    },
+    {
+      "id": "msd_task01_braintumour", "region": "head", "organ": "脑肿瘤", "organ_en": "Brain tumour",
+      "name": "MSD Task01_BrainTumour", "modality": "MRI (FLAIR / T1w / T1gd / T2w，多通道)", "task": "胶质瘤水肿、非增强与增强肿瘤分割",
+      "n_train": 484, "n_test": 266, "license": "CC-BY-SA 4.0",
+      "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task01_BrainTumour.tar",
+      "accent": "#B5838D", "spec": null,
+      "requires": "多通道（4D）影像需要选择通道的适配器，当前 msd 适配器只接受三维单通道影像。",
+      "description": "多序列脑 MRI，标注水肿、非增强肿瘤与增强肿瘤。"
+    },
+    {
+      "id": "msd_task02_heart", "region": "thorax", "organ": "左心房", "organ_en": "Left atrium",
+      "name": "MSD Task02_Heart", "modality": "MRI", "task": "左心房分割",
+      "n_train": 20, "n_test": 10, "license": "CC-BY-SA 4.0",
+      "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task02_Heart.tar",
+      "accent": "#C98986", "spec": "datasets/msd_task02_heart.json",
+      "description": "单序列心脏 MRI，标注左心房。"
+    },
+    {
+      "id": "msd_task06_lung", "region": "thorax", "organ": "肺部肿瘤", "organ_en": "Lung tumour",
+      "name": "MSD Task06_Lung", "modality": "CT", "task": "肺部肿瘤分割",
+      "n_train": 64, "n_test": 32, "license": "CC-BY-SA 4.0",
+      "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task06_Lung.tar",
+      "accent": "#A3B18A", "spec": null,
+      "description": "胸部 CT，标注非小细胞肺癌病灶。"
+    },
+    {
+      "id": "msd_task03_liver", "region": "abdomen", "organ": "肝脏", "organ_en": "Liver",
+      "name": "MSD Task03_Liver", "modality": "CT", "task": "肝脏与肝肿瘤分割",
+      "n_train": 131, "n_test": 70, "license": "CC-BY-SA 4.0",
+      "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task03_Liver.tar",
+      "accent": "#B07D62", "spec": null,
+      "description": "腹部增强 CT，标注肝脏与肝内肿瘤。"
+    },
+    {
+      "id": "msd_task07_pancreas", "region": "abdomen", "organ": "胰腺", "organ_en": "Pancreas",
+      "name": "MSD Task07_Pancreas", "modality": "CT", "task": "胰腺与胰腺肿物分割",
+      "n_train": 282, "n_test": 139, "license": "CC-BY-SA 4.0",
+      "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task07_Pancreas.tar",
+      "accent": "#D4A373", "spec": null,
+      "description": "门静脉期腹部 CT，标注胰腺与胰腺肿物。"
+    },
+    {
+      "id": "msd_task08_hepaticvessel", "region": "abdomen", "organ": "肝血管", "organ_en": "Hepatic vessel",
+      "name": "MSD Task08_HepaticVessel", "modality": "CT", "task": "肝血管与肝肿瘤分割",
+      "n_train": 303, "n_test": 140, "license": "CC-BY-SA 4.0",
+      "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task08_HepaticVessel.tar",
+      "accent": "#9A8C98", "spec": null,
+      "description": "腹部 CT，标注肝内血管与肿瘤。"
+    },
+    {
+      "id": "msd_task09_spleen", "region": "abdomen", "organ": "脾脏", "organ_en": "Spleen",
+      "name": "MSD Task09_Spleen", "modality": "CT", "task": "脾脏分割",
+      "n_train": 41, "n_test": 20, "license": "CC-BY-SA 4.0",
+      "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task09_Spleen.tar",
+      "accent": "#84A59D", "spec": null,
+      "description": "门静脉期腹部 CT，标注脾脏。"
+    },
+    {
+      "id": "msd_task10_colon", "region": "abdomen", "organ": "结肠", "organ_en": "Colon",
+      "name": "MSD Task10_Colon", "modality": "CT", "task": "结肠癌原发灶分割",
+      "n_train": 126, "n_test": 64, "license": "CC-BY-SA 4.0",
+      "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task10_Colon.tar",
+      "accent": "#C9ADA7", "spec": null,
+      "description": "腹部 CT，标注结肠癌原发病灶。"
+    },
+    {
+      "id": "msd_task05_prostate", "region": "pelvis", "organ": "前列腺", "organ_en": "Prostate",
+      "name": "MSD Task05_Prostate", "modality": "MRI (T2 / ADC，多通道)", "task": "前列腺外周带与移行带分割",
+      "n_train": 32, "n_test": 16, "license": "CC-BY-SA 4.0",
+      "url": "https://msd-for-monai.s3-us-west-2.amazonaws.com/Task05_Prostate.tar",
+      "accent": "#6D6875", "spec": null,
+      "requires": "多通道（4D）影像需要选择通道的适配器，当前 msd 适配器只接受三维单通道影像。",
+      "description": "多参数前列腺 MRI，标注外周带与移行带。"
+    }
+  ]
+}
