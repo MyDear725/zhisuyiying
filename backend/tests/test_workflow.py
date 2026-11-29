@@ -88,7 +88,8 @@ def test_export_preserves_flipped_and_permuted_space(plane, monkeypatch):
     vol = np.asarray(canonical.dataobj)
     case = CaseVolume("test", vol.astype(float), vol, {"canonical_affine": canonical.affine.tolist(),
                       "orig_affine": affine.tolist(), "orig_shape": list(raw.shape)})
-    lv = {"id": 9, "case_id": "test", "plane": plane, "source": "auto_candidate", "review_status": "pending", "storage": "db_slices"}
+    lv = {"parent_id": None, "method": "test", "id": 9, "case_id": "test", "plane": plane, "source": "auto_candidate", "review_status": "pending", "storage": "db_slices"}
+    monkeypatch.setattr(workflow.svc, "_cfg_case", lambda *args: {"training_target": {"name": "test"}})
     monkeypatch.setattr(workflow, "load_case", lambda _: case)
     monkeypatch.setattr(workflow.svc, "get_label_version", lambda *args: lv)
     monkeypatch.setattr(workflow.svc, "label_info", lambda x: x)

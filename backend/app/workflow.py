@@ -24,6 +24,8 @@ def get_run(conn, run_id):
     if result["label_version_id"]:
         label = svc.get_label_version(conn, result["label_version_id"])
         result["review_status"] = label["review_status"]
+        saved = conn.execute("SELECT slice_index FROM annotation_coverage WHERE label_version_id=? ORDER BY rowid DESC LIMIT 1", (label["id"],)).fetchone()
+        result["resume_slice"] = saved[0] if saved else None
         reviewed = conn.execute("SELECT id FROM label_versions WHERE parent_id=? AND source='reviewed_label' ORDER BY id DESC LIMIT 1",
                                 (label["id"],)).fetchone()
         result["reviewed_label_id"] = reviewed[0] if reviewed else None
@@ -46,10 +48,10 @@ def plan(conn, settings, case_id, instruction, method):
     row = conn.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
     if row is None:
         raise svc.ServiceError(404, "请先选择已导入病例")
-    if method != "retrieval_label_transfer_v1":
+    if method not in ("retrieval_label_transfer_v1", "medsam"):
         raise svc.ServiceError(409, "Bi-JROS 尚未配置适配权重，不能执行；请明确选择可用基线")
-    if row["dataset_id"] != "msd_task04_hippocampus":
-        raise svc.ServiceError(422, "本次演示仅支持 MSD Task04 海马，其他器官需单独适配")
+    if row["dataset_id"] not in ("msd_task04_hippocampus", "oasis_local"):
+        raise svc.ServiceError(422, "当前标注工作台支持海马与OASIS")
     case = load_case(case_id)
     if case.image.ndim != 3 or not np.isfinite(case.image).all():
         raise svc.ServiceError(422, "影像必须为有限数值的三维体数据")
@@ -68,6 +70,8 @@ def plan(conn, settings, case_id, instruction, method):
 
 def execute(conn, settings, run_id):
     run = get_run(conn, run_id)
+    if run["method"] != "retrieval_label_transfer_v1":
+        raise svc.ServiceError(409, "MedSAM需要在影像上框选，不能执行参考迁移代替模型")
     # Atomic claim: double click / repeated requests cannot generate two candidates.
     with db.transaction(conn):
         claimed = conn.execute("UPDATE annotation_runs SET status='running',updated_at=? WHERE id=? AND status='planned'",
@@ -110,6 +114,8 @@ def evaluate(conn, settings, lv_id):
     if lv["source"] == "dataset_gt":
         raise svc.ServiceError(422, "不能把 GT 自身作为算法结果进行验证")
     pred, case = label_volume(conn, settings, lv)
+    if lv["method"] == "medsam_interactive_v1":
+        raise svc.ServiceError(409, "当前为框选区域的逐片标注，不能与整例参考标签直接比较；请逐片人工复核。")
     cfg = svc._cfg_case(settings, lv["case_id"], conn)
     gt = np.isin(case.label, cfg["training_target"]["foreground_labels"])
     p = pred.astype(bool)
@@ -134,11 +140,18 @@ def export_label(conn, settings, lv_id):
     if tuple(restored.shape) != tuple(case.meta["orig_shape"]):
         raise svc.ServiceError(422, "标签恢复原始空间失败")
     image = nib.Nifti1Image(restored, orig_affine)
+    cfg = svc._cfg_case(settings, lv["case_id"], conn)
+    coverage_id = lv["parent_id"] or lv_id
+    coverage = [r[0] for r in conn.execute("SELECT slice_index FROM annotation_coverage WHERE label_version_id=? ORDER BY slice_index", (coverage_id,))]
     manifest = {"label": svc.label_info(lv), "case_id": lv["case_id"], "space": "original_image",
                 "shape": list(restored.shape), "affine": orig_affine.tolist(),
-                "labels": {"0": "background", "1": "whole_hippocampus"},
+                "labels": {"0": "background_or_unannotated", "1": cfg["training_target"]["name"] if lv["method"] != "medsam_interactive_v1" else "user_selected_region"},
+                "scope": "partial_slices" if lv["method"] == "medsam_interactive_v1" else "whole_volume",
+                "saved_slice_indices": coverage,
+                "coverage_space": {"space": "canonical_image", "plane": lv["plane"], "index_base": 0, "affine": canon_affine.tolist()},
+                "model_inferences": [json.loads(r[0]) for r in conn.execute("SELECT metadata_json FROM model_inferences WHERE label_version_id=?", (coverage_id,))],
                 "exported_at": db.now_iso(), "review_status": lv["review_status"],
-                "note": "候选不是 GT；二值海马标注不区分前后部；本地演示不用于诊断。",
+                "note": "候选不是GT；逐片标注的未处理切片为0，不代表阴性；本地演示不用于诊断。",
                 "reviews": [dict(r) for r in conn.execute("SELECT action,actor,note,at FROM label_reviews WHERE label_version_id=? ORDER BY id", (lv_id,))]}
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:

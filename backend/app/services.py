@@ -949,6 +949,7 @@ def admin_edit_label_slice(conn, settings: Settings, lv_id: int, index: int, hei
                      (lv_id, index, h, w, pack_blob(m)))
         conn.execute("INSERT INTO label_reviews(label_version_id, action, actor, note, at) VALUES (?,?,?,?,?)",
                      (lv_id, "edit", "teacher", f"修改切片 {index}", dbm.now_iso()))
+        conn.execute("INSERT OR IGNORE INTO annotation_coverage(label_version_id,slice_index) VALUES (?,?)", (lv_id,index))
     return {"ok": True, "label_version_id": lv_id, "slice_index": index}
 
 
@@ -956,6 +957,9 @@ def approve_candidate(conn, settings: Settings, lv_id: int, note: str) -> dict:
     lv = get_label_version(conn, lv_id)
     if lv["source"] != "auto_candidate" or lv["review_status"] != "pending":
         raise ServiceError(409, "只有待复核的候选标签可以确认")
+    if lv["method"] == "medsam_interactive_v1" and not conn.execute(
+        "SELECT 1 FROM annotation_coverage WHERE label_version_id=? LIMIT 1", (lv_id,)).fetchone():
+        raise ServiceError(409, "请先框选或勾画至少一片，再完成标注")
     masks = {r["slice_index"]: unpack_blob(r["mask"], r["height"], r["width"]) for r in conn.execute(
         "SELECT * FROM label_slices WHERE label_version_id=?", (lv_id,))}
     new_id = _store_label(conn, lv["case_id"], lv["plane"], "reviewed_label", "approved", lv["method"], masks,

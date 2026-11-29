@@ -119,7 +119,7 @@ def test_register_import_and_isolation(multi):
         hip = c.get(f"/api/exercises?mode=all&dataset={dsm.DEFAULT_DATASET_ID}").json()
         assert ph and all(e["dataset_id"] == PHANTOM and e["target_name"] == "椭球体" for e in ph)
         assert hip and all(e["target_name"] == "整个海马" for e in hip)
-        assert len(c.get("/api/exercises?mode=all").json()) == len(ph) + len(hip)
+        assert len([e for e in c.get("/api/exercises?mode=all").json() if e["dataset_id"] in (PHANTOM, dsm.DEFAULT_DATASET_ID)]) == len(ph) + len(hip)
 
         ex = next(e for e in ph if e["mode"] == "practice")
         det = c.get(f"/api/exercises/{ex['id']}").json()

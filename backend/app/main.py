@@ -133,6 +133,21 @@ class WorkflowIn(BaseModel):
     method: Literal["retrieval_label_transfer_v1", "bi_jros"] = "retrieval_label_transfer_v1"
 
 
+class AssistantStartIn(BaseModel):
+    case_id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_]+$")
+    engine: Literal["medsam", "retrieval_label_transfer_v1"]
+    request_id: str = Field(min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class AssistantMessageIn(BaseModel):
+    assistant: Literal["local", "llm"] = "local"
+    message: str = Field(min_length=1, max_length=2000)
+
+
+class ModelBoxIn(BaseModel):
+    box: list[float] = Field(min_length=4, max_length=4)
+
+
 # ------------------------------------------------------------------ 学生接口
 
 api = APIRouter(prefix="/api")
@@ -372,6 +387,49 @@ def a_reject(lv_id: int, body: NoteIn, conn=Depends(conn_dep)):
 
 
 # ------------------------------------------------------------------ 应用工厂
+
+@admin.get("/assistant/capabilities")
+def assistant_capabilities():
+    from .assistant import capabilities
+    return capabilities()
+
+
+@admin.get("/assistant/cases")
+def assistant_cases(conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    from .assistant import cases
+    return cases(conn, settings)
+
+
+@admin.post("/assistant/message")
+def assistant_message(body: AssistantMessageIn):
+    from .assistant import advise
+    return advise(body.message, body.assistant)
+
+
+@admin.post("/assistant/start")
+def assistant_start(body: AssistantStartIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    from .assistant import start
+    return start(conn, settings, body.case_id, body.engine, body.request_id)
+
+
+@admin.post("/labels/{lv_id}/slices/{index}/medsam")
+def medsam_slice(lv_id: int, index: int, body: ModelBoxIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    from .model_runtime import predict
+    from .store import load_case
+    lv = svc.get_label_version(conn, lv_id)
+    if lv["source"] != "auto_candidate" or lv["review_status"] != "pending":
+        raise HTTPException(409, "已完成的标注不可直接修改")
+    case = load_case(lv["case_id"])
+    from .imaging import n_slices
+    if not 0 <= index < n_slices(case.image.shape, lv["plane"]):
+        raise HTTPException(422, "切片位置超出范围")
+    result = predict(case.image_slice(lv["plane"], index), body.box)
+    provenance = {k: v for k, v in result.items() if k != "mask"}
+    provenance.update({"slice_index": index, "state": "preview_generated"})
+    with dbm.transaction(conn):
+        conn.execute("INSERT INTO model_inferences(label_version_id,slice_index,metadata_json,created_at) VALUES (?,?,?,?)",
+                     (lv_id, index, json.dumps(provenance, ensure_ascii=False), dbm.now_iso()))
+    return result
 
 @admin.get("/workflow/runs")
 def workflow_runs(conn=Depends(conn_dep)):
