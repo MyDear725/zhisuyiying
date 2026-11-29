@@ -1,4 +1,4 @@
-// 人体部位导航：球面菜单浏览各部位的数据集，聚焦后查看数据集信息；已接入的数据集可直接进入练习。
+// 人体部位导航：球面菜单浏览各部位的数据集，聚焦后查看数据集信息；已接入的数据集可直接开始标注。
 import {
   BloodIcon, Brain02Icon, BrainCircuitIcon, HeartPulseIcon, KidneysIcon, LiverIcon, LungsIcon, ScanIcon, XRayIcon,
 } from "@hugeicons/core-free-icons";
@@ -46,14 +46,14 @@ export default function Atlas() {
     title: `${d.organ} · ${d.organ_en}`,
     description: d.description,
     badge: d.status_zh,
-    actionLabel: d.status === "installed" ? "进入练习" : "查看接入方式",
+    actionLabel: d.status === "installed" ? "开始标注" : "查看接入方式",
   })), [list, tiles]);
   const cur = list[active];
   const regionName = (id: string) => data?.regions.find((r) => r.id === id)?.name ?? id;
 
   const activate = (_: InfiniteItem, i: number) => {
     const d = list[i];
-    if (d.status === "installed") nav(`/bank?dataset=${d.id}`);
+    if (d.status === "installed") nav(`/annotation?dataset=${d.id}`);
     else document.getElementById("atlas-detail")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -61,7 +61,7 @@ export default function Atlas() {
     <div className="page atlas">
       <span className="eyebrow">Body atlas</span>
       <h1>人体部位导航</h1>
-      <p className="muted lead-sm">拖动球面浏览各个部位，点击图块聚焦，再次点击（或按“进入练习”）进入对应数据集。已接入的部位图块使用该数据集参考库的真实切片；未接入的部位显示示意图标，并给出接入方式。</p>
+      <p className="muted lead-sm">拖动球面浏览各个部位，点击图块聚焦，再次点击（或按“开始标注”）进入对应数据集。已接入的部位图块使用该数据集参考库的真实切片；未接入的部位显示示意图标，并给出接入方式。</p>
 
       {loading && !data && <Loading />}
       {error && <ErrorBox error={error} onRetry={reload} />}
@@ -113,7 +113,7 @@ export default function Atlas() {
                 </div>
                 {cur.status === "installed" && (
                   <div className="atlas-cta">
-                    <Link className="btn btn-primary" to={`/bank?dataset=${cur.id}`} data-testid="atlas-enter">进入练习</Link>
+                    <Link className="btn btn-primary" to={`/annotation?dataset=${cur.id}`} data-testid="atlas-enter">开始标注</Link>
                     <Link className="btn" to={`/reference?dataset=${cur.id}`}>参考库</Link>
                   </div>
                 )}
@@ -138,7 +138,7 @@ export default function Atlas() {
                   {cur.requires && <p className="warn-text small">注意：{cur.requires}</p>}
                 </div>
               )}
-              {cur.url && <p className="muted small">数据来源：<span className="mono">{cur.url}</span>（Medical Segmentation Decathlon）</p>}
+              {cur.url && <p className="muted small">数据来源：<span className="mono">{cur.url}</span></p>}
             </section>
           )}
         </>

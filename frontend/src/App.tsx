@@ -22,6 +22,9 @@ const MENU: BranchedGroup[] = [{ label: "标注工作区", children: [
  { value: "/annotation", label: "开始标注", icon: PencilEdit02Icon, href: "/annotation" },
  { value: "/annotation?tab=records", label: "我的标注", icon: Layers01Icon, href: "/annotation?tab=records" },
  { value: "/assistant", label: "助手与模型", icon: Brain01Icon, href: "/assistant" },
+]}, {label:"影像资源",children:[
+ {value:"/atlas",label:"数据集浏览",icon:Brain01Icon,href:"/atlas"},
+ {value:"/reference",label:"参考影像",icon:Layers01Icon,href:"/reference"},
 ]}];
 
 /** 由当前路由推导目录中的激活项。 */
@@ -78,7 +81,7 @@ export default function App() {
 
         <BranchedMenu
           items={menu}
-          defaultOpen={[0]}
+          defaultOpen={[0,1]}
           active={active}
           onSelect={(value) => { window.location.href = value; }}
           color="#d5d9e3"

@@ -412,6 +412,13 @@ def assistant_start(body: AssistantStartIn, conn=Depends(conn_dep), settings: Se
     return start(conn, settings, body.case_id, body.engine, body.request_id)
 
 
+@admin.get("/labels/{lv_id}/coverage")
+def label_coverage(lv_id: int, conn=Depends(conn_dep)):
+    lv = svc.get_label_version(conn, lv_id)
+    source = lv["parent_id"] or lv_id
+    return {"saved_slices": [r[0] for r in conn.execute("SELECT slice_index FROM annotation_coverage WHERE label_version_id=? ORDER BY slice_index", (source,))]}
+
+
 @admin.post("/labels/{lv_id}/slices/{index}/medsam")
 def medsam_slice(lv_id: int, index: int, body: ModelBoxIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
     from .model_runtime import predict

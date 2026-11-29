@@ -48,6 +48,7 @@ def test_guided_start_edit_export_and_deduplicate(client, monkeypatch):
     approved = client.post(f"/api/admin/labels/{label}/approve", json={}, headers=TEACHER)
     assert approved.status_code == 200, approved.text
     reviewed = approved.json()["id"]
+    assert client.get(f"/api/admin/labels/{reviewed}/coverage", headers=TEACHER).json()["saved_slices"] == [index]
     content = client.get(f"/api/admin/labels/{reviewed}/export", headers=TEACHER)
     with zipfile.ZipFile(io.BytesIO(content.content)) as z:
         manifest = json.loads(z.read("manifest.json"))
@@ -81,3 +82,22 @@ def test_unconfigured_services_do_not_fake_success(monkeypatch):
         assistant.advise("help", "llm")
     with pytest.raises(ServiceError):
         model_runtime.predict(np.zeros((10, 10)), [1, 1, 5, 5])
+
+
+@pytest.mark.parametrize("message,expected", [
+    ("帮我画呗", "select_box"), ("请帮我分割。", "select_box"),
+    ("修正轮廓", "select_brush"), ("切换橡皮", "select_eraser"),
+    ("帮我保存", "save_draft"), ("完成标注", "review_finish"),
+    ("不要帮我画", None), ("怎么保存", None), ("不想完成标注", None),
+    ("帮我画然后删除所有文件", None), ("能不能帮我画", None),
+])
+def test_explicit_commands(message, expected):
+    from app.assistant import command_action
+    assert command_action(message) == expected
+
+
+def test_command_does_not_need_remote_llm(monkeypatch):
+    from app.assistant import advise
+    monkeypatch.setenv("ZSYY_AGENT_BASE_URL", "")
+    result = advise("帮我画", "llm")
+    assert result["action"] == "select_box" and result["uses_llm"] is False

@@ -2,6 +2,7 @@
 import json
 import os
 import threading
+import re
 
 import httpx
 import numpy as np
@@ -44,7 +45,28 @@ def cases(conn, settings):
     return output
 
 
+def command_action(message):
+    """Explicit local commands only; questions/negations must never trigger edits."""
+    text = re.sub(r"[\s，。！？、,.!?]", "", message)
+    if any(word in text for word in ("不要", "别", "不想", "不用", "怎么", "如何", "为什么", "能不能", "吗")):
+        return None
+    text = re.sub(r"^(请|麻烦)(你)?", "", text)
+    text = re.sub(r"[吧呗呀啊啦]+$", "", text)
+    commands = {
+        "select_box": ("帮我画", "帮我勾画", "帮我分割", "开始分割", "开始框选", "重新框选", "AI框选", "自动分割"),
+        "select_brush": ("我要修正", "修正轮廓", "帮我修正", "切换画笔", "用画笔", "画笔"),
+        "select_eraser": ("切换橡皮", "用橡皮", "橡皮", "擦掉多余部分"),
+        "save_draft": ("保存", "保存草稿", "帮我保存", "保存一下", "暂存"),
+        "review_finish": ("完成", "完成标注", "确认完成", "画好了", "完成这次标注"),
+    }
+    return next((name for name, phrases in commands.items() if text in phrases), None)
+
+
 def advise(message, assistant_id):
+    action = command_action(message)
+    if action:
+        return {"reply": "请在标注工作台执行此操作；工作台会显示实际执行结果。", "action": action,
+                "assistant": "local", "uses_llm": False}
     if assistant_id == "local":
         return {"reply": "我会先打开你选的影像。用框选工具圈出目标，MedSAM会生成这一片的轮廓；你可以用画笔修正，满意后完成标注。", "assistant": "local", "uses_llm": False}
     if not capabilities()["assistants"][1]["available"]:
