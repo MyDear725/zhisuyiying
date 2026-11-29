@@ -36,6 +36,8 @@ def tmp_db(tmp_path, monkeypatch):
     src.close()
     # 测试从"干净"的学习记录开始（只改临时副本）
     out.execute("PRAGMA foreign_keys = OFF")
+    if out.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='annotation_runs'").fetchone():
+        out.execute("DELETE FROM annotation_runs")
     for t in ("hint_usages", "scores", "attempt_masks", "attempts", "bookmarks", "label_reviews", "label_slices"):
         out.execute(f"DELETE FROM {t}")
     out.execute("UPDATE exercises SET status='published', answer_label_version_id = (SELECT id FROM label_versions lv"

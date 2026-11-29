@@ -1,0 +1,61 @@
+智溯医影：标注工作流阶段交付
+日期：2026-11-29
+
+交付定位
+这是12月初演示的第一阶段可运行版本：把已有教学平台扩展为标注流程工作台。
+本次未宣称完成Bi-JROS训练、LLM Agent或临床系统。
+
+已实现
+1. /annotation 页面、教师/标注角色入口、病例选择、任务说明、固定流程计划、执行轨迹和最近任务记录。
+2. 复用真实检索标签迁移候选生成，按任务ID原子占用执行权，重复执行409；失败状态与错误信息保留。
+3. 跳转到指定病例/候选标签，画笔与橡皮修正、切片保存、审核生成新版本。
+4. 标签编辑页默认不请求GT；只有勾选对照才附加include_gt=true。整例验证独立请求。
+5. 原始空间三维NIfTI导出，ZIP中附来源、父版本、审核记录、尺寸/仿射等manifest；GT与候选来源保留。
+6. 全三维Dice/IoU，明确不是独立科研评估。
+7. 保留学习模块及旧学习记录；本地使用独立数据副本和SQLite备份，没有修改旧安装。
+8. Windows启动脚本UTF-8 BOM、Python UTF-8环境；前端构建调用npm.cmd。
+9. 完整后续开发提示词（08文档），含老师要求、Bi-JROS源码核对、数据协议、分阶段验收与打包要求。
+
+本次实测
+环境：Windows，Python3.12，backend/requirements.lock.txt，Node/npm，Microsoft Edge。
+后端：python -X utf8 -m pytest backend/tests -q -> 38 passed。
+包括目标GT毒化隔离、重复执行、失败持久化、权限、生成/审核/导出/再导入和三种切面非对称轴置换仿射往返。
+前端：npm run build -> TypeScript与Vite通过。存在单包体积>500kB提示。
+端到端：npx playwright test -c annotation.config.ts -> 2 passed。
+第一项真实浏览器：计划 -> 候选 -> 画笔操作 -> 保存 -> 复核版本 -> 整例验证 -> ZIP下载。
+第二项：390px手机视口无页面横向溢出，原/home和/history可访问。
+PowerShell脚本语法解析无错误。
+后端测试使用临时数据库副本；浏览器测试在本次独立演示数据中新增了测试任务/标签，不影响旧学习数据库。
+
+本机体验
+http://127.0.0.1:8003/annotation
+源码目录：E:/Codex-Workspace/zhisuyiying
+启动：powershell -ExecutionPolicy Bypass -File .\start.ps1 -Port 8003
+首次启动需Python3.11或3.12；可通过-Python指定解释器。
+停止已运行演示服务后再执行启动命令，避免端口冲突。
+数据目录不进入Git或源码ZIP；其他电脑首次运行按脚本下载数据。
+
+Bi-JROS核对
+官方仓库Coradlut/Bi-JROS，commit 56c54b908105bc3fdb7ad25dbc851271186b1894。
+已获取官方Step1的95.ckpt（34,216,265字节），SHA256与Hugging Face LFS元数据一致。
+检查点字符串包含encoder和双decoder键；尚未进行PyTorch张量加载、类别核对与海马推理验证。
+上游默认14类/128³且有硬编码全脑缩放及CUDA；本项目海马二值任务需数据/分类头适配和独立训练验证。
+上游检出与检查点仅放在本机忽略目录.run，不随代码打包或提交。
+
+剩余工作与限制
+- 当前任务说明不解析自然语言；固定技能编排不能宣称LLM Agent。
+- Bi-JROS不可用状态明确返回409，不偷偷回退基线。其完整适配、训练与评估待完成。
+- 当前导入仍依赖成对vol/seg；无GT新病例导入、正式image-only模型服务尚待实现。
+- 人工复核由用户负责，系统不验证每片都已查看；查看GT后的指标不是纯模型性能。
+- 切片切换在未保存时禁用，窗口关闭有提示；SPA导航/病例或版本切换的完整脏数据保护待完善。
+- 本次任务同步执行；若进程中途退出，running任务可能遗留，后台队列/中断恢复待实现。
+- 目前参考库与数据选择仍按教学规则，不能作为严格one-shot研究实验；无可靠受试者映射。
+- 使用本地演示角色头，非正式认证。非临床用途。
+- npm安装报告前端已有5项依赖漏洞（1中、4高），e2e工具2项高风险；本次未执行破坏性主版本升级，后续升级与复测后再面向公网部署。
+- 后端有AnyIO弃用警告，不影响本次测试通过。
+
+建议下一步
+先按08提示词完成无标注导入和image-only输入边界，再对官方检查点做张量级检查、适配decoder与离线训练；最后添加可选LLM计划器。基线演示可先交老师审阅。
+
+GitHub同步状态
+插件以ziyiguo41-prog调用Git树写入接口返回403 Resource not accessible by integration；本机Git Credential Manager仅列出另一个账号，未使用它代为推送。修改保存在本地feat/annotation-workflow-demo分支，尚未上传、未创建PR、未合并main。

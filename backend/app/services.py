@@ -912,7 +912,7 @@ def import_candidate(conn, settings: Settings, case_id: str, filename: str, data
     return label_info(get_label_version(conn, lv_id))
 
 
-def admin_label_slice(conn, settings: Settings, lv_id: int, index: int) -> dict:
+def admin_label_slice(conn, settings: Settings, lv_id: int, index: int, include_gt: bool = False) -> dict:
     from .scoring import counts, overlap_metrics
     lv = get_label_version(conn, lv_id)
     m = label_mask(conn, settings, lv, index)
@@ -921,7 +921,7 @@ def admin_label_slice(conn, settings: Settings, lv_id: int, index: int) -> dict:
                           " ORDER BY version DESC LIMIT 1", (lv["case_id"], lv["plane"])).fetchone()
     p["mask"] = encode_mask(m)
     p["label"] = label_info(lv)
-    if gt_row is not None:
+    if include_gt and gt_row is not None:
         gt = label_mask(conn, settings, dict(gt_row), index)
         p["dataset_gt_mask"] = encode_mask(gt)
         p["dice_vs_dataset_gt"] = round(overlap_metrics(counts(m, gt))[0], 4)

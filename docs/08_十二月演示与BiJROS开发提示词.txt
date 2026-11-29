@@ -1,0 +1,109 @@
+你是接手智溯医影的资深全栈工程师和医学影像算法工程师。请先检查现有仓库，再制定可执行计划并逐步实现、测试、启动和打包，不要只给建议或只画界面。保持事实准确：实际未运行的模型、未完成的训练和未验证的指标必须明确标记。
+
+一、项目与交付目标
+项目：智溯医影——融合少标注学习的医学影像智能标注工作台。
+仓库：https://github.com/MyDear725/zhisuyiying
+当前开发分支：feat/annotation-workflow-demo。
+本次时间基准：2026-11-29；目标是 2026 年 12 月初教师演示，建议以 12 月 3 日作为内部验收点，具体日期以团队确认的演示时间为准。
+在已有 React/TypeScript/Vite + FastAPI + SQLite 平台上迭代；保留已有欢迎页、影像查看器、画笔橡皮、学习记录、教师审核和版本管理，不重写整个平台。
+本次优先完成一个可运行、可解释的本地演示版；不要把演示级权限或数据流程宣称为可直接用于医院的生产系统。
+
+二、老师的新要求（最高产品优先级）
+1. 医疗影像方向重点是标注工具与流程，不是生成诊断报告。
+2. Agent 负责调用有输入输出约束的技能：数据校验、参考选择、模型推理、候选保存、人工复核、导出与评估。
+3. 分割（先海马器官分割）作为下游验证任务；首版不扩展到全身多器官/肿瘤。
+4. 算法结合少标注方法：foundation model 经微调和/或蒸馏得到 encoder，再接任务 decoder。
+5. 用户明确指定结合 CVPR 2024 Bi-JROS；老师提到团队算法在 GitHub，但未确认另一个独立的实验室 encoder 仓库。不要擅自认定其他论文为团队算法。
+6. 首版用已有公开 GT 完成功能验证，不需要医学生从零标注才能启动。医学生可进行可用性测试，教师或合格标注人员复核；学生测试结果不能替代医学标注质控。
+
+三、现有状态：必须先验收再修改
+已存在：MSD 数据初始化、多数据集目录、学生练习、相似检索、候选生成/导入、逐片修正、审核生成新版本。
+本分支新增：/annotation 标注任务入口；固定技能流程计划与执行；annotation_runs 表；执行去重；失败记录；链接到指定病例与标签版本；原始影像空间 NIfTI ZIP 导出和 JSON 来源记录；整例 Dice/IoU 验证。
+当前可运行方法是 retrieval_label_transfer_v1：检索参考库切片、最近邻缩放参考掩膜、多数投票。它不是 Bi-JROS，不是 foundation model，也不是严格 one-shot。
+当前“任务说明”只是人工记录，流程固定，不解析自然语言、不调用 LLM。界面和演示必须保留这一说明。
+Bi-JROS 尚未接入适用于本平台的完整推理权重。接口明确拒绝 bi_jros 方法请求，不能静默回退或返回 GT。
+现有图像存储 CaseVolume 包含 image 和 label；当前基线不使用目标 label，已有毒化目标 GT 测试。后续模型服务必须使用独立 image-only 输入，避免将整个含 GT 的对象传给模型。
+当前数据导入流水线仍以 vol/seg 成对为前提，无标注新病例导入是待开发功能，不能宣称已经支持。
+
+四、Bi-JROS 的准确来源与接入规则
+论文：Bi-level Learning of Task-Specific Decoders for Joint Registration and One-Shot Medical Image Segmentation，CVPR 2024。
+论文入口：https://openaccess.thecvf.com/content/CVPR2024/html/Fan_Bi-level_Learning_of_Task-Specific_Decoders_for_Joint_Registration_and_One-Shot_CVPR_2024_paper.html
+官方仓库：https://github.com/Coradlut/Bi-JROS
+本次核对 commit：56c54b908105bc3fdb7ad25dbc851271186b1894。
+README 给出的 encoder 权重页：https://huggingface.co/jiawang0704/Bi-JROS-Step1/tree/main
+另一个 README 链接：https://huggingface.co/jiawang0704/Multi-encoders
+必须实际检查下载文件、大小、SHA256、state_dict 键、许可证和适配范围；链接存在不代表已获得完整分割权重。此次已通过 Hugging Face API 确认 Step1 存在 95.ckpt（34,216,265 字节），LFS SHA256 为 139d6eacdc6b6e6dab1ee3ac5c45b83f0cf2990e3927be825635f8d21f2f3ce7；已下载并核对 SHA256；以不反序列化执行对象的 pickletools 方式检查字符串，发现 fea_extractor、Reg_Decoder、Seg_Decoder 前缀。尚未用 PyTorch 加载张量或验证其训练阶段/类别；包含 decoder 键不代表它已经适配海马。Multi-encoders 列出 95.ckpt、RRL-SAM.ckpt、synthseg_1.0.h5；不能据文件名推定适用于本任务。
+代码审阅事实：models.py 有 Feature_Extractor、Reg_Decoder、Seg_Decoder、Architecture；共享特征多尺度通道为 32/64/128/256。分割 decoder 使用共享编码特征；配准 decoder 使用源和目标两组特征。
+官方 infer.py 的 Architecture 默认 inshape=(128,128,128), n_channels=1, n_classes=14；模型返回 x_def、flow、x_logits、y_logits；y_logits 可得分割结果，源标签经 flow 最近邻变换可得配准传播结果。目标标签只能参与评价。
+datasets.py 将全脑输入按 160×192×224 到128³的固定比例缩放，不能直接套用局部海马；需要重写数据适配。
+原代码存在 CUDA 硬编码，layers.py 中的采样网格也调用 .cuda()；仅替换外层模型设备不足以支持 CPU。原环境与平台 Python3.12/NumPy2 环境不同，应隔离算法环境或经过验证后升级。
+train_arbi_enc4dec.py 中 SAM/SynthSeg 分支仍有注释占位；不能根据 README 声称这些 encoder 已经完整可插拔。
+官方根目录此次没有发现明确 LICENSE 文件。不要把上游整份源码与权重直接打进本项目交付包；先确认授权，保留出处和 commit。可提供外部源码路径适配与安装说明。
+
+五、分层架构与模块边界
+前端：标注工作台、病例/版本选择、任务进度和错误、切片查看、人工编辑与审核、导出和单独验证。保持现有 UI 风格，文档标题使用宋体；小屏可操作。
+API 层：Pydantic 输入校验、本地教师角色约束、错误码、限流/体积约束与异常显示。
+编排层：结构化任务计划 -> 明确工具调用 -> 可追溯结果；人工审核不可由 Agent 自动通过。
+技能层：validate_image、select_support、run_segmentation、save_candidate、human_review、export_label、evaluate_label。
+模型层：统一接口隔离 retrieval baseline 与 Bi-JROS adapter；每种方法都返回真实 method_id、checkpoint hash、模型版本、参考病例 ID、预处理参数、运行设备与耗时。不可只凭“权重文件存在”显示可用，至少完成加载、形状检查与真实推理自检。
+存储层：SQLite 保存任务与版本元数据；NIfTI/NPZ 保存影像；原 GT、模型候选、人工复核版本、学生答案严格区分。导出必须说明来源，不将候选写回 dataset_gt。
+
+六、分阶段实施
+P0：演示主流程（11月29日至30日）
+- 检查本分支功能，运行回归测试、前端构建和真实数据浏览器测试。
+- 演示：进入标注模式 -> 选一个海马病例 -> 生成计划 -> 执行真实基线 -> 看候选 -> 画笔/橡皮修改并保存 -> 人工确认生成新版本 -> 导出 NIfTI+manifest -> 独立验证 Dice/IoU。
+- 不覆盖旧目录/学习数据库；使用 SQLite backup API 备份，新增表幂等迁移。
+- 重复执行同一任务应 409，不生成多个标签；失败必须有持久记录。应用重启时将遗留 running 任务标为 interrupted 或允许显式恢复，不能永远显示执行中。
+- 标注编辑防止脏数据丢失：切片切换、版本切换、病例切换、离开页面均提示或阻止未保存修改；保存中禁止继续改画。
+- 工作台默认不显示目标 GT；仅用户明确打开对照或请求验证时加载 GT。
+- 完善无标注 NIfTI 导入：允许 label_file/label 可空，数据库和缓存契约同步迁移；不生成假 GT、不把空白 mask 称作答案。GT 不存在时评估按钮不可用，仍可标注/复核/导出。先校验影像三维性、有限值、仿射、体素间距、大小上限，处理压缩炸弹及路径穿越。
+
+P1：Bi-JROS 模型适配（11月30日至12月2日，受实际权重和训练条件约束）
+- 先在隔离目录检查官方模型并建立可重复运行环境；不把 GPU 训练依赖塞进 Web 环境。
+- 用固定 atlas/support 图像及其标签与目标图像构成模型输入，目标 GT 不进入输入、参考选择、预处理调参。
+- 将海马任务定为二值 whole hippocampus（背景0、海马1）；若做前后部三类，另设实验配置，不复用不匹配分类头。
+- 默认14类头不能直接拿来当海马二类头；随机初始化 head 不是训练好的分割模型。必须适配并离线训练 decoder，再验证。
+- 如先用官方 encoder：按权重真实 key 严格加载，报告缺失/不匹配键和加载比例；避免空匹配仍声称加载成功。将 encoder 冻结并验证梯度设置。若替换为团队 encoder，明确尺度与通道映射，并训练投影层/decoder。
+- 区分“采用 Bi-JROS 分割 decoder 的适配模型”与“完整复现 Bi-JROS”。完整方案需要配准+分割双 decoder、相应双层优化与论文损失，不能只复制分割 decoder 就宣称完整复现。
+- MRI 预处理保留原始 affine、spacing、shape、方向与逆变换；局部海马不能无依据套用全脑去颅骨。强度归一化参数仅由目标影像产生；缩放/填充策略需与训练一致。标签只能最近邻重采样。
+- 运行时输出目标预测、可选传播标签、运行 manifest，恢复原始空间后写为 auto_candidate。可视化不确定性只有在实际计算时显示，不伪造置信度。
+- 训练独立于在线任务；提供 train/evaluate/infer CLI、配置与最小样本冒烟测试。当前机器为 RTX4060 Laptop 8GB，先实测显存，必要时选经验证的小输入/混合精度；不要承诺一定能在本机完成原论文训练。
+- 未得到有效权重时保证基线演示可运行，Bi-JROS 明确未配置；在交付报告列出剩余阻塞，不编造模型成绩。
+
+P2：可选 LLM Agent（核心链路完成之后）
+- 固定工作流仍为无 API key 的默认模式。配置模型服务后，LLM 仅把自然语言转换成严格 schema 的计划。
+- 技能注册白名单；禁止任意 shell、任意文件访问和直接 SQL；模型建议必须经过业务校验。
+- 方案生成与执行分开；病例、任务目标、方法、输出版本清晰展示。失败/超时可解释；模型 API key 仅服务端读取，不进前端、日志、ZIP或Git。
+- 需展示“实际调用了哪些工具、输入病例、结果版本”，不是聊天气泡伪装 Agent。
+
+P3：12月初演示与交付
+- 准备一例生成前/生成后/人工修正后对比，另备一例失败/模型不可用的诚实演示。
+- 准备5分钟讲解：任务定位30秒，数据与GT边界30秒，流程3分钟，Bi-JROS架构及完成状态1分钟。
+- 输出完整源码ZIP（含frontend/dist）、Windows启动脚本、README、架构/接口/数据流文档、实际测试报告、已知限制、模型配置样例与来源清单。
+- ZIP排除 .git、.venv、node_modules、data、学习数据库、API key、未经授权的第三方源码/权重；不要把运行环境整个打进去。
+- 代码通过测试后提交到功能分支并创建草稿PR，说明具体变化、验证和限制；不要自行合并main。
+
+七、数据和实验规范
+MSD Task04_Hippocampus：260个带标签三维影像，labelsTr 与 imagesTr 一一对应；130个 imagesTs 无公开标签。是局部海马T1 MRI，不是全脑。
+0背景、1前部、2后部；现有演示统一前后部为整体海马。
+保留数据许可、出处和下载校验；网络不可用时支持本地tar。
+现有 reference/practice/eval 是教学演示划分，不能直接作为严格one-shot论文实验。
+单独生成固定随机种子的 support/train-unlabeled/validation/test manifest，训练和检索均禁止使用测试标签。
+one-shot必须明确仅有一个有标签support，不能用整个参考库的GT投票却称one-shot；few-shot记录K和实际标签使用量。若需带标签验证集，单独披露，不能隐藏在“一标注”预算之外。
+无可靠受试者映射时只能宣称影像级隔离，提示双侧影像相关性风险；不得宣称受试者独立。
+对比至少包含现有检索迁移基线、目标Bi-JROS适配模型、人工修正结果；人工查看GT后的结果不能作为纯模型结果。评价整例Dice/IoU，按病例汇总；空掩膜定义明确。HD95/ASSD需按spacing计算且真实实现后再报告。
+
+八、必须通过的验收
+1. 在全新或独立环境能够按README启动，浏览器打开 /annotation，旧/home和历史记录仍可访问。
+2. 无教师角色对写入、导出、评估接口返回403（仅演示角色，不是正式认证）。
+3. 任务执行产生真实候选；用会抛异常的目标GT对象验证生成阶段不访问它；新的模型服务使用image-only契约。
+4. 重复执行、模型不可用、数据缺失、错误维度/affine、网络失败有可见错误且不产生伪结果。
+5. 编辑保存后重载仍一致，审核产生新版本、GT只读；未保存修改不能悄悄丢失。
+6. NIfTI导出恢复原始方向/仿射/尺寸，用非对称、翻转、轴置换的合成体与真实数据做导入导出往返测试。
+7. 在真实数据上验证任务->编辑->复核->导出->评估完整链路；新旧功能后端回归、前端构建通过；桌面及手机宽度下测试主要交互。
+8. README与UI如实标明哪些已实现、哪些只是接口/待接入。测试报告只能写本次实际执行结果。
+
+九、工作方式
+先读取仓库说明和AGENTS.md（若存在），检查git状态，保护其他人的修改。保持改动小步可审阅。
+每阶段更新计划与测试证据，不因缺少模型权重停止所有独立工作，但不擅自以伪模型替代。不要反复询问已授权的常规实现细节。
+最终明确给出：仓库分支/PR、启动命令和地址、源码ZIP路径、测试结果、模型真实可用状态与下一步。

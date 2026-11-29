@@ -267,6 +267,7 @@ function ExerciseRow({ e, open, onToggle, patch }: { e: AdminExercise; open: boo
 }
 
 function Labels() {
+  const [params] = useSearchParams();
   const [caseId, setCaseId] = useState("");
   const [input, setInput] = useState("");
   const [labels, setLabels] = useState<LabelRow[] | null>(null);
@@ -291,6 +292,17 @@ function Labels() {
       setLabels(null);
     }
   };
+  useEffect(() => {
+    const cid = params.get("case");
+    if (cid) {
+      setInput(cid);
+      const lid = Number(params.get("label"));
+      if (lid) setSel(lid);
+      void load(cid);
+    }
+    // Link from workflow selects a concrete case and version.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
     try {
@@ -373,31 +385,53 @@ function LabelEditor({ label, exercise, busy, onApprove, onReject, onSetAnswer, 
   const [brush, setBrush] = useState(2);
   const [dirty, setDirty] = useState(false);
   const [note, setNote] = useState("");
-  const [showGt, setShowGt] = useState(true);
+  const [showGt, setShowGt] = useState(false);
+  const [evaluation, setEvaluation] = useState<{ dice: number; iou: number; note: string } | null>(null);
+  const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const viewer = useRef<SliceViewerHandle>(null);
   const editable = label.source === "auto_candidate" && label.review_status === "pending";
 
   useEffect(() => {
-    api.get<LabelSlice>(`/api/admin/labels/${label.id}/slices/${idx}`).then((s) => {
+    let active = true;
+    api.get<LabelSlice>(`/api/admin/labels/${label.id}/slices/${idx}?include_gt=${showGt}`).then((s) => {
+      if (!active) return;
       setSl(s);
       setMask(b64ToBytes(s.mask));
       setDirty(false);
       setVer((v) => v + 1);
       setErr(null);
-    }).catch((e) => { setSl(null); setMask(null); setErr((e as Error).message); });
-  }, [label.id, idx]);
+    }).catch((e) => { if (active) { setSl(null); setMask(null); setErr((e as Error).message); } });
+    return () => { active = false; };
+  }, [label.id, idx, showGt]);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (dirty) { event.preventDefault(); event.returnValue = ""; } };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   const wl = useMemo(() => (sl ? defaultWL(sl) : { window: 1, level: 0 }), [sl]);
   const overlays = useMemo(() => (sl?.dataset_gt_mask && showGt && label.source !== "dataset_gt"
     ? [{ labels: b64ToBytes(sl.dataset_gt_mask), palette: {}, contour: [{ value: 1, color: COLORS.gtLine }] }] : []), [sl, showGt, label.source]);
 
   const saveSlice = async () => {
     if (!mask || !sl) return;
-    await api.put(`/api/admin/labels/${label.id}/slices/${idx}`, { height: sl.height, width: sl.width, mask: bytesToB64(mask) });
-    setDirty(false);
-    onSaved();
-    const s = await api.get<LabelSlice>(`/api/admin/labels/${label.id}/slices/${idx}`);
-    setSl(s);
+    setSaving(true); setErr(null);
+    try {
+      await api.put(`/api/admin/labels/${label.id}/slices/${idx}`, { height: sl.height, width: sl.width, mask: bytesToB64(mask) });
+      setDirty(false); setEvaluation(null); onSaved();
+      setSl(await api.get<LabelSlice>(`/api/admin/labels/${label.id}/slices/${idx}?include_gt=${showGt}`));
+    } catch (e) { setErr((e as Error).message); }
+    finally { setSaving(false); }
+  };
+  const download = async () => {
+    setErr(null);
+    try {
+      const response = await fetch(`/api/admin/labels/${label.id}/export`, { headers: { "X-Demo-Role": "teacher" } });
+      if (!response.ok) { const data = await response.json(); throw new Error(data.detail ?? "导出失败"); }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a"); link.href = url; link.download = `annotation-${label.id}.zip`; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { setErr((e as Error).message); }
   };
   const eligible = (label.source === "dataset_gt" && label.review_status === "verified") || (label.source === "reviewed_label" && label.review_status === "approved");
 
@@ -407,15 +441,20 @@ function LabelEditor({ label, exercise, busy, onApprove, onReject, onSetAnswer, 
       <p className="small muted">{label.notes}</p>
       <div className="tool-row">
         <label className="inline">切片 x =
-          <input type="number" min={0} value={idx} onChange={(e) => setIdx(Math.max(0, Number(e.target.value)))} style={{ width: 70 }} />
+          <input type="number" min={0} value={idx} disabled={dirty || saving} onChange={(e) => setIdx(Math.max(0, Number(e.target.value)))} style={{ width: 70 }} />
         </label>
-        {exercise?.target_slices.map((t) => <button key={t} className={`chip ${t === idx ? "chip-active" : ""}`} onClick={() => setIdx(t)}>★ x={t}</button>)}
-        {sl?.dice_vs_dataset_gt !== undefined && label.source !== "dataset_gt" && <span className="small">本切片与数据集标注 Dice：<strong>{fmtDice(sl.dice_vs_dataset_gt)}</strong></span>}
-        <label className="check"><input type="checkbox" checked={showGt} onChange={(e) => setShowGt(e.target.checked)} /> 对照数据集标注轮廓（黄）</label>
+        {exercise?.target_slices.map((t) => <button key={t} disabled={dirty || saving} className={`chip ${t === idx ? "chip-active" : ""}`} onClick={() => setIdx(t)}>★ x={t}</button>)}
+        {showGt && sl?.dice_vs_dataset_gt !== undefined && label.source !== "dataset_gt" && <span className="small">本切片与数据集标注 Dice：<strong>{fmtDice(sl.dice_vs_dataset_gt)}</strong></span>}
+        <label className="check"><input type="checkbox" checked={showGt} disabled={dirty || saving} onChange={(e) => setShowGt(e.target.checked)} /> 对照数据集标注轮廓（黄）</label>
       </div>
       {err && <ErrorBox error={err} />}
+      <div className="tool-row">
+        <button className="btn" disabled={dirty || saving || busy} onClick={download}>导出三维 NIfTI + 来源记录</button>
+        {label.source !== "dataset_gt" && <button className="btn" disabled={dirty || saving || busy} onClick={() => { setErr(null); api.get<{ dice: number; iou: number; note: string }>(`/api/admin/labels/${label.id}/evaluation`).then(setEvaluation).catch(e => setErr(e.message)); }}>独立验证整例 Dice / IoU</button>}
+      </div>
+      {evaluation && <p className="notice">整例 Dice：{fmtDice(evaluation.dice)} · IoU：{fmtDice(evaluation.iou)}。{evaluation.note}</p>}
       <div className="editor-grid">
-        <SliceViewer ref={viewer} image={sl} wl={wl} mask={mask} maskVersion={ver} showMask editable={editable} tool={tool} brushSize={brush}
+        <SliceViewer ref={viewer} image={sl} wl={wl} mask={mask} maskVersion={ver} showMask editable={editable && !saving && !busy} tool={tool} brushSize={brush}
           overlays={overlays} orientation={sl?.orientation} maskFill={[220, 40, 160, 110]} maskLine="#ff4fc3"
           onStrokeEnd={(c) => { if (c) { setDirty(true); setVer((v) => v + 1); } }}
           label={editable ? "候选标签（可编辑，品红）" : "标签预览（只读）"} className="editor-viewer" />
@@ -428,11 +467,11 @@ function LabelEditor({ label, exercise, busy, onApprove, onReject, onSetAnswer, 
                 <button className={`btn ${tool === "pan" ? "btn-on" : ""}`} onClick={() => setTool("pan")}>平移</button>
               </div>
               <label className="field">笔刷 {brush} 像素<input type="range" min={1} max={8} value={brush} onChange={(e) => setBrush(Number(e.target.value))} /></label>
-              <button className="btn" disabled={!dirty} onClick={saveSlice}>保存本切片修改</button>
+              <button className="btn" disabled={!dirty || saving || busy} onClick={saveSlice}>{saving ? "保存中…" : "保存本切片修改"}</button>
               <label className="field">复核意见<textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
               <div className="tool-row">
-                <button className="btn btn-primary" disabled={busy || dirty} onClick={() => onApprove(note)} data-testid="approve">确认（生成复核版本）</button>
-                <button className="btn" disabled={busy} onClick={() => onReject(note)}>驳回</button>
+                <button className="btn btn-primary" disabled={busy || dirty || saving} onClick={() => onApprove(note)} data-testid="approve">确认（生成复核版本）</button>
+                <button className="btn" disabled={busy || dirty || saving} onClick={() => onReject(note)}>驳回</button>
               </div>
               {dirty && <p className="small warn-text">请先保存切片修改再确认。</p>}
               <p className="muted small">候选标签在确认前不能作为评分答案。确认后会生成新的“复核确认标注”版本，原候选保留以便追溯。</p>

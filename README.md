@@ -4,7 +4,7 @@
 
 ### 让每一次阅片，都成为理解的开始。
 
-面向医学专业学生的影像学习与轮廓勾画训练平台
+医学影像智能标注工作台 · 保留影像学习与轮廓勾画训练模块
 
 **真实 MRI · 自主勾画 · 相似病例参考 · 逐像素反馈**
 
@@ -20,6 +20,29 @@
 ---
 
 ## 关于项目
+
+**2026-11-29 标注工作流演示版**：打开 `/annotation`，切换教师演示角色，完成计划、真实候选生成、人工修正、审核、三维 NIfTI 导出及独立 Dice/IoU 验证。欢迎页入口现指向标注工作台，原有学习模块仍可从侧栏访问。
+
+当前是**固定技能编排 + 检索标签迁移基线**，任务说明只用于记录，没有调用 LLM；Bi-JROS 尚无适配完成的海马权重，不能宣称已接入。数据初始化仍要求影像与标签配对，无标注新病例导入待实现。此版本只用于本机演示。
+
+- [完整开发提示词与 Bi-JROS 接入计划](docs/08_十二月演示与BiJROS开发提示词.txt)
+- [本次交付与验证记录](docs/09_标注工作流交付记录.txt)
+
+标签审核页默认不请求目标 GT；勾选对照后才读取。导出 ZIP 包含恢复到原始影像空间的二值标签 `.nii.gz` 与 `manifest.json`（来源、版本、父版本、审核记录、仿射与尺寸）。独立验证计算整个三维病例的 Dice/IoU，人工修正后的分数不代表纯模型性能。
+
+新增接口（均需 `X-Demo-Role: teacher`）：
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| POST | `/api/admin/workflow/plan` | 创建固定工作流计划：case_id、instruction、method |
+| POST | `/api/admin/workflow/runs/{id}/execute` | 执行一次候选生成，重复请求返回 409 |
+| GET | `/api/admin/workflow/runs` | 最近 50 条任务与审核状态 |
+| GET | `/api/admin/labels/{id}/export` | 导出 NIfTI 与来源记录 ZIP |
+| GET | `/api/admin/labels/{id}/evaluation` | 单独计算整例 Dice/IoU |
+
+修改过标签切片读取接口：`/api/admin/labels/{id}/slices/{index}` 默认不返回 GT，需要显式 `?include_gt=true` 才提供对照。
+
+本次新增测试：`python -X utf8 -m pytest backend/tests -q`；浏览器测试先启动独立数据副本服务，再在 `e2e` 下运行 `npx playwright test -c annotation.config.ts`（默认本机 8003 端口与 Edge，可调整配置）。浏览器测试会新增任务与测试标注，请勿指向生产数据。
 
 智溯医影将影像观察、轮廓勾画、参考学习与结果复盘串联在一个工作台中。学生在真实 MRI 切片上完成练习，按需获取分级提示，提交后对照标准标注查看遗漏与多画区域。
 

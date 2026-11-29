@@ -41,14 +41,14 @@ export default function Welcome() {
       <section className="welcome-stage" aria-labelledby="welcome-title">
         <div className="welcome-copy">
           <h1 id="welcome-title">智溯医影</h1>
-          <p className="welcome-tagline">让每一次阅片，都成为理解的开始。</p>
+          <p className="welcome-tagline">让医学影像标注，更高效、更可追溯。</p>
           <SpecularButton
             className="welcome-enter" size="lg" radius={18}
             tint="#dce6f2" tintOpacity={0.12} textColor="#f3f6fa"
             lineColor="#ffffff" baseColor="#8293a8" intensity={1.5}
             idleIntensity={0.65} shineSize={18} shineFade={50} thickness={1.6}
             glow={1.1} autoAnimate speed={0.18} followMouse proximity={240}
-            onClick={() => navigate("/home")}
+            onClick={() => navigate("/annotation")}
           >进入工作台</SpecularButton>
         </div>
       </section>

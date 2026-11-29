@@ -1,0 +1,147 @@
+"""可追溯的本地标注工作流。固定技能编排，不冒充 LLM 或 Bi-JROS 推理。"""
+from __future__ import annotations
+
+import gzip
+import io
+import json
+import zipfile
+from uuid import uuid4
+
+import nibabel as nib
+import numpy as np
+
+from . import db, services as svc
+from .imaging import insert_slice, n_slices
+from .store import load_case
+
+
+def get_run(conn, run_id):
+    row = conn.execute("SELECT * FROM annotation_runs WHERE id=?", (run_id,)).fetchone()
+    if row is None:
+        raise svc.ServiceError(404, "标注任务不存在")
+    result = dict(row)
+    result["steps"] = json.loads(result.pop("steps_json"))
+    if result["label_version_id"]:
+        label = svc.get_label_version(conn, result["label_version_id"])
+        result["review_status"] = label["review_status"]
+        reviewed = conn.execute("SELECT id FROM label_versions WHERE parent_id=? AND source='reviewed_label' ORDER BY id DESC LIMIT 1",
+                                (label["id"],)).fetchone()
+        result["reviewed_label_id"] = reviewed[0] if reviewed else None
+        if reviewed:
+            result["status"] = "reviewed"
+            result["steps"][2]["status"] = "done"
+            result["steps"][3]["status"] = "ready"
+        elif label["review_status"] == "rejected":
+            result["status"] = "rejected"
+            result["steps"][2]["status"] = "rejected"
+    return result
+
+
+def list_runs(conn):
+    return [get_run(conn, r[0]) for r in conn.execute(
+        "SELECT id FROM annotation_runs ORDER BY created_at DESC, rowid DESC LIMIT 50")]
+
+
+def plan(conn, settings, case_id, instruction, method):
+    row = conn.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
+    if row is None:
+        raise svc.ServiceError(404, "请先选择已导入病例")
+    if method != "retrieval_label_transfer_v1":
+        raise svc.ServiceError(409, "Bi-JROS 尚未配置适配权重，不能执行；请明确选择可用基线")
+    if row["dataset_id"] != "msd_task04_hippocampus":
+        raise svc.ServiceError(422, "本次演示仅支持 MSD Task04 海马，其他器官需单独适配")
+    case = load_case(case_id)
+    if case.image.ndim != 3 or not np.isfinite(case.image).all():
+        raise svc.ServiceError(422, "影像必须为有限数值的三维体数据")
+    run_id = uuid4().hex
+    steps = [
+        {"skill": "validate_image", "status": "done", "detail": f"影像尺寸 {list(case.image.shape)}；校验通过"},
+        {"skill": "retrieve_and_transfer", "status": "pending", "detail": "按影像相似度检索参考切片并迁移标签，排除目标影像；不是 one-shot 模型"},
+        {"skill": "human_review", "status": "pending", "detail": "人工逐片修正并确认，系统不会自动通过审核"},
+        {"skill": "export_and_evaluate", "status": "pending", "detail": "导出原始空间 NIfTI 与来源记录；GT 只用于独立验证"},
+    ]
+    with db.transaction(conn):
+        conn.execute("INSERT INTO annotation_runs(id,case_id,instruction,method,status,steps_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+                     (run_id, case_id, instruction, method, "planned", json.dumps(steps, ensure_ascii=False), db.now_iso(), db.now_iso()))
+    return get_run(conn, run_id)
+
+
+def execute(conn, settings, run_id):
+    run = get_run(conn, run_id)
+    # Atomic claim: double click / repeated requests cannot generate two candidates.
+    with db.transaction(conn):
+        claimed = conn.execute("UPDATE annotation_runs SET status='running',updated_at=? WHERE id=? AND status='planned'",
+                               (db.now_iso(), run_id)).rowcount
+    if not claimed:
+        raise svc.ServiceError(409, "该任务已执行或正在执行；请查看任务记录")
+    steps = run["steps"]
+    try:
+        label = svc.generate_candidate(conn, settings, run["case_id"])
+        steps[1]["status"] = "done"
+        steps[1]["detail"] += f"；生成候选 #{label['id']}"
+        steps[2]["status"] = "waiting"
+        with db.transaction(conn):
+            conn.execute("UPDATE annotation_runs SET status='awaiting_review',label_version_id=?,steps_json=?,updated_at=? WHERE id=?",
+                         (label["id"], json.dumps(steps, ensure_ascii=False), db.now_iso(), run_id))
+    except Exception as exc:
+        steps[1]["status"] = "failed"
+        detail = exc.message if isinstance(exc, svc.ServiceError) else str(exc)
+        with db.transaction(conn):
+            conn.execute("UPDATE annotation_runs SET status='failed',error=?,steps_json=?,updated_at=? WHERE id=?",
+                         (detail[:1000], json.dumps(steps, ensure_ascii=False), db.now_iso(), run_id))
+        raise svc.ServiceError(503, f"任务执行失败，记录已保留：{detail[:250]}") from exc
+    return get_run(conn, run_id)
+
+
+def label_volume(conn, settings, lv):
+    case = load_case(lv["case_id"])
+    if lv["storage"] == "db_slices":
+        count = conn.execute("SELECT COUNT(*) FROM label_slices WHERE label_version_id=?", (lv["id"],)).fetchone()[0]
+        if count != n_slices(case.image.shape, lv["plane"]):
+            raise svc.ServiceError(409, "标签切片不完整，不能导出或计算三维指标")
+    vol = np.zeros(case.image.shape, np.uint8)
+    for i in range(n_slices(vol.shape, lv["plane"])):
+        insert_slice(vol, lv["plane"], i, svc.label_mask(conn, settings, lv, i))
+    return vol, case
+
+
+def evaluate(conn, settings, lv_id):
+    lv = svc.get_label_version(conn, lv_id)
+    if lv["source"] == "dataset_gt":
+        raise svc.ServiceError(422, "不能把 GT 自身作为算法结果进行验证")
+    pred, case = label_volume(conn, settings, lv)
+    cfg = svc._cfg_case(settings, lv["case_id"], conn)
+    gt = np.isin(case.label, cfg["training_target"]["foreground_labels"])
+    p = pred.astype(bool)
+    intersection = int((p & gt).sum())
+    n_pred, n_gt = int(p.sum()), int(gt.sum())
+    union = n_pred + n_gt - intersection
+    return {"label_version_id": lv_id, "case_id": lv["case_id"], "scope": "whole_volume",
+            "dice": 2 * intersection / (n_pred + n_gt) if n_pred + n_gt else 1.0,
+            "iou": intersection / union if union else 1.0,
+            "predicted_voxels": n_pred, "gt_voxels": n_gt,
+            "note": "这是当前病例的功能验证，非独立科研测试；人工修正/查看 GT 后的分数不能宣称模型性能。"}
+
+
+def export_label(conn, settings, lv_id):
+    lv = svc.get_label_version(conn, lv_id)
+    vol, case = label_volume(conn, settings, lv)
+    canon_affine = np.array(case.meta["canonical_affine"])
+    orig_affine = np.array(case.meta["orig_affine"])
+    transform = nib.orientations.ornt_transform(nib.orientations.io_orientation(canon_affine),
+                                                nib.orientations.io_orientation(orig_affine))
+    restored = nib.orientations.apply_orientation(vol, transform).copy()
+    if tuple(restored.shape) != tuple(case.meta["orig_shape"]):
+        raise svc.ServiceError(422, "标签恢复原始空间失败")
+    image = nib.Nifti1Image(restored, orig_affine)
+    manifest = {"label": svc.label_info(lv), "case_id": lv["case_id"], "space": "original_image",
+                "shape": list(restored.shape), "affine": orig_affine.tolist(),
+                "labels": {"0": "background", "1": "whole_hippocampus"},
+                "exported_at": db.now_iso(), "review_status": lv["review_status"],
+                "note": "候选不是 GT；二值海马标注不区分前后部；本地演示不用于诊断。",
+                "reviews": [dict(r) for r in conn.execute("SELECT action,actor,note,at FROM label_reviews WHERE label_version_id=? ORDER BY id", (lv_id,))]}
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(f"{lv['case_id']}_label_{lv_id}.nii.gz", gzip.compress(image.to_bytes()))
+        archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
+    return buffer.getvalue()

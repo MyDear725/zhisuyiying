@@ -51,7 +51,10 @@ def multi(tmp_path, monkeypatch):
     data = tmp_path / "data"
     (data / "derived").mkdir(parents=True)
     for name in ("cases", "retrieval"):
-        (data / "derived" / name).symlink_to(DATA_DIR / "derived" / name)
+        try:
+            (data / "derived" / name).symlink_to(DATA_DIR / "derived" / name, target_is_directory=True)
+        except OSError:
+            shutil.copytree(DATA_DIR / "derived" / name, data / "derived" / name)
     shutil.copy(DATA_DIR / "derived" / "init_report.json", data / "derived" / "init_report.json")
     src, dst = sqlite3.connect(str(REAL_DB)), sqlite3.connect(str(data / "app.db"))
     src.backup(dst)

@@ -1,0 +1,50 @@
+import { test, expect } from "@playwright/test";
+import { toClient } from "./helpers";
+
+test("annotation plan, candidate, human edit, approval and export", async ({ page }) => {
+  await page.goto("/annotation");
+  await page.getByRole("button", { name: "进入标注模式" }).click();
+  await expect(page.getByRole("button", { name: "生成执行计划" })).toBeEnabled();
+  await page.getByRole("button", { name: "生成执行计划" }).click();
+  await page.getByRole("button", { name: "执行候选生成", exact: true }).click();
+  await expect(page.getByRole("link", { name: "打开标签 · 修正 / 复核 / 导出" })).toBeVisible();
+  await page.screenshot({ path: "results/annotation-workbench.png", fullPage: true });
+  await page.getByRole("link", { name: "打开标签 · 修正 / 复核 / 导出" }).click();
+  await expect(page.getByTestId("label-editor")).toBeVisible();
+  const gt = page.getByRole("checkbox", { name: "对照数据集标注轮廓（黄）" });
+  await expect(gt).not.toBeChecked();
+  const canvas = page.locator(".editor-viewer canvas").first();
+  await expect(canvas).toBeVisible();
+  await canvas.scrollIntoViewIfNeeded();
+  const point = await toClient(page, 2, 2);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 10, point.y + 5, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "保存本切片修改" })).toBeEnabled();
+  await expect(page.getByTestId("approve")).toBeDisabled();
+  await page.getByRole("button", { name: "保存本切片修改" }).click();
+  await expect(page.getByTestId("approve")).toBeEnabled();
+  await page.getByTestId("approve").click();
+  await expect(page.locator(".label-editor h3")).toContainText("复核确认标注");
+  await page.getByRole("button", { name: "独立验证整例 Dice / IoU" }).click();
+  await expect(page.getByText(/整例 Dice：/)).toBeVisible();
+  const downloadEvent = page.waitForEvent("download");
+  await page.getByRole("button", { name: "导出三维 NIfTI + 来源记录" }).click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toMatch(/^annotation-\d+\.zip$/);
+  await page.screenshot({ path: "results/annotation-review.png", fullPage: true });
+});
+
+test("mobile layout and learning pages remain accessible", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem("zsyy.role", "teacher"));
+  await page.goto("/annotation");
+  await expect(page.getByRole("button", { name: "生成执行计划" })).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: "results/annotation-mobile.png", fullPage: true });
+  await page.goto("/home");
+  await expect(page.locator("main")).toBeVisible();
+  await page.goto("/history");
+  await expect(page.locator("main")).toContainText("记录");
+});

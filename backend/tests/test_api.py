@@ -238,7 +238,9 @@ def test_teacher_candidate_workflow(client):
     r = client.patch(f"/api/admin/exercises/{ex['id']}", headers=TEACHER, json={"answer_label_version_id": cand["id"]})
     assert r.status_code == 422 and "候选" in r.json()["detail"]
     t0 = ex["target_slices"][0]
-    sl = client.get(f"/api/admin/labels/{cand['id']}/slices/{t0}", headers=TEACHER).json()
+    hidden = client.get(f"/api/admin/labels/{cand['id']}/slices/{t0}", headers=TEACHER).json()
+    assert "dataset_gt_mask" not in hidden and "dice_vs_dataset_gt" not in hidden
+    sl = client.get(f"/api/admin/labels/{cand['id']}/slices/{t0}?include_gt=true", headers=TEACHER).json()
     assert 0 <= sl["dice_vs_dataset_gt"] <= 1
     # 候选不是 GT 的拷贝（迁移自其他影像）
     assert sl["mask"] != sl["dataset_gt_mask"]

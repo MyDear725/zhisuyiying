@@ -1,4 +1,4 @@
-# 智溯医影 一键启动（Windows PowerShell）
+﻿# 智溯医影 一键启动（Windows PowerShell）
 #   powershell -ExecutionPolicy Bypass -File .\start.ps1
 #   .\start.ps1 -Archive D:\data\Task04_Hippocampus.tar   使用本地数据包（不下载）
 #   .\start.ps1 -BuildFrontend                            从源码重新构建前端（需要 Node.js 18+）
@@ -10,6 +10,7 @@ param(
   [string]$Python = ""
 )
 $ErrorActionPreference = "Stop"
+$env:PYTHONUTF8 = "1"
 Set-Location -Path $PSScriptRoot
 $Root = (Get-Location).Path
 
@@ -50,8 +51,8 @@ if ($BuildFrontend -or -not (Test-Path $Dist)) {
   if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { Write-Error "未找到 npm：请安装 Node.js 18+，或使用压缩包中预构建的 frontend\dist"; exit 1 }
   Write-Host "[3/4] 构建前端"
   Push-Location frontend
-  npm ci; if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-  npm run build; if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
+  npm.cmd ci; if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
+  npm.cmd run build; if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
   Pop-Location
 } else {
   Write-Host "[3/4] 使用已构建的前端 frontend\dist（-BuildFrontend 可重新构建）"

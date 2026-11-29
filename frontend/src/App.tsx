@@ -9,6 +9,7 @@ import BranchedMenu, { type BranchedGroup } from "./components/BranchedMenu";
 import GooeyNav from "./components/GooeyNav";
 import { getRole, setRole, type Role } from "./lib/api";
 import Admin from "./pages/Admin";
+import Annotation from "./pages/Annotation";
 import Atlas from "./pages/Atlas";
 import Bank from "./pages/Bank";
 import History from "./pages/History";
@@ -20,6 +21,7 @@ import Workbench from "./pages/Workbench";
 import Welcome from "./pages/Welcome";
 
 const MENU: BranchedGroup[] = [
+  { label: "智能标注", children: [{ value: "/annotation", label: "标注工作台", icon: PencilEdit02Icon, href: "/annotation" }] },
   {
     label: "学习",
     children: [
@@ -52,6 +54,7 @@ const MENU: BranchedGroup[] = [
 /** 由当前路由推导目录中的激活项。 */
 function activeFor(pathname: string, search: string): string | undefined {
   const q = new URLSearchParams(search);
+  if (pathname === "/annotation") return "/annotation";
   if (pathname === "/home") return "/home";
   if (pathname.startsWith("/atlas")) return "/atlas";
   if (pathname.startsWith("/bank")) return q.get("mode") === "exam" ? "/bank?mode=exam" : "/bank";
@@ -95,14 +98,14 @@ export default function App() {
         <div className="side-top">
           <Link to="/home" className="brand" aria-label="智溯医影 首页">
             <span className="logo" aria-hidden><HugeiconsIcon icon={Brain01Icon} size={19} strokeWidth={1.8} /></span>
-            <span className="brand-text"><b>智溯医影</b><small>Imaging Learning Lab</small></span>
+            <span className="brand-text"><b>智溯医影</b><small>Imaging Annotation Lab</small></span>
           </Link>
           <button className="icon-btn drawer-close" onClick={() => setDrawer(false)} aria-label="关闭目录"><HugeiconsIcon icon={Cancel01Icon} size={20} /></button>
         </div>
 
         <BranchedMenu
           items={menu}
-          defaultOpen={[0, 1, ...(role === "teacher" ? [2] : [])]}
+          defaultOpen={[0, 1, ...(role === "teacher" ? [3] : [])]}
           active={active}
           onSelect={(value) => navigate(value)}
           color="#d5d9e3"
@@ -145,6 +148,7 @@ export default function App() {
       <div className="content">
         <main>
           <Routes>
+            <Route path="/annotation" element={<Annotation />} />
             <Route path="/home" element={<Home />} />
             <Route path="/atlas" element={<Atlas />} />
             <Route path="/bank" element={<Bank />} />
