@@ -159,11 +159,18 @@ def export_label(conn, settings, lv_id):
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(f"{lv['case_id']}_label_{lv_id}.nii.gz", gzip.compress(image.to_bytes()))
         if lv["method"] == "bi_jros_seg_decoder_v1":
-            from .bi_jros import raw_output, LABELS
+            from .bi_jros import raw_output, edited_volume, LABELS
             raw, provenance = raw_output(conn, lv_id)
             original_raw = nib.orientations.apply_orientation(raw, transform).copy()
             raw_name = f"{lv['case_id']}_bi_jros_raw_multiclass.nii.gz"
             archive.writestr(raw_name, gzip.compress(nib.Nifti1Image(original_raw, orig_affine).to_bytes()))
+            edited = nib.orientations.apply_orientation(edited_volume(conn, lv_id), transform).copy()
+            edited_name = f"{lv['case_id']}_edited_multiclass.nii.gz"
+            archive.writestr(edited_name, gzip.compress(nib.Nifti1Image(edited, orig_affine).to_bytes()))
+            manifest["edited_multiclass"] = {"file": edited_name, "label_values": LABELS,
+                "review_status": lv["review_status"], "structure_names": "unverified",
+                "note": "逐类修正结果；未编辑切片继承原始预测，不代表逐片已审核。旧版二值修改不自动映射为类别。"}
+            manifest["primary_annotation_file"] = edited_name
             manifest["raw_model_output"] = {"file": raw_name, "immutable": True, "label_values": LABELS,
                                             "structure_names": "unverified", "provenance": provenance,
                                             "note": "原始多类输出未经过人工修改；主标签文件为可编辑的13类合并二值轮廓。"}

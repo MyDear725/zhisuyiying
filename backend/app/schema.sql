@@ -219,3 +219,10 @@ CREATE TABLE IF NOT EXISTS model_volumes (
   labels_npz BLOB NOT NULL,
   metadata_json TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS multiclass_edits (
+    label_version_id INTEGER NOT NULL REFERENCES label_versions(id),
+    slice_index INTEGER NOT NULL,
+    labels BLOB NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY(label_version_id, slice_index)
+);

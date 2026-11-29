@@ -966,6 +966,7 @@ def approve_candidate(conn, settings: Settings, lv_id: int, note: str) -> dict:
                           "teacher", note or f"由候选标签 #{lv_id} 复核确认", lv_id, "approve")
     with dbm.transaction(conn):
         conn.execute("UPDATE label_versions SET review_status='approved' WHERE id=?", (lv_id,))
+        conn.execute("INSERT INTO multiclass_edits(label_version_id,slice_index,labels,revision) SELECT ?,slice_index,labels,revision FROM multiclass_edits WHERE label_version_id=?", (new_id, lv_id))
         conn.execute("INSERT INTO label_reviews(label_version_id, action, actor, note, at) VALUES (?,?,?,?,?)",
                      (lv_id, "approve", "teacher", f"已确认，生成复核版本 #{new_id}", dbm.now_iso()))
     return label_info(get_label_version(conn, new_id))

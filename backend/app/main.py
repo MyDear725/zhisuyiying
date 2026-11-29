@@ -127,6 +127,11 @@ class LabelSliceIn(BaseModel):
     mask: str
 
 
+class ClassSliceIn(LabelSliceIn):
+    label_value: int
+    revision: int = Field(ge=0)
+
+
 class WorkflowIn(BaseModel):
     case_id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_]+$")
     instruction: str = Field(default="生成海马候选标注，人工复核后导出", min_length=1, max_length=1000)
@@ -142,10 +147,16 @@ class AssistantStartIn(BaseModel):
 class AssistantMessageIn(BaseModel):
     assistant: Literal["local", "llm"] = "local"
     message: str = Field(min_length=1, max_length=2000)
+    context: dict = Field(default_factory=dict)
 
 
 class ModelBoxIn(BaseModel):
     box: list[float] = Field(min_length=4, max_length=4)
+
+
+class ToolReceiptIn(BaseModel):
+    tool_call: dict
+    result: str = Field(max_length=1000)
 
 
 # ------------------------------------------------------------------ 学生接口
@@ -403,13 +414,31 @@ def assistant_cases(conn=Depends(conn_dep), settings: Settings = Depends(setting
 @admin.post("/assistant/message")
 def assistant_message(body: AssistantMessageIn):
     from .assistant import advise
-    return advise(body.message, body.assistant)
+    return advise(body.message, body.assistant, body.context)
+
+
+@admin.get("/labels/{lv_id}/classes/slices/{index}")
+def class_slice(lv_id: int, index: int, conn=Depends(conn_dep)):
+    from .bi_jros import edit_slice
+    return edit_slice(conn, lv_id, index)
+
+
+@admin.put("/labels/{lv_id}/classes/slices/{index}")
+def class_save(lv_id: int, index: int, body: ClassSliceIn, conn=Depends(conn_dep)):
+    from .bi_jros import save_class
+    return save_class(conn, lv_id, index, body)
 
 
 @admin.post("/assistant/start")
 def assistant_start(body: AssistantStartIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
     from .assistant import start
     return start(conn, settings, body.case_id, body.engine, body.request_id)
+
+
+@admin.post("/assistant/observe")
+def assistant_observe(body: ToolReceiptIn):
+    from .assistant import observe
+    return observe(body.tool_call, body.result)
 
 
 @admin.get("/labels/{lv_id}/bi-jros/evaluation")

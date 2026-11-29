@@ -113,3 +113,62 @@ def evaluate(conn, lv_id):
             "macro_dice": float(np.mean([v for v in scores.values() if v is not None])),
             "checkpoint_sha256": metadata["checkpoint_sha256"],
             "note": "原始预测与本地Testseg的13类平均一致性；训练重叠及参考标签来源未核实，不是独立科研评测。人工编辑未计入。"}
+
+
+def edited_volume(conn, lv_id):
+    from .imaging import insert_slice
+    lv = svc.get_label_version(conn, lv_id)
+    raw, _ = raw_output(conn, lv_id)
+    for row in conn.execute("SELECT * FROM multiclass_edits WHERE label_version_id=?", (lv_id,)):
+        shape = extract_slice(raw, lv["plane"], row["slice_index"]).shape
+        insert_slice(raw, lv["plane"], row["slice_index"], np.frombuffer(row["labels"], np.uint8).reshape(shape))
+    return raw
+
+
+def edit_slice(conn, lv_id, index):
+    from .imaging import encode_labels
+    lv = svc.get_label_version(conn, lv_id)
+    raw, _ = raw_output(conn, lv_id)
+    if not 0 <= index < n_slices(raw.shape, lv["plane"]):
+        raise svc.ServiceError(422, "切片位置超出范围")
+    labels = extract_slice(raw, lv["plane"], index).copy()
+    row = conn.execute("SELECT * FROM multiclass_edits WHERE label_version_id=? AND slice_index=?", (lv_id, index)).fetchone()
+    if row:
+        labels = np.frombuffer(row["labels"], np.uint8).reshape(labels.shape).copy()
+    return {"labels": encode_labels(labels), "height": labels.shape[0], "width": labels.shape[1],
+            "revision": row["revision"] if row else 0, "label_values": LABELS}
+
+
+def save_class(conn, lv_id, index, body):
+    import base64
+    from .imaging import decode_mask, MaskFormatError, pack_blob
+    # Serialize with approval as well as other writers. A stale browser never overwrites a newer draft.
+    with db.transaction(conn):
+        conn.execute("BEGIN IMMEDIATE")
+        lv = svc.get_label_version(conn, lv_id)
+        if lv["source"] != "auto_candidate" or lv["review_status"] != "pending":
+            raise svc.ServiceError(409, "已确认标注不可修改")
+        if body.label_value not in LABELS[1:]:
+            raise svc.ServiceError(422, "未知类别")
+        current = edit_slice(conn, lv_id, index)
+        if body.revision != current["revision"]:
+            raise svc.ServiceError(409, "草稿已在另一窗口更新，请重新打开该病例后再编辑")
+        h, w = current["height"], current["width"]
+        if (body.height, body.width) != (h, w):
+            raise svc.ServiceError(422, "掩膜尺寸不一致")
+        try:
+            mask = decode_mask(body.mask, h, w).astype(bool)
+        except MaskFormatError as exc:
+            raise svc.ServiceError(422, str(exc)) from exc
+        labels = np.frombuffer(base64.b64decode(current["labels"]), np.uint8).reshape(h, w).copy()
+        protected = (labels != 0) & (labels != body.label_value)
+        blocked = int((mask & protected).sum())
+        labels[(labels == body.label_value) & ~mask] = 0
+        labels[mask & ~protected] = body.label_value
+        conn.execute("INSERT INTO multiclass_edits VALUES (?,?,?,?) ON CONFLICT(label_version_id,slice_index) DO UPDATE SET labels=excluded.labels,revision=excluded.revision",
+                     (lv_id, index, labels.tobytes(), current["revision"] + 1))
+        conn.execute("UPDATE label_slices SET mask=? WHERE label_version_id=? AND slice_index=?", (pack_blob((labels > 0).astype(np.uint8)), lv_id, index))
+        conn.execute("INSERT OR IGNORE INTO annotation_coverage VALUES (?,?)", (lv_id, index))
+        conn.execute("INSERT INTO label_reviews(label_version_id,action,actor,note,at) VALUES (?,?,?,?,?)",
+                     (lv_id, "edit", "teacher", f"切片 {index} 标签 {body.label_value}；保护其他类别 {blocked} 像素", db.now_iso()))
+    return edit_slice(conn, lv_id, index) | {"protected_pixels": blocked}

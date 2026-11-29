@@ -16,7 +16,6 @@ test("OASIS real MedSAM: open, box, edit, finish, download", async ({ page }) =>
   await expect(canvas).toBeVisible();
   await expect(canvas).toHaveAttribute("data-view",/scale/);
   await page.getByRole("button",{name:"画笔",exact:true}).click();
-  await page.getByText("需要助手帮忙？",{exact:true}).click();
   await page.getByLabel("描述你的操作问题").fill("帮我画呗");
   await page.getByRole("button",{name:"询问助手"}).click();
   await expect(page.getByRole("status")).toContainText("已切换到 AI 框选");
@@ -109,5 +108,42 @@ test("Bi-JROS real OASIS volume, immutable classes, evaluation and export",async
  await (await dl).saveAs("results/bijros-export.zip");
  await page.getByRole("button",{name:"评估原始多类预测"}).click();
  await expect(page.getByTestId("bijros-metrics")).toContainText("0.8188");
+ expect(errors).toEqual([]);
+});
+
+
+test("single assistant starts real volume and saves two editable classes",async({page})=>{
+ const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.goto("/annotation");
+ await expect(page.getByRole("button",{name:"开始标注 →"})).toBeEnabled();
+ const started=page.waitForResponse(r=>r.url().endsWith("/assistant/start")&&r.request().method()==="POST");
+ await page.getByLabel("描述你的操作问题").fill("帮我分割这例脑影像");
+ await page.getByRole("button",{name:"询问助手"}).click();
+ const startResponse=await started;expect(startResponse.ok()).toBeTruthy();
+ const run=await startResponse.json();expect(run.method).toBe("bi_jros");
+ await expect(page.getByLabel("修正类别",{exact:true})).toBeEnabled({timeout:90000});
+ const ask=async(text:string)=>{await page.getByLabel("描述你的操作问题").fill(text);await page.getByRole("button",{name:"询问助手"}).click();};
+ await ask("修正标签11");
+ await expect(page.getByRole("status")).toContainText("正在修正标签 11");
+ await expect(page.getByLabel("查看 Bi-JROS 原始多类预测")).not.toBeChecked();
+ const canvas=page.getByTestId("slice-canvas").first();
+ const paint=async(x:number,y:number)=>{await canvas.scrollIntoViewIfNeeded();const pt=await toClient(page,x,y);await page.mouse.click(pt.x,pt.y);};
+ await paint(2,2);await ask("保存草稿");
+ await expect(page.locator(".assistant-receipts")).toContainText("修改已保存为草稿");
+ await ask("修正标签22");
+ await expect(page.getByLabel("修正类别",{exact:true})).toHaveValue("22");
+ await paint(8,2);await ask("下一片");
+ await expect(page.locator(".image-stage-top")).toContainText("第 98 / 192 片");
+ await ask("上一片");await expect(page.locator(".image-stage-top")).toContainText("第 97 / 192 片");
+ const response=await page.request.get(`/api/admin/labels/${run.label_version_id}/classes/slices/96`,{headers:{"X-Demo-Role":"teacher"}});
+ const saved=await response.json();const labels=Buffer.from(saved.labels,"base64");
+ expect(labels[2*saved.width+2]).toBe(11);expect(labels[2*saved.width+8]).toBe(22);
+ await page.screenshot({path:"results/class-review-agent.png",fullPage:true});
+ await ask("完成标注");
+ await expect(page.locator(".assistant-receipts")).toContainText("亲自点击确认");
+ await expect(page.getByRole("button",{name:"下载标注文件",exact:true})).toHaveCount(0);
+ await page.getByRole("button",{name:"完成这次标注",exact:true}).click();
+ await expect(page.getByRole("button",{name:"下载标注文件",exact:true})).toBeEnabled();
+ const dl=page.waitForEvent("download");await ask("下载结果");await (await dl).saveAs("results/class-review-export.zip");
  expect(errors).toEqual([]);
 });
