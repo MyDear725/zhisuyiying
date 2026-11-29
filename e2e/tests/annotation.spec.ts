@@ -1,0 +1,87 @@
+import { test, expect } from "@playwright/test";
+import { toClient, getView } from "./helpers";
+
+test("OASIS real MedSAM: open, box, edit, finish, download", async ({ page }) => {
+  const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
+  await page.goto("/");
+  await expect(page.getByRole("heading", {name:"今天，想标注哪一例？"})).toBeVisible();
+  await expect(page.getByText("25 例可标注", {exact:false})).toBeVisible();
+  await page.screenshot({path:"results/guided-home.png",fullPage:true});
+  await page.getByLabel("切片编号",{exact:true}).fill("100");
+  await page.getByRole("button",{name:"跳转",exact:true}).click();
+  await expect(page.locator(".preview-caption")).toContainText("第 100 张");
+  await page.getByRole("button",{name:"开始标注 →"}).click();
+  await expect(page.locator(".image-stage-top")).toContainText("第 100 / 192 片");
+  const canvas=page.getByTestId("slice-canvas").first();
+  await expect(canvas).toBeVisible();
+  await expect(canvas).toHaveAttribute("data-view",/scale/);
+  await page.getByRole("button",{name:"画笔",exact:true}).click();
+  await page.getByText("需要助手帮忙？",{exact:true}).click();
+  await page.getByLabel("描述你的操作问题").fill("帮我画呗");
+  await page.getByRole("button",{name:"询问助手"}).click();
+  await expect(page.getByRole("status")).toContainText("已切换到 AI 框选");
+  await expect(page.getByRole("button",{name:"AI 框选",exact:true})).toHaveClass(/selected/);
+  await canvas.scrollIntoViewIfNeeded();
+  const v=await getView(page);
+  const a=await toClient(page,v.w*.25,v.h*.25), b=await toClient(page,v.w*.75,v.h*.75);
+  const response=page.waitForResponse(r=>r.url().endsWith("/medsam")&&r.request().method()==="POST");
+  await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:8});await page.mouse.up();
+  const result=await response;expect(result.ok()).toBeTruthy();
+  const prediction=await result.json();expect(prediction.method).toBe("medsam_box_v1");expect(prediction.foreground_pixels).toBeGreaterThan(0);
+  expect(prediction.checkpoint_sha256).toMatch(/^[a-f0-9]{64}$/);expect(prediction.device).toBe("cuda");
+  await expect(page.getByRole("status")).toContainText("MedSAM 已完成勾画",{timeout:60000});
+  await page.screenshot({path:"results/guided-editor.png",fullPage:true});
+  await expect(page.getByRole("button",{name:"画笔",exact:true})).toHaveClass(/selected/);
+  await canvas.scrollIntoViewIfNeeded();
+  const edit=await toClient(page,v.w*.25,v.h*.25);
+  await page.mouse.move(edit.x,edit.y);await page.mouse.down();await page.mouse.move(edit.x+12,edit.y+4,{steps:4});await page.mouse.up();
+  await expect(page.getByText("有修改 · 完成时自动保存")).toBeVisible();
+  await page.getByLabel("描述你的操作问题").fill("保存草稿");
+  await page.getByRole("button",{name:"询问助手"}).click();
+  await expect(page.getByRole("status")).toContainText("修改已保存");
+  await expect(page.getByText("有修改 · 完成时自动保存")).toHaveCount(0);
+  await expect(page.locator(".slice-browser summary")).toContainText("已保存 1 张");
+  await page.getByRole("button",{name:"下一片",exact:true}).click();
+  await expect(page.locator(".image-stage-top")).toContainText("第 101 / 192 片");
+  await page.getByLabel("只看已保存").check();
+  await page.getByRole("button",{name:"查看第 100 张切片",exact:true}).click();
+  await expect(page.locator(".image-stage-top")).toContainText("第 100 / 192 片");
+  await page.getByText("影像显示 · 窗宽窗位与缩放",{exact:true}).click();
+  await expect(page.getByRole("slider",{name:"窗宽",exact:true})).toBeVisible();
+  await page.getByLabel("描述你的操作问题").fill("完成标注");
+  await page.getByRole("button",{name:"询问助手"}).click();
+  await expect(page.getByRole("status")).toContainText("最后一步");
+  await expect(page.getByRole("button",{name:"下载标注文件"})).toHaveCount(0);
+  await page.getByRole("button",{name:"完成这次标注"}).click();
+  await expect(page.getByRole("button",{name:"下载标注文件"})).toBeEnabled();
+  const dl=page.waitForEvent("download");await page.getByRole("button",{name:"下载标注文件"}).click();
+  expect((await dl).suggestedFilename()).toMatch(/^oasis_.*_annotation.zip$/);
+  await page.screenshot({path:"results/guided-finished.png",fullPage:true});
+  expect(errors).toEqual([]);
+});
+
+test("mobile, assistant choice and retained records",async({page})=>{
+  await page.setViewportSize({width:390,height:844});await page.goto("/annotation");
+  await expect(page.getByRole("button",{name:"开始标注 →"})).toBeEnabled();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:"results/guided-mobile.png",fullPage:true});
+  await page.goto("/assistant");await page.getByRole("button",{name:"试一试"}).click();
+  await expect(page.locator(".guide-message")).toContainText("框选工具");
+  await expect(page.getByText("Bi-JROS",{exact:true})).toBeVisible();
+  await page.goto("/annotation?tab=records");await expect(page.locator(".record-card").first()).toBeVisible();
+  await page.goto("/history");await expect(page.locator("main")).toContainText("记录");
+});
+
+
+test("restored dataset atlas and reference viewer",async({page})=>{
+ await page.goto("/atlas");
+ await expect(page.getByRole("heading",{name:"人体部位导航",exact:true})).toBeVisible();
+ await expect(page.locator(".atlas-stage canvas")).toBeVisible();
+ await page.goto("/annotation?dataset=msd_task04_hippocampus");
+ await expect(page.locator(".dataset-pick.selected")).toContainText("MSD 海马");
+ await page.goto("/reference?dataset=oasis_local");
+ await expect(page.locator(".ref-list-card")).toHaveCount(1);
+ await page.locator(".ref-list-card").click();
+ await expect(page.getByTestId("ref-slice")).toBeVisible();
+ await expect(page.getByRole("button",{name:"查找相似参考切片"})).toBeVisible();
+});

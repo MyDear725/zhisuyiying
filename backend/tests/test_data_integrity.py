@@ -28,7 +28,7 @@ def test_pairing_complete():
 
 def test_derived_volumes_consistent_with_raw():
     conn = sqlite3.connect(str(REAL_DB))
-    cases = conn.execute("SELECT case_id, image_file, label_file FROM cases ORDER BY case_id").fetchall()
+    cases = conn.execute("SELECT case_id, image_file, label_file FROM cases WHERE dataset_id='msd_task04_hippocampus' ORDER BY case_id").fetchall()
     assert len(cases) == _report()["validation"]["valid_pairs"]
     root = DATA_DIR / "raw" / "extracted" / "Task04_Hippocampus"
     for cid, img_f, lab_f in cases[::13]:  # 抽样核对原始文件

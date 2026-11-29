@@ -13,7 +13,7 @@ from . import services as svc
 from .config import Settings, get_settings, load_dataset_config
 from .imaging import PLANE_ZH
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0"
 ROLE_NOTE = "演示角色切换仅用于本地演示，不是生产级权限控制：任何人都可以在请求中声明教师角色。"
 
 
@@ -127,6 +127,27 @@ class LabelSliceIn(BaseModel):
     mask: str
 
 
+class WorkflowIn(BaseModel):
+    case_id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_]+$")
+    instruction: str = Field(default="生成海马候选标注，人工复核后导出", min_length=1, max_length=1000)
+    method: Literal["retrieval_label_transfer_v1", "bi_jros"] = "retrieval_label_transfer_v1"
+
+
+class AssistantStartIn(BaseModel):
+    case_id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_]+$")
+    engine: Literal["medsam", "retrieval_label_transfer_v1"]
+    request_id: str = Field(min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class AssistantMessageIn(BaseModel):
+    assistant: Literal["local", "llm"] = "local"
+    message: str = Field(min_length=1, max_length=2000)
+
+
+class ModelBoxIn(BaseModel):
+    box: list[float] = Field(min_length=4, max_length=4)
+
+
 # ------------------------------------------------------------------ 学生接口
 
 api = APIRouter(prefix="/api")
@@ -137,7 +158,7 @@ def meta(settings: Settings = Depends(settings_dep)):
     cfg = load_dataset_config(settings)
     return {
         "app": "智溯医影", "version": APP_VERSION,
-        "positioning": "医学影像学习与训练辅助软件，仅用于教学，不提供临床诊断结论。",
+        "positioning": "医学影像标注与训练工作台：候选生成、人工复核、导出及验证；非临床诊断。",
         "dataset": {"name": cfg["dataset"]["name"], "license": "CC-BY-SA 4.0",
                     "citation": "Antonelli M., et al. The Medical Segmentation Decathlon. Nat Commun 13, 4128 (2022); "
                                 "arXiv:1902.09063",
@@ -345,8 +366,8 @@ async def a_import_candidate(case_id: str, file: UploadFile = File(...), method:
 
 
 @admin.get("/labels/{lv_id}/slices/{index}")
-def a_label_slice(lv_id: int, index: int, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
-    return svc.admin_label_slice(conn, settings, lv_id, index)
+def a_label_slice(lv_id: int, index: int, include_gt: bool = False, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return svc.admin_label_slice(conn, settings, lv_id, index, include_gt)
 
 
 @admin.put("/labels/{lv_id}/slices/{index}")
@@ -367,10 +388,90 @@ def a_reject(lv_id: int, body: NoteIn, conn=Depends(conn_dep)):
 
 # ------------------------------------------------------------------ 应用工厂
 
+@admin.get("/assistant/capabilities")
+def assistant_capabilities():
+    from .assistant import capabilities
+    return capabilities()
+
+
+@admin.get("/assistant/cases")
+def assistant_cases(conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    from .assistant import cases
+    return cases(conn, settings)
+
+
+@admin.post("/assistant/message")
+def assistant_message(body: AssistantMessageIn):
+    from .assistant import advise
+    return advise(body.message, body.assistant)
+
+
+@admin.post("/assistant/start")
+def assistant_start(body: AssistantStartIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    from .assistant import start
+    return start(conn, settings, body.case_id, body.engine, body.request_id)
+
+
+@admin.get("/labels/{lv_id}/coverage")
+def label_coverage(lv_id: int, conn=Depends(conn_dep)):
+    lv = svc.get_label_version(conn, lv_id)
+    source = lv["parent_id"] or lv_id
+    return {"saved_slices": [r[0] for r in conn.execute("SELECT slice_index FROM annotation_coverage WHERE label_version_id=? ORDER BY slice_index", (source,))]}
+
+
+@admin.post("/labels/{lv_id}/slices/{index}/medsam")
+def medsam_slice(lv_id: int, index: int, body: ModelBoxIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    from .model_runtime import predict
+    from .store import load_case
+    lv = svc.get_label_version(conn, lv_id)
+    if lv["source"] != "auto_candidate" or lv["review_status"] != "pending":
+        raise HTTPException(409, "已完成的标注不可直接修改")
+    case = load_case(lv["case_id"])
+    from .imaging import n_slices
+    if not 0 <= index < n_slices(case.image.shape, lv["plane"]):
+        raise HTTPException(422, "切片位置超出范围")
+    result = predict(case.image_slice(lv["plane"], index), body.box)
+    provenance = {k: v for k, v in result.items() if k != "mask"}
+    provenance.update({"slice_index": index, "state": "preview_generated"})
+    with dbm.transaction(conn):
+        conn.execute("INSERT INTO model_inferences(label_version_id,slice_index,metadata_json,created_at) VALUES (?,?,?,?)",
+                     (lv_id, index, json.dumps(provenance, ensure_ascii=False), dbm.now_iso()))
+    return result
+
+@admin.get("/workflow/runs")
+def workflow_runs(conn=Depends(conn_dep)):
+    from .workflow import list_runs
+    return list_runs(conn)
+
+
+@admin.post("/workflow/plan")
+def workflow_plan(body: WorkflowIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    from .workflow import plan
+    return plan(conn, settings, body.case_id, body.instruction, body.method)
+
+
+@admin.post("/workflow/runs/{run_id}/execute")
+def workflow_execute(run_id: str, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    from .workflow import execute
+    return execute(conn, settings, run_id)
+
+
+@admin.get("/labels/{lv_id}/evaluation")
+def label_evaluation(lv_id: int, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    from .workflow import evaluate
+    return evaluate(conn, settings, lv_id)
+
+
+@admin.get("/labels/{lv_id}/export")
+def label_export(lv_id: int, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    from .workflow import export_label
+    return Response(export_label(conn, settings, lv_id), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="annotation-{lv_id}.zip"'})
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title="智溯医影 API", version=APP_VERSION,
-                  description="移动影像学习与训练工作台（教学辅助，非临床诊断）。" + ROLE_NOTE)
+                  description="医学影像标注与训练工作台（演示用途，非临床诊断）。" + ROLE_NOTE)
     app.state.settings = settings
     if settings.db_path.is_file():  # 旧版数据库自动补充多数据集字段（幂等）
         _c = dbm.connect(settings.db_path)

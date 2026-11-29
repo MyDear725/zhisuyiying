@@ -6,7 +6,7 @@ import type { Orientation, SlicePayload } from "../lib/api";
 import { paintDisk, paintLine } from "../lib/mask";
 import { COLORS, grayCanvas, labelCanvas, strokeContour, type RGBA, type WindowLevel } from "../lib/render";
 
-export type Tool = "brush" | "eraser" | "pan";
+export type Tool = "brush" | "eraser" | "pan" | "box";
 
 export interface Overlay {
   labels: Uint8Array;               // 类别图
@@ -37,6 +37,9 @@ interface Props {
   onStrokeCancel?: () => void;      // 双指手势打断笔画时回滚
   onBlockedDraw?: () => void;       // 不可编辑时尝试绘制
   className?: string;
+  box?: number[] | null;
+  onBoxChange?: (box: number[]) => void;
+  onBoxComplete?: (box: number[]) => void;
   label?: string;
 }
 
@@ -88,6 +91,11 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
         strokeContour(ctx, p.mask, w, h, p.maskLine ?? COLORS.studentLine, lw);
       }
       // 画布边框
+      if (p.box) {
+        const [x0,y0,x1,y1] = p.box;
+        ctx.strokeStyle = "#8be0db"; ctx.lineWidth = 2 / scale; ctx.setLineDash([5 / scale, 3 / scale]);
+        ctx.strokeRect(x0,y0,x1-x0,y1-y0); ctx.setLineDash([]);
+      }
       ctx.strokeStyle = "rgba(255,255,255,0.25)";
       ctx.lineWidth = 1 / scale;
       ctx.strokeRect(0, 0, w, h);
@@ -135,7 +143,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     }
   }, [image, fit]);
 
-  useEffect(() => { draw(); }, [mask, maskVersion, showMask, overlays, draw]);
+  useEffect(() => { draw(); }, [mask, maskVersion, showMask, overlays, props.box, draw]);
 
   // 尺寸变化：更新画布像素尺寸，并保持视图中心对应的图像位置不变
   useEffect(() => {
@@ -164,7 +172,8 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
   // ---------------------------------------------------------------- 指针交互
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{
-    mode: "none" | "draw" | "pan" | "pinch" | "blocked";
+    mode: "none" | "draw" | "pan" | "pinch" | "blocked" | "box";
+    box?: number[];
     last?: { x: number; y: number };     // 屏幕坐标（pan）或图像坐标（draw）
     changed?: boolean;
     pinch?: { d0: number; mid0: { x: number; y: number }; v0: View };
@@ -215,6 +224,10 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
       p.onBlockedDraw?.();
       return;
     }
+    if (p.tool === "box") {
+      g.mode = "box"; g.last = toImage(pt); g.box = undefined;
+      return;
+    }
     g.mode = "draw";
     p.onStrokeStart?.();
     const ip = toImage(pt);
@@ -242,6 +255,12 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
       view.current = { ...view.current, ox: view.current.ox + pt.x - g.last.x, oy: view.current.oy + pt.y - g.last.y };
       g.last = pt;
       draw();
+    } else if (g.mode === "box" && g.last && p.image) {
+      const ip = toImage(pt);
+      const clamp = (v: number, max: number) => Math.max(0,Math.min(max,v));
+      g.box = [clamp(Math.min(g.last.x,ip.x),p.image.width),clamp(Math.min(g.last.y,ip.y),p.image.height),
+        clamp(Math.max(g.last.x,ip.x),p.image.width),clamp(Math.max(g.last.y,ip.y),p.image.height)];
+      p.onBoxChange?.(g.box);
     } else if (g.mode === "draw" && g.last && p.mask && p.image) {
       const ip = toImage(pt);
       const ch = paintLine(p.mask, p.image.width, p.image.height, g.last.x, g.last.y, ip.x, ip.y, p.brushSize, p.tool === "eraser" ? 0 : 1);
@@ -255,6 +274,11 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     if (!pointers.current.has(e.pointerId)) return;
     pointers.current.delete(e.pointerId);
     const g = gesture.current;
+    if (g.mode === "box") {
+      if (e.type !== "pointercancel" && g.box && g.box[2]-g.box[0] >= 2 && g.box[3]-g.box[1] >= 2) propsRef.current.onBoxComplete?.(g.box);
+      g.mode = "none";
+      return;
+    }
     if (g.mode === "draw") {
       propsRef.current.onStrokeEnd?.(!!g.changed);
       g.mode = "none";

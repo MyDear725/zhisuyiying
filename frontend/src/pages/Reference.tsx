@@ -80,7 +80,7 @@ function RefList() {
         <div className="ref-hero-copy">
           <span className="eyebrow">Reference atlas</span>
           <h1>学习参考库</h1>
-          <p className="muted">参考库中的病例<strong>允许查看标准轮廓</strong>（数据集原始人工标注）。参考库与练习题库、独立评估集按影像文件分开，不包含任何练习/测验题目的答案。</p>
+          <p className="muted">参考库中的病例<strong>允许查看标准轮廓</strong>（具体来源以数据集说明为准；OASIS本地衍生标签来源待核实）。参考库与练习题库、独立评估集按影像文件分开，不包含任何练习/测验题目的答案。</p>
           <DatasetChips value={dataset} onChange={setDataset} />
           <p className="muted small">右侧卡片每 4 秒轮换一次，可拖动最前面的卡片换下一张，点击打开病例。</p>
         </div>

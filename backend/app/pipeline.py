@@ -422,6 +422,8 @@ def run_init(settings: Settings, cfg: dict, archive: Path | None = None, reset_d
                             label=res["label"], meta=np.array(json.dumps(meta)))
         valid[meta["case_id"]] = {"meta": meta, "rows": rows}
 
+    if not valid:
+        raise ValueError("没有通过校验的数据对：" + str(excluded[:3]))
     report["validation"] = {
         "valid_pairs": len(valid), "excluded": excluded, "excluded_count": len(excluded),
         "orig_axcodes": _counter(tuple(v["meta"]["orig_axcodes"]) for v in valid.values()),
@@ -439,7 +441,13 @@ def run_init(settings: Settings, cfg: dict, archive: Path | None = None, reset_d
         "affine_note": cfg.get("affine_note", "界面只显示由轴编码推导的方位字母，不推断左/右侧。"),
     }
 
-    splits = make_splits(list(valid), cfg["split"])
+    fixed = cfg.get("fixed_splits")
+    if fixed is not None:
+        if set(fixed) != set(valid) or any(v not in ("reference", "practice", "eval") for v in fixed.values()):
+            raise ValueError("fixed_splits必须与通过校验的病例一一对应，且取值合法")
+        splits = dict(fixed)
+    else:
+        splits = make_splits(list(valid), cfg["split"])
     report["split"] = {
         "counts": _counter(splits.values()),
         "unit": "影像文件（病例）",

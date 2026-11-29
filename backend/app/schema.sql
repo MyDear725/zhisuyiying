@@ -1,6 +1,29 @@
 -- 智溯医影 SQLite 数据库结构（幂等创建）
 PRAGMA foreign_keys = ON;
 
+CREATE TABLE IF NOT EXISTS annotation_requests (id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES annotation_runs(id));
+CREATE TABLE IF NOT EXISTS annotation_coverage (
+    label_version_id INTEGER NOT NULL REFERENCES label_versions(id), slice_index INTEGER NOT NULL,
+    PRIMARY KEY(label_version_id,slice_index)
+);
+CREATE TABLE IF NOT EXISTS model_inferences (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, label_version_id INTEGER NOT NULL REFERENCES label_versions(id),
+    slice_index INTEGER NOT NULL, metadata_json TEXT NOT NULL, created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS annotation_runs (
+    id TEXT PRIMARY KEY,
+    case_id TEXT NOT NULL REFERENCES cases(case_id),
+    instruction TEXT NOT NULL,
+    method TEXT NOT NULL,
+    status TEXT NOT NULL,
+    label_version_id INTEGER REFERENCES label_versions(id),
+    steps_json TEXT NOT NULL,
+    error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 -- 病例及影像元数据（一条记录 = 数据集中的一个影像文件，不等于一位受试者）
 CREATE TABLE IF NOT EXISTS cases (
     case_id        TEXT PRIMARY KEY,

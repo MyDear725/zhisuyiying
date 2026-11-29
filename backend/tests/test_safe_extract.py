@@ -25,7 +25,7 @@ def test_safe_extract_rejects_traversal_links_and_junk(tmp_path):
     dest = tmp_path / "out"
     report: dict = {}
     safe_extract(arc, dest, report)
-    files = sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file() or p.is_symlink())
+    files = sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file() or p.is_symlink())
     assert files == ["Task/ok.txt"]
     assert not (tmp_path / "escape.txt").exists() and not (tmp_path / "escape2.txt").exists()
     reasons = " ".join(s["reason"] for s in report["extraction"]["skipped"])

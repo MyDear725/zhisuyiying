@@ -51,7 +51,10 @@ def multi(tmp_path, monkeypatch):
     data = tmp_path / "data"
     (data / "derived").mkdir(parents=True)
     for name in ("cases", "retrieval"):
-        (data / "derived" / name).symlink_to(DATA_DIR / "derived" / name)
+        try:
+            (data / "derived" / name).symlink_to(DATA_DIR / "derived" / name, target_is_directory=True)
+        except OSError:
+            shutil.copytree(DATA_DIR / "derived" / name, data / "derived" / name)
     shutil.copy(DATA_DIR / "derived" / "init_report.json", data / "derived" / "init_report.json")
     src, dst = sqlite3.connect(str(REAL_DB)), sqlite3.connect(str(data / "app.db"))
     src.backup(dst)
@@ -116,7 +119,7 @@ def test_register_import_and_isolation(multi):
         hip = c.get(f"/api/exercises?mode=all&dataset={dsm.DEFAULT_DATASET_ID}").json()
         assert ph and all(e["dataset_id"] == PHANTOM and e["target_name"] == "椭球体" for e in ph)
         assert hip and all(e["target_name"] == "整个海马" for e in hip)
-        assert len(c.get("/api/exercises?mode=all").json()) == len(ph) + len(hip)
+        assert len([e for e in c.get("/api/exercises?mode=all").json() if e["dataset_id"] in (PHANTOM, dsm.DEFAULT_DATASET_ID)]) == len(ph) + len(hip)
 
         ex = next(e for e in ph if e["mode"] == "practice")
         det = c.get(f"/api/exercises/{ex['id']}").json()
