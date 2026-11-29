@@ -135,7 +135,7 @@ class WorkflowIn(BaseModel):
 
 class AssistantStartIn(BaseModel):
     case_id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_]+$")
-    engine: Literal["medsam", "retrieval_label_transfer_v1"]
+    engine: Literal["medsam", "retrieval_label_transfer_v1", "bi_jros"]
     request_id: str = Field(min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
 
 
@@ -410,6 +410,24 @@ def assistant_message(body: AssistantMessageIn):
 def assistant_start(body: AssistantStartIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
     from .assistant import start
     return start(conn, settings, body.case_id, body.engine, body.request_id)
+
+
+@admin.get("/labels/{lv_id}/bi-jros/evaluation")
+def bijros_evaluation(lv_id: int, conn=Depends(conn_dep)):
+    from .bi_jros import evaluate
+    return evaluate(conn, lv_id)
+
+
+@admin.get("/labels/{lv_id}/bi-jros/slices/{index}")
+def bijros_raw_slice(lv_id: int, index: int, conn=Depends(conn_dep)):
+    from .bi_jros import raw_output, LABELS
+    from .imaging import n_slices, extract_slice, encode_labels
+    lv = svc.get_label_version(conn, lv_id)
+    raw, metadata = raw_output(conn, lv_id)
+    if not 0 <= index < n_slices(raw.shape, lv["plane"]):
+        raise HTTPException(422, "切片位置超出范围")
+    labels = extract_slice(raw, lv["plane"], index)
+    return {"labels": encode_labels(labels), "height": labels.shape[0], "width": labels.shape[1], "label_values": LABELS, "metadata": metadata}
 
 
 @admin.get("/labels/{lv_id}/coverage")

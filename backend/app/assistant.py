@@ -7,7 +7,7 @@ import re
 import httpx
 import numpy as np
 
-from . import db, services as svc, workflow
+from . import db, services as svc, workflow, bi_jros
 from . import datasets as dsm
 from .imaging import n_slices
 from .model_runtime import status as model_status
@@ -21,7 +21,7 @@ def capabilities():
         {"id": "llm", "name": "大模型助手", "available": llm, "description": "可配置兼容接口；提供文字操作建议；分割仍由下方工具执行。"}],
         "engines": [model_status(), {"id": "retrieval_label_transfer_v1", "name": "参考轮廓迁移", "configured": True,
                                     "note": "传统检索基线，不是深度学习模型。"},
-                    {"id": "bi_jros", "name": "Bi-JROS", "configured": False, "note": "检查点已找到，尚未完成适配验证。"}],
+                    bi_jros.status()],
         "llm_model": os.environ.get("ZSYY_AGENT_MODEL", ""),
         "recommendation": "先使用一个主助手，让它调用分割工具并在复核时交还控制；暂不引入多个互相对话的Agent。"}
 
@@ -109,9 +109,13 @@ def _start(conn, settings, case_id, engine, request_id):
         return old
     if engine == "medsam" and not model_status()["configured"]:
         raise svc.ServiceError(409, "MedSAM尚未配置；请选择参考迁移或完成模型设置")
+    if engine == "bi_jros" and not bi_jros.status()["configured"]:
+        raise svc.ServiceError(409, "Bi-JROS尚未配置")
     run = workflow.plan(conn, settings, case_id, "辅助标注与人工复核", engine)
     with db.transaction(conn):
         conn.execute("INSERT INTO annotation_requests(id,run_id) VALUES (?,?)", (request_id, run["id"]))
+    if engine == "bi_jros":
+        return bi_jros.execute(conn, settings, run)
     if engine == "retrieval_label_transfer_v1":
         return workflow.execute(conn, settings, run["id"])
     case = load_case(case_id)

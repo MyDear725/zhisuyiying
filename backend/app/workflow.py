@@ -1,4 +1,4 @@
-"""可追溯的本地标注工作流。固定技能编排，不冒充 LLM 或 Bi-JROS 推理。"""
+"""可追溯的本地标注工作流。固定技能编排与独立模型推理。"""
 from __future__ import annotations
 
 import gzip
@@ -48,10 +48,12 @@ def plan(conn, settings, case_id, instruction, method):
     row = conn.execute("SELECT * FROM cases WHERE case_id=?", (case_id,)).fetchone()
     if row is None:
         raise svc.ServiceError(404, "请先选择已导入病例")
-    if method not in ("retrieval_label_transfer_v1", "medsam"):
-        raise svc.ServiceError(409, "Bi-JROS 尚未配置适配权重，不能执行；请明确选择可用基线")
+    if method not in ("retrieval_label_transfer_v1", "medsam", "bi_jros"):
+        raise svc.ServiceError(409, "请选择受支持的分割工具")
     if row["dataset_id"] not in ("msd_task04_hippocampus", "oasis_local"):
         raise svc.ServiceError(422, "当前标注工作台支持海马与OASIS")
+    if method == "bi_jros" and row["dataset_id"] != "oasis_local":
+        raise svc.ServiceError(422, "Bi-JROS当前仅支持OASIS全脑数据，不能用于局部海马影像")
     case = load_case(case_id)
     if case.image.ndim != 3 or not np.isfinite(case.image).all():
         raise svc.ServiceError(422, "影像必须为有限数值的三维体数据")
@@ -156,5 +158,14 @@ def export_label(conn, settings, lv_id):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(f"{lv['case_id']}_label_{lv_id}.nii.gz", gzip.compress(image.to_bytes()))
+        if lv["method"] == "bi_jros_seg_decoder_v1":
+            from .bi_jros import raw_output, LABELS
+            raw, provenance = raw_output(conn, lv_id)
+            original_raw = nib.orientations.apply_orientation(raw, transform).copy()
+            raw_name = f"{lv['case_id']}_bi_jros_raw_multiclass.nii.gz"
+            archive.writestr(raw_name, gzip.compress(nib.Nifti1Image(original_raw, orig_affine).to_bytes()))
+            manifest["raw_model_output"] = {"file": raw_name, "immutable": True, "label_values": LABELS,
+                                            "structure_names": "unverified", "provenance": provenance,
+                                            "note": "原始多类输出未经过人工修改；主标签文件为可编辑的13类合并二值轮廓。"}
         archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
     return buffer.getvalue()

@@ -20,7 +20,7 @@
 
 打开首页即可进入标注工作区，选择病例和切片后开始。用户无需手动切换教师角色，也不需要逐个点击执行计划：在影像上拖出目标框，松手后调用本机 MedSAM，生成轮廓并保存草稿；检查、修正后再确认完成。
 
-**当前是单助手、明确口令到工具动作的本地流程。** 可选大模型接口提供文字操作建议；它不自主规划任意任务，也不自动批准标注。Bi-JROS 仍处于适配验证阶段，尚未作为可用分割工具上线。
+**当前是单助手、明确口令到工具动作的本地流程。** 可选大模型接口提供文字操作建议；它不自主规划任意任务，也不自动批准标注。Bi-JROS 已作为 **OASIS 实验性整例分割工具** 接入：使用官方现有权重的编码器与分割解码器，保留原始多类预测；未接入配准流程，未重新训练双层优化框架。
 
 ## 界面预览
 
@@ -80,6 +80,7 @@
 | --- | --- |
 | 开始标注 | 选择数据集、病例与起始切片，进入同一影像编辑工作台 |
 | 对话助手 | “帮我画”切换框选并定位影像；“修正轮廓”“切换橡皮”切换工具；“保存草稿”实际保存修改 |
+| Bi-JROS 整例分割 | OASIS 无需框选的14类预测、彩色原始结果、单独评估及多类NIfTI导出；另生成可编辑合并轮廓 |
 | MedSAM 辅助勾画 | 用户拖框后执行真实单切片推理，成功后自动保存候选并切换画笔 |
 | 轮廓编辑 | 画笔、橡皮、平移、笔刷大小、撤销上一步、轮廓显隐与按需参考对照 |
 | 切片管理 | 缩略图分组浏览、编号跳转、当前片高亮、已保存标记与“只看已保存” |
@@ -93,7 +94,7 @@
 **浏览影像并选片 → 开始标注 → 框选自动分割 → 人工修正 → 保存并确认 → 下载结果**
 
 1. 选择病例，必要时通过切片缩略图或编号跳转确定起始位置。
-2. 选择“我框一下，AI 帮我画”，点击“开始标注”。也可选择传统参考轮廓迁移基线。
+2. 选择“我框一下，AI 帮我画”，点击“开始标注”。OASIS 也可选择“Bi-JROS 自动分割整例（实验）”，无需框选，先查看多类原始结果再修正合并轮廓；传统参考迁移仍可选。
 3. 在“需要助手帮忙？”中输入“帮我画”，点击“询问助手”；或直接选择“AI 框选”。在目标周围拖框，松手后自动分割。
 4. 分割成功后自动切换画笔，可用画笔补画、橡皮修正。一次新框选会替换当前片候选；当前输出为二值区域，不是多器官多类编辑。
 5. 输入“保存草稿”或点击暂存保存修改。切片切换、返回影像列表和完成标注时也会保存当前修改。
@@ -109,7 +110,7 @@
 | 大模型文字助手 | 可配置兼容 Chat Completions 的接口；自由问答使用所选服务，明确操作口令仍通过本地映射执行 |
 | MedSAM ViT-B | 已完成本地 OASIS CUDA 推理联调；需另行配置源码、权重与 PyTorch 环境 |
 | 参考轮廓迁移 | 灰度/HOG 特征与余弦相似检索的传统基线，不是 Bi-JROS 或深度分割模型 |
-| Bi-JROS | 已找到源码与检查点，尚未完成任务适配和精度验证；界面明确显示不可用 |
+| Bi-JROS | 官方95.ckpt严格加载，25个本地OASIS文件已真实推理；分割分支实验性上线，训练数据重叠未核实 |
 
 模型失败会报告错误，不会用传统基线冒充模型结果。模型状态中的“已配置”表示配置路径存在，不保证当前环境一定能成功推理。
 
@@ -218,6 +219,22 @@ ZSYY_MEDSAM_CHECKPOINT=E:/MedSAM-main/work_dir/MedSAM/medsam_vit_b.pth
 
 模型只接收当前切片像素与用户框，不接收目标参考标签。当前预处理为百分位归一化、1024 双线性缩放，推理来源写入导出记录；功能联调不等于复现论文精度。
 
+### Bi-JROS 实验性整例分割
+
+下载[官方源码](https://github.com/Coradlut/Bi-JROS)与[作者发布的95.ckpt](https://huggingface.co/jiawang0704/Bi-JROS-Step1/tree/main)，使用含PyTorch、NumPy和SciPy的独立模型环境，在 `.env` 中配置：
+
+```dotenv
+ZSYY_MODEL_PYTHON=D:/your-model-env/python.exe
+ZSYY_BIJROS_SOURCE=E:/Bi-JROS
+ZSYY_BIJROS_CHECKPOINT=E:/models/95.ckpt
+```
+
+重启后选择 OASIS → **Bi-JROS 自动分割整例（实验）** → 开始标注。只支持本次已验证的160×192×224全脑数据；不能直接用于局部海马影像。原始预测包含背景和13个前景类别，解剖名称待核实，因此按原始标签编号显示。画笔修改的是13类合并二值轮廓，原始多类文件不被覆盖。
+
+25个文件、13个编号前缀的本地验证中，原始尺寸前景类别平均Dice为 **0.8084**，128³预处理尺寸为 **0.8199**。这些数值是本地参考一致性，权重训练重叠与参考标签来源未核实，不能视为独立论文复现结果。没有用Testseg重新训练或调参。官方完整前向与平台分割分支在首例的目标logits差值为0。
+
+详见[真实推理与接入说明](docs/12_BiJROS真实推理与接入说明.txt)与[逐例验证数据](docs/bi_jros_validation_results.json)。
+
 ### 可选大模型文字助手
 
 ```dotenv
@@ -244,6 +261,7 @@ ZSYY_AGENT_API_KEY=your-key
 - 候选草稿与人工复核版本分别保留。按需开启参考对照后才请求对应参考掩膜。
 - 导出 ZIP 包含恢复到输入影像空间的二值 NIfTI 和 `manifest.json`，记录版本、父版本、复核状态、空间、保存覆盖范围及模型调用来源。
 - MedSAM 逐片标注导出为 `scope=partial_slices`。未处理切片填零，**不代表阴性或完整分割**；覆盖索引的坐标系与切面另记在 `coverage_space` 中。
+- Bi-JROS 导出额外包含不可覆盖的原始多类 NIfTI；“评估原始多类预测”计算原始结果的13类 Dice，与人工编辑分开。配准分支未接入。
 - 当前不对 MedSAM 用户选区计算整例 Dice/IoU，因为用户选区与数据集全脑合并参考不是同一目标。传统整例候选仍可通过独立评估接口比较参考标签；人工修正后的分数不代表纯模型性能。
 - 本项目用于本地标注与教学演示，不提供诊断。`X-Demo-Role` 是演示角色机制，不是生产级身份鉴权；默认仅监听 `127.0.0.1`。
 
@@ -259,7 +277,8 @@ ZSYY_AGENT_API_KEY=your-key
 | `frontend/src/pages/AssistantSettings.tsx` | 助手和模型配置状态 |
 | `frontend/src/pages/Atlas.tsx` / `Reference.tsx` | 数据集浏览与参考库 |
 | `backend/app/assistant.py` / `workflow.py` | 口令解析、任务记录与结果导出 |
-| `backend/app/model_runtime.py` / `scripts/medsam_worker.py` | 独立进程模型推理 |
+| `backend/app/model_runtime.py` / `scripts/medsam_worker.py` | MedSAM独立进程推理 |
+| `backend/app/bi_jros.py` / `scripts/bi_jros_worker.py` / `scripts/validate_bi_jros.py` | Bi-JROS推理、不可变多类结果与离线验证 |
 | `scripts/import_oasis.py` | 本地 OASIS 配对数据导入 |
 | `backend/app/main.py` | API 路由；完整接口见运行服务的 `/docs` |
 | `data/` / `.env` | 本机数据、记录与配置，不提交 Git |
@@ -278,7 +297,7 @@ npm run dev
 
 ### 验证记录与命令
 
-2026-11-29 本地验证：**53 项后端测试、3 项标注浏览器测试通过，前端构建通过**。浏览器覆盖对话切换工具、OASIS 真实 CUDA 分割、修正保存、切片管理、复核下载、移动布局及资源浏览；不是临床有效性或完整算法精度评测。
+2026-11-29 本地验证：**55 项后端测试通过，原有3项标注浏览器测试与新增Bi-JROS真实GPU测试通过，前端构建通过**。浏览器覆盖对话切换工具、OASIS 真实 CUDA 分割、修正保存、切片管理、复核下载、移动布局及资源浏览；不是临床有效性或完整算法精度评测。
 
 ```powershell
 # 项目根目录：后端测试使用临时数据库副本
@@ -290,7 +309,7 @@ npm.cmd ci
 npx.cmd playwright test -c annotation.config.ts
 ```
 
-当前标注浏览器测试默认使用已安装的 Edge 与 `http://127.0.0.1:8003`，并依赖已导入的 25 组 OASIS、本机 MedSAM 及 CUDA；这是当前演示环境的集成测试，不是全新克隆即可运行的通用测试。测试会新增标注记录，应使用数据副本启动服务；可通过 `ZSYY_DATA_DIR`、`ZSYY_DB_PATH` 设置后端测试数据位置，通过 `E2E_BASE_URL` 指定浏览器测试地址。
+当前标注浏览器测试默认使用已安装的 Edge 与 `http://127.0.0.1:8003`，并依赖已导入的 25 组 OASIS、本机 MedSAM、Bi-JROS源码/权重及 CUDA；这是当前演示环境的集成测试，不是全新克隆即可运行的通用测试。测试会新增标注记录，应使用数据副本启动服务；可通过 `ZSYY_DATA_DIR`、`ZSYY_DB_PATH` 设置后端测试数据位置，通过 `E2E_BASE_URL` 指定浏览器测试地址。
 
 初始化命令 `python scripts/init_data.py` 用于默认数据，`python scripts/build_index.py` 重建索引。`init_data.py --reset-db` 会清空数据库与记录，普通升级不需要运行。
 
@@ -298,6 +317,7 @@ npx.cmd playwright test -c annotation.config.ts
 
 | 文档 | 定位 |
 | --- | --- |
+| [Bi-JROS真实推理与接入](docs/12_BiJROS真实推理与接入说明.txt) | 当前分割接入范围、验证结果与复现配置 |
 | [对话工具与影像浏览更新](docs/11_对话工具与影像浏览更新.txt) | 最新交互、口令和切片管理说明 |
 | [OASIS 与 MedSAM 交付说明](docs/10_guided_oasis_delivery.txt) | 数据导入、模型配置与导出边界；对话部分以最新更新为准 |
 | [Bi-JROS 开发规划](docs/08_十二月演示与BiJROS开发提示词.txt) | 后续方案，不表示已全部实现 |
@@ -308,4 +328,4 @@ npx.cmd playwright test -c annotation.config.ts
 
 ## 版本保留
 
-当前功能位于 `main`。合并前的旧版保留在 [backup/main-before-agent-oasis-2026-11-29](https://github.com/MyDear725/zhisuyiying/tree/backup/main-before-agent-oasis-2026-11-29)，新版开发分支 [feat/guided-annotation-oasis](https://github.com/MyDear725/zhisuyiying/tree/feat/guided-annotation-oasis) 也继续保留。Git 分支备份只覆盖代码；切换旧版前应另行备份本机数据和记录。
+此前稳定功能位于 `main`；本轮Bi-JROS实验接入位于 `feat/bi-jros-oasis-validation`，尚未合并主分支。合并前的旧版保留在 [backup/main-before-agent-oasis-2026-11-29](https://github.com/MyDear725/zhisuyiying/tree/backup/main-before-agent-oasis-2026-11-29)，新版开发分支 [feat/guided-annotation-oasis](https://github.com/MyDear725/zhisuyiying/tree/feat/guided-annotation-oasis) 也继续保留。Git 分支备份只覆盖代码；切换旧版前应另行备份本机数据和记录。

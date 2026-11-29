@@ -17,7 +17,7 @@ def test_annotation_flow_export_and_gt_isolation(client, monkeypatch):
     case_id = client.get("/api/exercises").json()[0]["case_id"]
     body = {"case_id": case_id, "instruction": "生成海马候选标签"}
     assert client.post("/api/admin/workflow/plan", json=body).status_code == 403
-    assert client.post("/api/admin/workflow/plan", json=body | {"method": "bi_jros"}, headers=TEACHER).status_code == 409
+    assert client.post("/api/admin/workflow/plan", json=body | {"method": "bi_jros"}, headers=TEACHER).status_code == 422
     r = client.post("/api/admin/workflow/plan", json=body, headers=TEACHER)
     assert r.status_code == 200, r.text
     run = r.json()

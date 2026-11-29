@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SliceViewer, type SliceViewerHandle, type Tool } from "../components/SliceViewer";
+import { SliceViewer, type SliceViewerHandle, type Tool, type Overlay } from "../components/SliceViewer";
 import { api, type SlicePayload } from "../lib/api";
 import { b64ToBytes, bytesToB64 } from "../lib/mask";
 import SliceNavigator from "../components/SliceNavigator";
@@ -10,22 +10,28 @@ export interface AnnotationRun { id:string; case_id:string; method:string; statu
 interface LabelSlice extends SlicePayload { mask:string; dataset_gt_mask?:string }
 
 export default function AnnotationEditor({item,run,medsam,onBack,onFinished}:{item:AnnotationCase;run:AnnotationRun;medsam:boolean;onBack:()=>void;onFinished:()=>void}) {
+ const isBiJros=run.method==="bi_jros";
  const [labelId,setLabelId]=useState(run.reviewed_label_id??run.label_version_id!);
  const [finished,setFinished]=useState(!!run.reviewed_label_id);
  const [index,setIndex]=useState(run.resume_slice??item.initial_slice);
  const [slice,setSlice]=useState<LabelSlice|null>(null);
  const [mask,setMask]=useState<Uint8Array|null>(null);
  const [version,setVersion]=useState(0);
- const [tool,setTool]=useState<Tool>(medsam?"box":"brush");
+ const [tool,setTool]=useState<Tool>(isBiJros?"pan":medsam&&run.method==="medsam"?"box":"brush");
  const [brush,setBrush]=useState(3);
  const [box,setBox]=useState<number[]|null>(null);
  const [dirty,setDirty]=useState(false);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
- const [notice,setNotice]=useState(finished?"这次标注已完成，可以下载结果。":medsam?"在影像上拖出一个框，松手后我会帮你勾画这一片。":"已生成参考轮廓。需要时用画笔或橡皮修正。");
+ const [notice,setNotice]=useState(finished?"这次标注已完成，可以下载结果。":isBiJros?"Bi-JROS整例分割已完成。正在查看原始多类预测；选择画笔可修正合并轮廓。":medsam?"在影像上拖出一个框，松手后我会帮你勾画这一片。":"已生成参考轮廓。需要时用画笔或橡皮修正。");
  const [question,setQuestion]=useState("接下来该怎么做？");const [help,setHelp]=useState("");
  const [flow,setFlow]=useState<"idle"|"box"|"review"|"saved">("idle");
  const imageStage=useRef<HTMLElement>(null);const finishButton=useRef<HTMLButtonElement>(null);
+ const [showMulti,setShowMulti]=useState(isBiJros);
+ const [rawLabels,setRawLabels]=useState<string|null>(null);
+ const [modelMetrics,setModelMetrics]=useState<{macro_dice:number;per_class_dice:Record<string,number|null>;note:string}|null>(null);
+ const modelColors:Record<number,[number,number,number,number]>={1:[235,100,100,130],11:[110,190,240,130],22:[245,180,80,130],33:[110,220,140,130],44:[185,130,230,130],46:[240,130,200,150],47:[80,210,210,150],48:[230,220,90,150],49:[100,140,250,150],50:[240,155,100,150],51:[170,220,120,150],52:[185,160,235,150],55:[220,150,150,150]};
+ useEffect(()=>{let alive=true;setRawLabels(null);if(showMulti&&isBiJros)api.get<{labels:string}>(`/api/admin/labels/${labelId}/bi-jros/slices/${index}`).then(r=>{if(alive)setRawLabels(r.labels);}).catch(e=>{if(alive)setError(e.message);});return()=>{alive=false;};},[labelId,index,showMulti,isBiJros]);
  const [showReference,setShowReference]=useState(false);
  const [showMask,setShowMask]=useState(true);
  const undo=useRef<Uint8Array|null>(null);const viewer=useRef<SliceViewerHandle>(null);const guard=useRef(false);
@@ -64,11 +70,11 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished}:{it
   if(!slice||!mask)throw new Error("影像正在加载，请稍后再试。");
   if(command==="select_box"){
    if(!medsam)throw new Error("MedSAM尚未配置，暂时无法自动分割。可以用画笔手动标注。");
-   setTool("box");setBox(null);setShowMask(true);setFlow("box");
+   setShowMulti(false);setTool("box");setBox(null);setShowMask(true);setFlow("box");
    const text="已切换到 AI 框选。请在影像上拖框圈住目标，松手后自动分割；不需要再点击执行。";
    setHelp(text);setNotice(text);focusImage();
   }else if(command==="select_brush"||command==="select_eraser"){
-   setTool(command==="select_brush"?"brush":"eraser");setShowMask(true);setFlow("review");
+   setShowMulti(false);setTool(command==="select_brush"?"brush":"eraser");setShowMask(true);setFlow("review");
    const text=command==="select_brush"?"已切换画笔，直接在影像上补画轮廓。修改后说‘保存草稿’。":"已切换橡皮，直接擦除多余轮廓。修改后说‘保存草稿’。";
    setHelp(text);setNotice(text);focusImage();
   }else if(command==="save_draft"){
@@ -82,24 +88,27 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished}:{it
   const result=await api.post<{reply:string;action?:string}>("/api/admin/assistant/message",{assistant:localStorage.getItem("zsyy.assistant")??"local",message:question});
   if(result.action)await performCommand(result.action);else setHelp(result.reply);
  });
- const overlays=useMemo(()=>showReference&&slice?.dataset_gt_mask?[{labels:b64ToBytes(slice.dataset_gt_mask),palette:{},contour:[{value:1,color:"#f0d38c"}]}]:[],[showReference,slice]);
+ const overlays:Overlay[]=[];
+ if(showMulti&&rawLabels)overlays.push({labels:b64ToBytes(rawLabels),palette:modelColors});
+ if(showReference&&slice?.dataset_gt_mask)overlays.push({labels:b64ToBytes(slice.dataset_gt_mask),palette:{},contour:[{value:1,color:"#f0d38c"}]});
  return <div className="guided-editor">
   <div className="editor-heading"><button className="btn" disabled={busy} onClick={()=>void action(async()=>{if(dirty)await save();onBack();})}>← 返回影像列表</button><div><h1>{item.dataset_id==="oasis_local"?"OASIS 全脑影像":"海马影像"}</h1><p>{item.id} · {finished?"已完成":"标注中"}</p></div><span className="editor-state">{busy?"处理中":dirty?"有修改 · 完成时自动保存":"草稿已保留"}</span></div>
   <div className="guide-message" role="status"><span className="assistant-avatar">溯</span><div><strong>标注助手</strong><p>{busy?"正在处理，请稍候。":notice}</p>{!finished&&flow!=="idle"&&<div className="assistant-next-actions"><span className="small">{flow==="box"?"1 框选目标 → 2 自动勾画 → 3 修正保存":flow==="review"?"轮廓已就绪 · 检查并修正":"草稿已保存 · 可继续或完成"}</span>{flow!=="box"&&<button className="btn" disabled={busy} onClick={()=>void action(()=>performCommand(dirty?"save_draft":"select_brush"))}>{dirty?"保存修改":"修正轮廓"}</button>}<button className="btn" disabled={busy} onClick={()=>void action(()=>performCommand("select_box"))}>{flow==="box"?"定位到影像":"重新框选"}</button></div>}</div></div>
   {error&&<div className="guide-error" role="alert">{error}</div>}
   <div className="guided-edit-grid"><section ref={imageStage} className="image-stage"><div className="image-stage-top"><span>{item.plane==="coronal"?"冠状面":"矢状面"} · 第 {index+1} / {item.n_slices} 片</span><button onClick={()=>viewer.current?.fit()}>适应窗口</button></div>
-   <SliceViewer ref={viewer} image={slice} wl={wl} mask={mask} maskVersion={version} showMask={showMask} editable={!busy&&!finished} tool={tool} brushSize={brush} box={box} onBoxChange={setBox} onBoxComplete={segment}
+   <SliceViewer ref={viewer} image={slice} wl={wl} mask={mask} maskVersion={version} showMask={showMask&&!showMulti} editable={!busy&&!finished&&!showMulti} tool={tool} brushSize={brush} box={box} onBoxChange={setBox} onBoxComplete={segment}
     onStrokeStart={()=>{undo.current=mask?.slice()??null;}} onStrokeCancel={()=>{if(undo.current){setMask(undo.current.slice());setVersion(v=>v+1);}}}
-    onStrokeEnd={changed=>{if(changed){setFlow("review");setDirty(true);setVersion(v=>v+1);}}} orientation={slice?.orientation} overlays={overlays} className="guided-viewer" label={finished?"已确认轮廓":tool==="box"?"拖出矩形框，松手开始AI勾画":"直接在影像上修正轮廓"}/>
+    onStrokeEnd={changed=>{if(changed){setFlow("review");setDirty(true);setVersion(v=>v+1);}}} orientation={slice?.orientation} overlays={overlays} className="guided-viewer" label={showMulti?"Bi-JROS 原始多类预测 · 只读查看":finished?"已确认轮廓":tool==="box"?"拖出矩形框，松手开始AI勾画":"直接在影像上修正轮廓"}/>
    <div className="slice-navigation"><button disabled={busy||!slice||index===0} onClick={()=>changeSlice(index-1)}>上一片</button><input aria-label="切片位置" type="range" min={0} max={item.n_slices-1} value={index} disabled={busy||!slice} onChange={e=>changeSlice(Number(e.target.value))}/><button disabled={busy||!slice||index===item.n_slices-1} onClick={()=>changeSlice(index+1)}>下一片</button></div><SliceNavigator caseId={item.id} total={item.n_slices} index={index} onSelect={changeSlice} disabled={busy||!slice} saved={savedSlices}/></section>
-   <aside className="editor-tools"><h2>{finished?"结果已保存":"调整轮廓"}</h2>{!finished&&<><p className="muted small">{medsam?"先框选，再微调。工具直接作用于左侧影像。":"用画笔补画，用橡皮去掉多余部分。"}</p><div className="drawing-tools">{([...(medsam?[["box","AI 框选"]]:[]),["brush","画笔"],["eraser","橡皮"],["pan","平移"]] as [Tool,string][]).map(([id,name])=><button key={id} disabled={busy} className={tool===id?"selected":""} onClick={()=>setTool(id)}>{name}</button>)}</div>
+   <aside className="editor-tools"><h2>{finished?"结果已保存":"调整轮廓"}</h2>{!finished&&<><p className="muted small">{medsam?"先框选，再微调。工具直接作用于左侧影像。":"用画笔补画，用橡皮去掉多余部分。"}</p><div className="drawing-tools">{([...(medsam?[["box","AI 框选"]]:[]),["brush","画笔"],["eraser","橡皮"],["pan","平移"]] as [Tool,string][]).map(([id,name])=><button key={id} disabled={busy} className={tool===id?"selected":""} onClick={()=>{setTool(id);if(id!=="pan")setShowMulti(false);}}>{name}</button>)}</div>
     {(tool==="brush"||tool==="eraser")&&<label className="field">笔刷大小 · {brush}<input type="range" min={1} max={12} value={brush} onChange={e=>setBrush(Number(e.target.value))}/></label>}<button className="btn" disabled={busy||!undo.current} onClick={()=>{if(undo.current){const old=mask?.slice()??null;setMask(undo.current.slice());undo.current=old;setVersion(v=>v+1);setDirty(true);}}}>撤销上一步</button></>}
+    {isBiJros&&<section className="reference-details"><label className="check"><input type="checkbox" checked={showMulti} onChange={e=>{setShowMulti(e.target.checked);if(e.target.checked)setTool("pan");}}/>查看 Bi-JROS 原始多类预测</label><p>原始预测只读。画笔修改13类合并后的二值轮廓，原始多类文件仍保留。类别解剖名称待核实。</p>{showMulti&&<div className="model-legend">{Object.entries(modelColors).map(([id,c])=><span key={id}><i style={{background:`rgb(${c[0]},${c[1]},${c[2]})`}}/>标签 {id}</span>)}</div>}<button className="btn" disabled={busy} onClick={()=>void action(async()=>{setModelMetrics(await api.get(`/api/admin/labels/${labelId}/bi-jros/evaluation`));})}>评估原始多类预测</button>{modelMetrics&&<div data-testid="bijros-metrics"><p>13类平均 Dice：{modelMetrics.macro_dice.toFixed(4)}</p><p>{modelMetrics.note}</p><details><summary>各标签 Dice</summary>{Object.entries(modelMetrics.per_class_dice).map(([id,d])=><p key={id}>标签 {id}：{d?.toFixed(4)??"双方缺失"}</p>)}</details></div>}</section>}
     <details className="reference-details"><summary>影像显示 · 窗宽窗位与缩放</summary><label className="field">窗宽 {wl.window.toFixed(0)}<input aria-label="窗宽" type="range" min={1} max={Math.max(2,(slice?.vmax??1000)-(slice?.vmin??0))} value={wl.window} onChange={e=>setDisplayWL({...wl,window:Number(e.target.value)})}/></label><label className="field">窗位 {wl.level.toFixed(0)}<input aria-label="窗位" type="range" min={slice?.vmin??0} max={slice?.vmax??1000} value={wl.level} onChange={e=>setDisplayWL({...wl,level:Number(e.target.value)})}/></label><button className="btn" onClick={()=>setDisplayWL(null)}>重置窗宽窗位</button><button className="btn" onClick={()=>viewer.current?.zoomBy(1.25)}>放大</button><button className="btn" onClick={()=>viewer.current?.zoomBy(.8)}>缩小</button></details>
     <label className="check"><input type="checkbox" checked={showMask} onChange={e=>setShowMask(e.target.checked)}/>显示我的轮廓</label>
     <details className="reference-details"><summary>需要对照时再打开</summary><button className="btn" disabled={busy} onClick={toggleReference}>{showReference?"隐藏数据集参考":"查看数据集参考"}</button><p className="small muted">{item.reference_note}</p></details>
-    <div className="editor-footer-actions">{finished?<button className="btn btn-primary" disabled={busy} onClick={download}>下载标注文件</button>:<><button ref={finishButton} className="btn btn-primary" disabled={busy||!slice} onClick={finish}>完成这次标注</button><button className="btn" disabled={busy||!dirty} onClick={()=>void action(async()=>{await save();setNotice("草稿已保存，可以稍后继续。");})}>暂存草稿</button></>}<p className="small muted">{run.method==="medsam"?"只保存已处理切片。未处理区域不代表正常或无病变。":"请检查轮廓再完成。参考迁移结果可能不准确。"}</p></div>
+    <div className="editor-footer-actions">{finished?<button className="btn btn-primary" disabled={busy} onClick={download}>下载标注文件</button>:<><button ref={finishButton} className="btn btn-primary" disabled={busy||!slice} onClick={finish}>完成这次标注</button><button className="btn" disabled={busy||!dirty} onClick={()=>void action(async()=>{await save();setNotice("草稿已保存，可以稍后继续。");})}>暂存草稿</button></>}<p className="small muted">{run.method==="medsam"?"只保存已处理切片。未处理区域不代表正常或无病变。":isBiJros?"正在编辑13类合并轮廓；原始14类预测另存，均需要人工检查。":"请检查轮廓再完成。参考迁移结果可能不准确。"}</p></div>
     <details className="reference-details"><summary>需要助手帮忙？</summary><label className="field">描述你的操作问题<textarea placeholder="例如：帮我画 / 修正轮廓 / 保存草稿" value={question} maxLength={2000} onChange={e=>setQuestion(e.target.value)}/></label><button className="btn" disabled={busy||!question.trim()} onClick={askAssistant}>询问助手</button>{help&&<p className="small">{help}</p>}</details>
-    <details className="reference-details"><summary>本次使用了什么</summary><p className="small">{run.method==="medsam"?"MedSAM ViT-B · 本机GPU推理 · 用户框提示":"灰度/HOG相似检索与标签迁移"}</p><p className="small muted">Bi-JROS 尚未完成接入。本工作台不提供诊断。</p></details>
+    <details className="reference-details"><summary>本次使用了什么</summary><p className="small">{isBiJros?"Bi-JROS 编码器 + 分割解码器 · 本机整例推理；未运行配准分支":run.method==="medsam"?"MedSAM ViT-B · 本机GPU推理 · 用户框提示":"灰度/HOG相似检索与标签迁移"}</p><p className="small muted">Bi-JROS为实验性接入，权重训练数据范围待核实。本工作台不提供诊断。</p></details>
    </aside></div>
  </div>;
 }

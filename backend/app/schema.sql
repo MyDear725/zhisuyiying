@@ -213,3 +213,9 @@ CREATE TABLE IF NOT EXISTS dataset_specs (
 CREATE INDEX IF NOT EXISTS idx_attempts_ex ON attempts(exercise_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_slices_case ON slices(case_id, plane);
 CREATE INDEX IF NOT EXISTS idx_hints_attempt ON hint_usages(attempt_id);
+
+CREATE TABLE IF NOT EXISTS model_volumes (
+  label_version_id INTEGER PRIMARY KEY REFERENCES label_versions(id),
+  labels_npz BLOB NOT NULL,
+  metadata_json TEXT NOT NULL
+);

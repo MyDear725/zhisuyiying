@@ -67,7 +67,7 @@ test("mobile, assistant choice and retained records",async({page})=>{
   await page.screenshot({path:"results/guided-mobile.png",fullPage:true});
   await page.goto("/assistant");await page.getByRole("button",{name:"试一试"}).click();
   await expect(page.locator(".guide-message")).toContainText("框选工具");
-  await expect(page.getByText("Bi-JROS",{exact:true})).toBeVisible();
+  await expect(page.getByText("Bi-JROS 全脑分割（实验）",{exact:true})).toBeVisible();
   await page.goto("/annotation?tab=records");await expect(page.locator(".record-card").first()).toBeVisible();
   await page.goto("/history");await expect(page.locator("main")).toContainText("记录");
 });
@@ -84,4 +84,30 @@ test("restored dataset atlas and reference viewer",async({page})=>{
  await page.locator(".ref-list-card").click();
  await expect(page.getByTestId("ref-slice")).toBeVisible();
  await expect(page.getByRole("button",{name:"查找相似参考切片"})).toBeVisible();
+});
+
+test("Bi-JROS real OASIS volume, immutable classes, evaluation and export",async({page})=>{
+ const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.goto("/annotation");
+ await page.getByRole("radio",{name:/Bi-JROS 自动分割整例/}).check();
+ await page.getByRole("button",{name:"开始标注 →"}).click();
+ await expect(page.getByRole("status")).toContainText("Bi-JROS整例分割已完成",{timeout:90000});
+ await expect(page.getByLabel("查看 Bi-JROS 原始多类预测")).toBeChecked();
+ await expect(page.locator(".model-legend span")).toHaveCount(13);
+ await page.getByRole("button",{name:"评估原始多类预测"}).click();
+ await expect(page.getByTestId("bijros-metrics")).toContainText("0.8188");
+ await page.screenshot({path:"results/bijros-real-oasis.png",fullPage:true});
+ await page.getByRole("button",{name:"画笔",exact:true}).click();
+ await expect(page.getByLabel("查看 Bi-JROS 原始多类预测")).not.toBeChecked();
+ const canvas=page.getByTestId("slice-canvas").first();await canvas.scrollIntoViewIfNeeded();
+ const pt=await toClient(page,2,2);
+ await page.mouse.move(pt.x,pt.y);await page.mouse.down();await page.mouse.move(pt.x+8,pt.y+5,{steps:4});await page.mouse.up();
+ await expect(page.getByText("有修改 · 完成时自动保存")).toBeVisible();
+ await page.getByRole("button",{name:"完成这次标注"}).click();
+ await expect(page.getByRole("button",{name:"下载标注文件"})).toBeEnabled();
+ const dl=page.waitForEvent("download");await page.getByRole("button",{name:"下载标注文件"}).click();
+ await (await dl).saveAs("results/bijros-export.zip");
+ await page.getByRole("button",{name:"评估原始多类预测"}).click();
+ await expect(page.getByTestId("bijros-metrics")).toContainText("0.8188");
+ expect(errors).toEqual([]);
 });

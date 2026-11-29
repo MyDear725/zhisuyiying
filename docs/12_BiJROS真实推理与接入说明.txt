@@ -1,0 +1,67 @@
+Bi-JROS：现有权重真实验证与平台接入
+日期：2026-11-29
+
+一、结论
+现有95.ckpt可以直接执行OASIS全脑分割。已在本地25个Testvol文件上完成真实推理，并接入平台的“Bi-JROS 自动分割整例（实验）”。本次没有重新训练，没有使用Testseg调参或选择权重。
+此次接入为官方共享编码器+分割解码器，输出背景+13个前景类。配准分支未接入平台；不能把本次称为完整双层训练框架复现。
+
+二、为什么此前只写“编码器权重”，现在可以运行
+作者README把权重发布为“Step1: Pretrain the shared encoder”。实际检查95.ckpt发现它包含156个state_dict条目：fea_extractor 56项、Reg_Decoder 50项、Seg_Decoder 50项；分割输出层为14类。
+对官方Architecture执行strict=True加载，缺失键0、多余键0、尺寸不匹配0。编码器BatchNorm计数为56640，分割解码器为56640，配准解码器为28320。参数存在及计数本身不能证明训练数据来源，随后通过真实推理验证输出，而不是把未加载的随机解码器接到平台。
+本地权重SHA256与Hugging Face API公布的LFS SHA256一致，Step1与Multi-encoders中的95.ckpt为相同文件：
+139d6eacdc6b6e6dab1ee3ac5c45b83f0cf2990e3927be825635f8d21f2f3ce7
+文件大小34216265字节。使用torch.load(weights_only=True)，没有放宽到任意pickle加载。
+
+三、数据、预处理和隔离
+输入为已有OASIS/Testvol，参考标签为对应Testseg。25个影像文件、13个编号前缀，不能把25个文件说成25名独立受试者。
+固定流程：原始体积160×192×224 → 全体积min-max归一化 → scipy.ndimage.zoom(order=1)缩放为128³ → 官方编码器和分割解码器 → argmax得到0至13 → 最近邻(order=0)回到输入尺寸 → 映射回原标签值。
+原标签值：0,1,11,22,33,44,46,47,48,49,50,51,52,55。标签解剖名仍待核实，界面使用“标签11”等编号，不擅自命名。
+推理子进程只接收影像.npy，没有GT或参考掩膜参数。评估脚本在预测完成后才读取Testseg。平台评估也通过显式按钮单独执行。
+当前适配器限定本地OASIS格式和尺寸，不支持将局部海马MRI直接送入该权重。
+
+四、实际结果
+每个体积先计算13个前景类别的Dice并求平均，再对25个体积求平均；背景不计。双方都缺失的类别不参与均值。
+- 原始160×192×224网格：平均0.8083556，标准差0.0103455。
+- 单体积最低0.7834166，最高0.8280897。
+- 官方预处理128³网格：平均0.8199407。
+- 按13个编号前缀先组内平均、再组间平均：0.8077107（不是已核实的独立受试者研究）。
+- 第一例0067_MR2-1：原始网格13类平均Dice为0.8188491。
+逐例、逐类结果、文件哈希、模型哈希及源码哈希见同目录bi_jros_validation_results.json。
+这只是当前本地数据与参考标签的一致性验证。权重训练数据重叠和参考标签来源尚未核实，不能据此宣称独立泛化成绩、论文精度复现或临床性能。未使用本地Testseg训练、微调、阈值优化或挑选权重。
+
+五、与官方完整前向的一致性检查
+在第一例上额外运行Architecture(atlas,target)，其配准场、变形影像、源/目标分割logits均为有限数值。然后单独运行Seg_Decoder(fea_extractor(target))：目标logits最大绝对差0.0，argmax完全一致。
+官方分割分支不依赖源影像或配准输出，因此平台省去这两条无关推理路径，不是替换算法。
+完整前向配准场形状[1,3,128,128,128]，峰值CUDA已分配内存约2848.9MiB；分割分支约1980.8MiB。检查记录见bi_jros_branch_equivalence.json。
+这里仅确认完整前向可运行，未评价配准质量。此前实验中的单次模型计时不包含子进程启动、文件读写及平台保存，不用作端到端响应承诺。
+
+六、在平台中使用
+1. 打开标注工作区，选OASIS病例。
+2. 选择“Bi-JROS 自动分割整例（实验）”，点击开始标注，不需要框选。
+3. 首先显示原始多类预测，可切片浏览、缩放、平移，查看13种标签颜色。
+4. 点击“评估原始多类预测”，查看13类平均及各标签Dice。评估对象是不可覆盖的原始预测，人工修改不会改变该分数。
+5. 点击画笔/橡皮后转为编辑13类合并的二值轮廓；当前不是逐类别编辑器。需要时可以再次开启原始多类视图。模型结果仍需人工复核。
+6. 完成并下载ZIP：一个人工可编辑二值标签NIfTI、一个不可覆盖的原始多类NIfTI，以及manifest.json。manifest包含模型哈希、源码哈希、预处理、分支信息和类别值。
+Bi-JROS原始预测按完整体积保留；切片“已保存”标记仍用于人工保存记录，不表示人工已逐片检查完整体积。
+
+七、配置和复现
+Web后端仍使用项目.venv，模型使用独立PyTorch环境；已验证为PyTorch2.7.0+cu126、RTX4060 Laptop。环境需有numpy、scipy及对应模型依赖；离线验证还需nibabel。
+在本机.env中增加：
+ZSYY_MODEL_PYTHON=D:/your-model-env/python.exe
+ZSYY_BIJROS_SOURCE=E:/Bi-JROS
+ZSYY_BIJROS_CHECKPOINT=E:/models/95.ckpt
+下载官方源码和权重，填入实际路径后重启后端。没有配置或加载失败时明确报错，不用传统基线替代。
+官方仓库：https://github.com/Coradlut/Bi-JROS
+权重：https://huggingface.co/jiawang0704/Bi-JROS-Step1/tree/main
+同一权重镜像：https://huggingface.co/jiawang0704/Multi-encoders/tree/main
+论文：https://openaccess.thecvf.com/content/CVPR2024/html/Fan_Bi-level_Learning_of_Task-Specific_Decoders_for_Joint_Registration_and_One-Shot_CVPR_2024_paper.html
+源码和权重保持外部依赖，不随本平台源码包重新分发；来源及使用条件以作者仓库为准。
+
+离线验证命令（使用模型环境Python，在项目根目录执行）：
+python scripts/validate_bi_jros.py --source E:/Bi-JROS --checkpoint E:/models/95.ckpt --root D:/data/OASIS --output D:/results/bi-jros
+输出每个病例的原始多类NIfTI与report.json。已有数据路径和输出目录按本机修改。
+
+八、工程验证
+55项后端测试通过；标注浏览器套件原有3项通过，新增Bi-JROS真实GPU测试通过。覆盖预测与GT隔离、原始多类结果不受人工修改影响、复核导出、缺失权重/推理失败不伪造结果、跨数据集拒绝等。
+检查下载ZIP中的原始多类NIfTI与离线推理结果逐体素一致，仿射保留；测试编辑只改变二值文件。源码包不包含OASIS、权重、模型源码、.env或数据库。
+修改前已保留本地数据库备份data/app.before-bi-jros.db。此前文档中的“Bi-JROS尚不可用”属于历史状态，以本说明和当前README为准。
