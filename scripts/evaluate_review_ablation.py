@@ -280,6 +280,7 @@ def load_case(item, assets, data):
             "proposal_reference_access": False,
             "coverage_scope": coverage["scope"],
             "score_scope": "shared_roi" if item.get("score_shared_box") else coverage["scope"],
+            "review_box_origin": item.get("review_box_origin"),
             "draft": draft_source,
             "canonical_shape": list(image.shape),
             "canonical_affine": volume_nii.affine.tolist(),
@@ -422,7 +423,8 @@ def expert_prompts(refs, assets):
         path = assets / spec["file"]
         if not path.exists() or file_sha(path) != spec["sha256"]:
             continue
-        reference = np.asanyarray(nib.as_closest_canonical(nib.load(path)).dataobj) == 1
+        label = spec.get("expert_label_value", 1)
+        reference = np.asanyarray(nib.as_closest_canonical(nib.load(path)).dataobj) == label
         if not reference.any():
             continue
         index = int(np.argmax(reference.sum(axis=(0, 1))))
@@ -439,7 +441,7 @@ def expert_prompts(refs, assets):
         output[case] = {
             "plane": "axial",
             "slice_index": index,
-            "label_value": 1,
+            "label_value": label,
             "box": list(map(int, box)),
         }
     return output
@@ -484,6 +486,8 @@ def markdown_report(report):
     real = [r for r in report["rows"] if r["provenance"]["split"] != "synthetic"]
     scored = [r for r in real if r["evaluation"]["status"] == "scored"]
     vision = [a for r in report["rows"] for a in r["arms"] if a["arm"].startswith("vision_")]
+    measured = [r["arms"][4] for r in scored]
+    deltas = [a["dice_delta_vs_keep"] for a in measured if a["dice_delta_vs_keep"] is not None]
 
     def number(n):
         return "—" if n is None else f"{n:.6f}"
@@ -496,6 +500,9 @@ def markdown_report(report):
         "",
         f"实图共 {len(set(r['provenance']['case'] for r in real))} 个扫描编号，{len(real)} 个切片与操作组合，{len(scored)} 个组合有可评分参考。"
         f"另有 {len(report['skipped'])} 个登记场景因影像或初稿缺失跳过。每个组合复用同一张已保存初稿、同一框、同一片和同一操作。",
+        "",
+        f"接受全部建议后，{len(deltas)} 组前后 Dice 均有定义，其中 {sum(d > 0 for d in deltas)} 组上升、{sum(d < 0 for d in deltas)} 组下降、{sum(d == 0 for d in deltas)} 组持平。"
+        f"其余 {len(measured) - len(deltas)} 组至少一方比较结果属于双空。独立评估的 {sum(a['actionable_region_count'] for a in measured)} 个可操作区域中，{sum(a['harmful_regions'] for a in measured)} 个单独接受后增加了错误像素。相同扫描的多个操作重复使用原图，不是独立受试者。",
         "",
         f"实图中，加入邻片空间项改变了 {effect('adjacency_changed_pixels')}/{len(real)} 组候选，"
         f"仅检索文字改变了 {effect('retrieval_changed_pixels')}/{len(real)} 组，执行任务规则后改变了 {effect('task_rules_changed_pixels')}/{len(real)} 组。"
@@ -514,9 +521,13 @@ def markdown_report(report):
         a, b = r["arms"][4], r["arms"][0]
         m = a.get("metrics", {})
         scenario = p["draft"].get("scenario", "历史初稿")
-        scenario = {"seeded_region_growing": "几何框", "expert_seeded": "模拟专家框"}.get(
-            scenario, scenario
-        )
+        scenario = {
+            "seeded_region_growing": "几何框",
+            "expert_seeded": "模拟专家框",
+            "fixed_holdout": "受试者留出框",
+        }.get(scenario, scenario)
+        if p.get("review_box_origin"):
+            scenario += " · " + p["review_box_origin"]
         harm = (
             str(a.get("harmful_regions", "—"))
             + "/"
@@ -534,7 +545,7 @@ def markdown_report(report):
         )
     lines += [
         "",
-        "初稿覆盖仅为单框时，框外未运行像素不参加评分，整器官 HD95 留空。完整覆盖的 OASIS 切片另在 JSON 中记录对称 HD95（毫米）。"
+        "传统初稿与全监督初稿同框对比时仅在共同 ROI 内计分。全卷监督能力和独立全卷 Dice 另见方法验收。初稿覆盖仅为单框时，框外未运行像素不参加评分，整器官 HD95 留空。完整覆盖的 OASIS 切片另在 JSON 中记录对称 HD95（毫米）。"
         "脑部两片均来自同一受试者和历史冻结输出。其 Testseg 仅作本地技术一致性比较，训练重叠和参考独立性未核实。"
         "OASIS 技术留出按受试者编号排序，排除开发组 0067 后取前三人，每人取首份扫描，固定冠状片 95 及相同框。MSD 使用公开扫描编号，部分任务缺少跨影像受试者映射。人工操作时间未测。",
         "",
@@ -582,7 +593,7 @@ def markdown_report(report):
         "## 复现",
         "",
         "在已集成分割方法和复核模块的仓库根目录运行。`ASSETS` 包含校验过的原图、初稿 NPY 及运行回执，`DATA` 指向历史数据独立副本。"
-        "两个模拟框来自专用选框进程，先选择类别 1 面积最大的轴位切片（并列取首片），再将外接框各边扩张 20%。"
+        "三个模拟框来自专用选框进程，先选择指定类别面积最大的轴位切片（并列取首片），再将外接框各边扩张 20%。心、肺使用类别 1，腹部 CT 使用左肾类别 3。"
         "初稿进程只读取框和原图，使用框中心及四角默认种子。复核冻结全部结果后，评分阶段才读取清单内已校验的参考。",
         "",
         "```powershell",

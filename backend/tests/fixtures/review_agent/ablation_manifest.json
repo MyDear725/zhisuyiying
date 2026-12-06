@@ -162,6 +162,149 @@
         479
       ]
     },
-    "score_shared_box": true
+    "score_shared_box": true,
+    "review_box_origin": "几何框"
+  },
+  {
+    "case": "la_007",
+    "task_id": "msd_task02_heart",
+    "modality": "MRI",
+    "split": "case_replay",
+    "group": "MSD02-007",
+    "group_source": "public scan id; subject mapping unverified",
+    "method": "nnunet_v2_heart",
+    "review_prompt": {
+      "plane": "axial",
+      "slice_index": 61,
+      "label_value": 1,
+      "box": [
+        148,
+        106,
+        197,
+        183
+      ]
+    },
+    "score_shared_box": true,
+    "review_box_origin": "模拟专家框"
+  },
+  {
+    "case": "la_007",
+    "task_id": "msd_task02_heart",
+    "modality": "MRI",
+    "split": "case_replay",
+    "group": "MSD02-007",
+    "group_source": "public scan id; subject mapping unverified",
+    "method": "nnunet_v2_heart",
+    "review_prompt": {
+      "plane": "axial",
+      "slice_index": 65,
+      "label_value": 1,
+      "box": [
+        134,
+        127,
+        187,
+        180
+      ]
+    },
+    "score_shared_box": true,
+    "review_box_origin": "几何框"
+  },
+  {
+    "case": "lung_053",
+    "task_id": "msd_task06_lung",
+    "modality": "CT",
+    "split": "case_replay",
+    "group": "MSD06-053",
+    "group_source": "public scan id; subject mapping unverified",
+    "method": "nnunet_v2_lung",
+    "review_prompt": {
+      "plane": "axial",
+      "slice_index": 181,
+      "label_value": 1,
+      "box": [
+        126,
+        207,
+        255,
+        351
+      ]
+    },
+    "score_shared_box": true,
+    "review_box_origin": "模拟专家框"
+  },
+  {
+    "case": "lung_053",
+    "task_id": "msd_task06_lung",
+    "modality": "CT",
+    "split": "case_replay",
+    "group": "MSD06-053",
+    "group_source": "public scan id; subject mapping unverified",
+    "method": "nnunet_v2_lung",
+    "review_prompt": {
+      "plane": "axial",
+      "slice_index": 126,
+      "label_value": 1,
+      "box": [
+        142,
+        203,
+        227,
+        288
+      ]
+    },
+    "score_shared_box": true,
+    "review_box_origin": "几何框"
+  },
+  {
+    "case": "amos_0001",
+    "task_id": "amos_ct",
+    "modality": "CT",
+    "split": "case_replay",
+    "group": "AMOS-0001",
+    "group_source": "public scan id; no independent held-out selection",
+    "method": "expert_seeded"
+  },
+  {
+    "case": "amos_0001",
+    "task_id": "amos_ct",
+    "modality": "CT",
+    "split": "case_replay",
+    "group": "AMOS-0001",
+    "group_source": "public scan id; no independent held-out selection",
+    "method": "totalsegmentator_ct",
+    "review_prompt": {
+      "plane": "axial",
+      "slice_index": 61,
+      "label_value": 3,
+      "box": [
+        445,
+        383,
+        590,
+        529
+      ]
+    },
+    "score_shared_box": true,
+    "review_box_origin": "模拟专家框"
+  },
+  {
+    "case": "hippocampus_001",
+    "task_id": "msd_task04_hippocampus",
+    "modality": "MRI",
+    "split": "case_replay",
+    "group": "MSD04-001",
+    "group_source": "public scan id; subject/hemisphere pairing unknown",
+    "legacy_image": "raw/extracted/Task04_Hippocampus/imagesTr/hippocampus_001.nii.gz",
+    "method": "nnunet_v2_hippocampus",
+    "review_prompt": {
+      "plane": "sagittal",
+      "slice_index": 17,
+      "label_value": 1,
+      "box": [
+        23,
+        14,
+        28,
+        19
+      ]
+    },
+    "score_shared_box": true,
+    "review_box_origin": "几何框"
   }
 ]

@@ -81,7 +81,9 @@
       13,
       14,
       15
-    ]
+    ],
+    "simulate_expert": true,
+    "expert_label_value": 3
   },
   "amos_0507": {
     "task_id": "amos_mri",
