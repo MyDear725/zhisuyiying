@@ -30,7 +30,7 @@ def status():
             "note": "OASIS整例14类分割，保留原始输出；训练数据重叠未核实，需人工复核。" if ready else "尚未配置Bi-JROS源码与权重"}
 
 
-def predict(image, support=None):
+def predict(image, support=None, *, native_scores=False):
     if not status()["configured"]:
         raise svc.ServiceError(409, "Bi-JROS未配置")
     if image.shape != (160, 192, 224) or not np.isfinite(image).all():
@@ -44,6 +44,8 @@ def predict(image, support=None):
             np.save(inp, image, allow_pickle=False)
             command = [str(python), str(PROJECT_ROOT / "scripts" / "bi_jros_worker.py"), "--source", str(source),
                        "--checkpoint", str(checkpoint), "--input", str(inp), "--output", str(out)]
+            if native_scores:
+                command.append("--native-scores")
             values = LABELS
             if support is not None:
                 reference, labels = support

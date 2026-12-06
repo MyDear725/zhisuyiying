@@ -82,7 +82,7 @@ def availability(method, shape, affine):
         from . import monai_spleen
         return monai_spleen.availability(shape,affine)
     affine = np.asarray(affine)
-    if method == "bi_jros_direct":
+    if method in ("bi_jros_direct", "bi_jros_native_scores"):
         if tuple(shape) != (160,192,224) or not np.allclose(affine[:3,:3],np.eye(3),atol=1e-3):
             return "仅验证 OASIS 160×192×224、RAS 1 mm 正交网格"
         return None if bi_jros.status()["configured"] else "尚未配置 Bi-JROS 源码、Python 和权重"
@@ -145,8 +145,8 @@ def predict(case, task, method):
     if method == "monai_spleen_ct":
         from . import monai_spleen
         return monai_spleen.predict(case)
-    if method == "bi_jros_direct":
-        volume,meta = bi_jros.predict(case.image)
+    if method in ("bi_jros_direct", "bi_jros_native_scores"):
+        volume,meta = bi_jros.predict(case.image, native_scores=method == "bi_jros_native_scores")
         meta["family"] = "few_shot"
         meta["weight_origin"] = ("作者发布的 Step1 权重" if meta.get("checkpoint_sha256") ==
                                  "139d6eacdc6b6e6dab1ee3ac5c45b83f0cf2990e3927be825635f8d21f2f3ce7"

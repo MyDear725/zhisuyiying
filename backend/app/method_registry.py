@@ -11,6 +11,7 @@ from .services import ServiceError
 CATALOG = PROJECT_ROOT / "config" / "datasets" / "review_tasks" / "catalog.json"
 NAMES = {"nnunet_v2_oasis":"nnU-Net v2 · OASIS 脑 MRI 13 类", "nnunet_v2_heart":"nnU-Net v2 左心房 MRI", "nnunet_v2_lung":"nnU-Net v2 原发肺肿瘤 CT",
          "brbs_direct":"BRBS · ABIDE 图谱训练 / OASIS 全脑直接分割",
+         "bi_jros_native_scores":"Bi-JROS · 原图网格判类",
          "nnunet_v2_hippocampus":"nnU-Net v2 海马亚区 MRI","seeded_region_growing":"带种子的框内区域生长", "bi_jros_direct":"Bi-JROS 全脑直接分割",
          "nnunet_v1_heart":"nnU-Net 左心房 MRI", "nnunet_v1_lung":"nnU-Net 原发肺肿瘤 CT",
          "nnunet_v1_hippocampus":"nnU-Net 海马亚区 MRI", "totalsegmentator_ct":"TotalSegmentator 腹部 CT",
@@ -63,7 +64,7 @@ def _card(method,case,task):
                 "coverage":{"scope":"volume","target_ids":[1]},"prompt_requirements":[],"optional_prompts":[],
                 "editable_tools":["box","brush"],"missing_target_ids":[]}
     traditional = method == "seeded_region_growing"
-    few_shot = method in {"brbs_direct","bi_jros_direct"}
+    few_shot = method in {"brbs_direct","bi_jros_direct","bi_jros_native_scores"}
     reason = None if traditional else pretrained.availability(method,case.image.shape,case.meta["canonical_affine"])
     ids = pretrained.target_ids(method,task)
     geometry = ("原图显示切面内连通生长" if traditional else

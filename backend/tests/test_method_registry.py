@@ -93,12 +93,28 @@ def test_high_label_and_single_voxel_foreground():
     assert result["volume"][5,4,1] == 777 and np.count_nonzero(result["volume"]) == 1
 
 
-def test_bijros_native_only_no_support(setup,monkeypatch):
+@pytest.mark.parametrize("method", ["bi_jros_direct", "bi_jros_native_scores"])
+def test_bijros_native_only_no_support(setup, method):
     receipt, _, _ = target(setup,"oasis_local")
-    card = next(c for c in registry.list_methods(receipt["case_id"],"oasis_local",*setup) if c["method_id"]=="bi_jros_direct")
+    card = next(c for c in registry.list_methods(receipt["case_id"],"oasis_local",*setup) if c["method_id"]==method)
     assert not card["available"] and "160" in card["reason"]
 
+@pytest.mark.parametrize(("method", "native_scores"), [("bi_jros_direct", False), ("bi_jros_native_scores", True)])
+def test_bijros_decode_choice_reaches_worker(setup, monkeypatch, method, native_scores):
+    from app import bi_jros
+    from app.segmentation_methods import pretrained
+    receipt, _, _ = target(setup, "oasis_local")
+    requested = []
 
+    def infer(image, *, native_scores):
+        requested.append(native_scores)
+        return np.zeros(image.shape, np.uint8), {}
+
+    monkeypatch.setattr(pretrained, "availability", lambda *_: None)
+    monkeypatch.setattr(bi_jros, "predict", infer)
+    result = registry.run_method(receipt["case_id"], "oasis_local", method, {}, *setup)
+    assert result["coverage"]["scope"] == "volume"
+    assert requested == [native_scores]
 
 def test_multiclass_overlap_and_exclusive_seed_protection():
     from app.segmentation_methods.seeded import segment

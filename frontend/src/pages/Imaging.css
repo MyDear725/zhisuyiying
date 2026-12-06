@@ -68,3 +68,5 @@
 .imaging-region-queue small {display:block}
 .imaging-start-grid > .imaging-methods { align-self:start }
 @media(max-width:800px){.imaging-start-grid > .imaging-methods{grid-row:1}}
+.imaging-manual-tools,.imaging-review-actions {display:grid;gap:10px;min-width:0}
+.imaging-review-actions {border:0;padding:0;margin:0}

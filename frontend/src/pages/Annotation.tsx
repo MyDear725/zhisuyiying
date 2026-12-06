@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, setRole } from "../lib/api";
-import { base, message, type Catalog, type ImagingRun, type SliceKey } from "../lib/imaging";
+import { base, message, methodTitle, type Catalog, type ImagingRun } from "../lib/imaging";
 import AnnotationEditor, { type AnnotationCase, type AnnotationRun } from "./AnnotationEditor";
 import ImagingStart, { type OpenVersion } from "./ImagingStart";
 import ImagingEditor from "./ImagingEditor";
@@ -84,11 +84,7 @@ export default function Annotation() {
     (version && params.get("case") && params.get("task") ? {case_id:params.get("case")!,task_id:params.get("task")!,method_id:params.get("method") || "",label_version_id:version,run_id:""} : undefined);
   const openTask=catalog?.tasks.find(t=>t.task_id===openRun?.task_id);
   if(version && openRun && openTask) {
-    let initial:SliceKey|undefined;
-    // The first mount receives the opening slice; subsequent refreshes resume the latest visited slice.
-    const openingKey="zsyy.imaging.position/"+openRun.task_id+"/"+openRun.case_id+"/"+openRun.label_version_id;
-    if(!localStorage.getItem(openingKey) && params.get("plane") && params.get("label")) initial={plane:params.get("plane")!,label_value:Number(params.get("label")),slice_index:params.has("slice")?Number(params.get("slice"))-1:undefined};
-    return <ImagingEditor key={openRun.task_id+"/"+openRun.case_id+"/"+version} task={openTask} run={openRun} initial={initial} onOpen={open}/>;
+    return <ImagingEditor key={openRun.task_id+"/"+openRun.case_id+"/"+version} task={openTask} run={openRun} onOpen={open}/>;
   }
   const failure=error && <p className="guide-error" role="alert">{error} <button className="btn" onClick={()=>setReload(v=>v+1)}>重新读取任务</button></p>;
   if(!records && catalog && !version)return <ImagingStart catalog={catalog} onCatalog={setCatalog} requested={params.get("dataset")} onOpen={open}/>;
@@ -99,7 +95,7 @@ export default function Annotation() {
     {records && <><section className="panel record-list"><h2>CT / MRI 标注</h2>
       {catalog?.runs.map((r:ImagingRun)=><button key={r.run_id+"/"+r.label_version_id} className="record-card" disabled={r.label_version_id==null} onClick={()=>open(r)}>
         <span><strong>{catalog.cases.find(c=>c.case_id===r.case_id && c.task_id===r.task_id)?.name || r.case_id}</strong>
-          <small>{catalog.tasks.find(t=>t.task_id===r.task_id)?.name} · {r.method_id} · 版本 #{r.label_version_id}</small></span>
+          <small>{catalog.tasks.find(t=>t.task_id===r.task_id)?.name} · {methodTitle(r.method_id)} · 版本 #{r.label_version_id}</small></span>
           <span>{r.completed?"查看完成版":"继续标注"} →</span></button>)}
       {catalog?.runs.length===0 && <p>暂无标注版本。<Link to="/annotation">开始新标注</Link></p>}</section>
       <LegacyRecords version={null}/></>}

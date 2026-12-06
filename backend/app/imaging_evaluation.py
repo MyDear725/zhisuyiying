@@ -9,7 +9,7 @@ from .store import load_case
 def score(settings, case, task, version, plane, index, value, masks, valid, digest):
     result = {"available": False, "mask_digest": digest}
     if not valid.any():
-        return result | {"reason": "此处尚无已推理的评价范围"}
+        return result | {"reason": "此处尚无已推理或已手绘的评价范围"}
     folder = settings.data_dir / "evaluation" / task["task_id"]
     channels = task.get("protocol") == "overlap"
     ref_path = (

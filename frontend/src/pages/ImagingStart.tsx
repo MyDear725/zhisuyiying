@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
-import { base, message, planes, type Catalog, type ImagingCase, type ImagingRun,
+import { base, message, methodTitle, planes, type Catalog, type ImagingCase, type ImagingRun,
   type ImagingTask, type Method, type SliceKey } from "../lib/imaging";
 import { ImagingFrame, useFrame } from "../components/ImagingFrame";
 
@@ -27,6 +27,7 @@ function MethodPicker({task,item,importing,onBusy,onOpen}:MethodPickerProps) {
   const active=useRef(true);
   const locked=useRef(false);
   const pending=useRef<{methodId:string;requestId:string;runId?:string}|null>(null);
+  const manualRequest=useRef("");
   const query={task_id:task.task_id,case_id:item.case_id,...location};
   const {frame,error:frameError}=useFrame(query,reload);
   const selected=methods?.find(m=>m.method_id===methodId);
@@ -75,6 +76,21 @@ function MethodPicker({task,item,importing,onBusy,onOpen}:MethodPickerProps) {
     }catch(e){if(active.current){setRunError(e instanceof Error?e.message:String(e));setStatus("");}}
     finally {locked.current=false;if(active.current){setBusy(false);onBusy(false);}}
   }
+  async function startManual() {
+    if(locked.current || importing)return;
+    locked.current=true;setBusy(true);onBusy(true);setRunError("");setStatus("正在建立空白手绘草稿…");
+    manualRequest.current ||= crypto.randomUUID();
+    try {
+      const run=await api.post<ImagingRun>(base+"/imaging/manual-drafts",{
+        case_id:item.case_id,task_id:task.task_id,request_id:manualRequest.current,
+      });
+      if(!active.current)return;
+      if(run.label_version_id==null)throw new Error("草稿创建后未返回可编辑版本。");
+      manualRequest.current="";
+      onOpen({...run,case_id:item.case_id,task_id:task.task_id,method_id:"manual_drawing"},location);
+    }catch(e){if(active.current){setRunError(e instanceof Error?e.message:String(e));setStatus("");}}
+    finally{locked.current=false;if(active.current){setBusy(false);onBusy(false);}}
+  }
   const disabled=busy||importing;
   return <div className="imaging-start-grid">
     <div>{frame ? <ImagingFrame query={query} frame={frame} tool="pan" disabled
@@ -82,7 +98,12 @@ function MethodPicker({task,item,importing,onBusy,onOpen}:MethodPickerProps) {
       {frameError && <button className="btn" onClick={()=>setReload(v=>v+1)}>重新读取影像</button>}
       <label className="field">预览切面<select aria-label="预览切面" value={location.plane} onChange={e=>setLocation({...location,plane:e.target.value,slice_index:undefined})}>
         {Object.entries(planes).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label></div>
-    <section className="editor-tools imaging-methods"><h2>整例分割</h2>
+    <section className="editor-tools imaging-methods"><h2>开始标注</h2>
+      <div className="imaging-actions">
+        <button className="btn btn-primary start-annotation" disabled={disabled||!selected?.available||!!loadError} onClick={start}>一键分割整例</button>
+        <button className="btn" disabled={disabled} onClick={startManual}>从空白手动勾画</button>
+      </div>
+      {status && <p role="status">{status}</p>}
       <fieldset className="imaging-options"><legend>选择整例分割方法</legend>
         {methods?.map(m=><label key={m.method_id}><input type="radio" name="seg-method" disabled={disabled||!m.available}
           checked={m.method_id===methodId} onChange={()=>{setMethodId(m.method_id);setRunError("");}}/>
@@ -96,9 +117,7 @@ function MethodPicker({task,item,importing,onBusy,onOpen}:MethodPickerProps) {
       </fieldset>
       {loadError && <p role="alert" className="guide-error">{loadError} <button onClick={()=>setReload(v=>v+1)}>重新读取方法</button></p>}
       {runError && <p role="alert" className="guide-error">{runError}</p>}
-      <button className="btn btn-primary start-annotation" disabled={disabled||!selected?.available||!!loadError} onClick={start}>{busy?"正在生成初稿…":"一键分割整例"}</button>
-      {status && <p role="status">{status}</p>}
-      <p className="small muted">每次生成的初稿单独保存。你可以换一种方法再运行，也可以从「我的标注」继续编辑已有版本。</p>
+      <p className="small muted">手绘从空白轮廓开始。自动初稿和手绘草稿都能从「我的标注」继续编辑。</p>
     </section></div>;
 }
 
@@ -130,7 +149,7 @@ export default function ImagingStart({catalog,requested,onOpen,onCatalog}:{catal
     }catch(e){setError(message(e));}finally{setBusy(false);}
   }
   return <div className="page guided-page imaging-page"><header className="guided-heading"><span className="eyebrow">智溯医影 · 标注工作区</span>
-    <h1>选择目标影像</h1><p>选择病例和整例分割方法。生成初稿后，直接进入切片纠错。</p></header>
+    <h1>选择目标影像</h1><p>选择病例后，可直接手动勾画，也可选一种方法生成整例初稿。</p></header>
     <section className="panel imaging-setup"><div className="imaging-fields">
       <label className="field">标注任务<select aria-label="标注任务" disabled={locked} value={taskId} onChange={e=>{setTaskId(e.target.value);setCaseId("");setFile(null);setFileKey(v=>v+1);setError("");}}>
         {catalog.tasks.map(t=><option value={t.task_id} key={t.task_id}>{t.name} · {t.modality}</option>)}</select></label>
@@ -144,7 +163,7 @@ export default function ImagingStart({catalog,requested,onOpen,onCatalog}:{catal
     {task && item && <MethodPicker key={taskId+"/"+item.case_id} task={task} item={item} importing={busy} onBusy={setInferenceBusy} onOpen={onOpen}/>}
     {item && catalog.runs.some(r=>r.case_id===item.case_id && r.task_id===taskId && r.label_version_id!=null) && <section className="panel record-list"><h2>这个病例的已有版本</h2>
       {catalog.runs.filter(r=>r.case_id===item.case_id && r.task_id===taskId && r.label_version_id!=null).map(r=><button className="record-card" key={r.run_id+"/"+r.label_version_id} disabled={locked} onClick={()=>onOpen(r)}>
-        <span>版本 #{r.label_version_id} · {r.method_id}</span><span>{r.completed?"查看完成版":"继续编辑"} →</span></button>)}
+        <span>版本 #{r.label_version_id} · {methodTitle(r.method_id)}</span><span>{r.completed?"查看完成版":"继续编辑"} →</span></button>)}
     </section>}
     {!!task && <p className="small muted">任务 {task.task_id}{task.protocol==="exclusive"?" · 互斥标签":task.protocol==="overlap"?" · 允许重叠":""}{task.reference_scope?" · "+task.reference_scope:""}</p>}
     <nav className="imaging-links"><Link to="/annotation?tab=records">我的标注</Link><Link to="/atlas">数据集浏览</Link><Link to="/assistant">助手与模型设置</Link></nav>

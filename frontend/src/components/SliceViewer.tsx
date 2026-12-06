@@ -3,10 +3,10 @@
 // 影像、叠加和指针命中都使用原生体素坐标。
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from "react";
 import type { Orientation } from "../lib/api";
-import { paintDisk, paintLine } from "../lib/mask";
+import { fillContour, paintDisk, paintLine } from "../lib/mask";
 import { COLORS, grayCanvas, labelCanvas, strokeContour, type GrayImage, type RGBA, type WindowLevel } from "../lib/render";
 
-export type Tool = "brush" | "eraser" | "pan" | "box" | "point";
+export type Tool = "brush" | "eraser" | "contour" | "pan" | "box" | "point";
 
 export interface Overlay {
   labels: Uint8Array;               // 类别图
@@ -64,6 +64,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
   const imgCanvas = useRef<HTMLCanvasElement | null>(null);
   const cssSize = useRef({ w: 0, h: 0 });
   const raf = useRef(0);
+  const contour=useRef<{x:number;y:number}[]>([]);
   const propsRef = useRef(props);
   propsRef.current = props;
 
@@ -116,6 +117,15 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
       if (!p.maskUnderOverlays) drawMask();
       // 边框位置沿用相同变换，线宽和虚线长度以屏幕像素表示。
       ctx.setTransform(dpr,0,0,dpr,dpr*ox,dpr*oy);
+      if(contour.current.length){
+        ctx.beginPath();
+        for(const [index,point] of contour.current.entries()){
+          if(index===0)ctx.moveTo(point.x*scale,point.y*scaleY);
+          else ctx.lineTo(point.x*scale,point.y*scaleY);
+        }
+        ctx.closePath();ctx.fillStyle="rgba(99,226,179,.22)";ctx.fill("evenodd");
+        ctx.strokeStyle="#88f8d0";ctx.lineWidth=2;ctx.stroke();
+      }
       if (p.box) {
         const [x0,y0,x1,y1] = p.box;
         ctx.strokeStyle = "#8be0db"; ctx.lineWidth = 2; ctx.setLineDash([5,3]);
@@ -210,7 +220,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
   // ---------------------------------------------------------------- 指针交互
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{
-    mode: "none" | "draw" | "pan" | "pinch" | "blocked" | "box" | "point";
+    mode: "none" | "draw" | "contour" | "pan" | "pinch" | "blocked" | "box" | "point";
     box?: number[];
     last?: { x: number; y: number };     // 屏幕坐标（pan）或图像坐标（draw）
     changed?: boolean;
@@ -245,6 +255,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     const g = gesture.current;
     if (pointers.current.size === 2) {
       if (g.mode === "draw") p.onStrokeCancel?.();
+      if (g.mode === "contour") {contour.current=[];draw();}
       if (g.mode === "box") p.onBoxCancel?.();
       const [a, b] = [...pointers.current.values()];
       g.mode = "pinch";
@@ -270,6 +281,9 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     if (p.tool === "box") {
       g.mode = "box"; g.last = toImage(pt); g.box = undefined;
       return;
+    }
+    if(p.tool==="contour"){
+      g.mode="contour"; contour.current=[toImage(pt)]; p.onStrokeStart?.();draw();return;
     }
     g.mode = "draw";
     p.onStrokeStart?.();
@@ -304,6 +318,8 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
       g.box = [clamp(Math.min(g.last.x,ip.x),p.image.width),clamp(Math.min(g.last.y,ip.y),p.image.height),
         clamp(Math.max(g.last.x,ip.x),p.image.width),clamp(Math.max(g.last.y,ip.y),p.image.height)];
       p.onBoxChange?.(g.box);
+    } else if (g.mode === "contour") {
+      contour.current.push(toImage(pt));draw();
     } else if (g.mode === "draw" && g.last && p.mask && p.image) {
       const ip = toImage(pt);
       const ch = paintLine(p.mask, p.image.width, p.image.height, g.last.x, g.last.y, ip.x, ip.y, p.brushSize, p.tool === "eraser" ? 0 : 1);
@@ -317,6 +333,15 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     if (!pointers.current.has(e.pointerId)) return;
     pointers.current.delete(e.pointerId);
     const g = gesture.current;
+    if(g.mode==="contour"){
+      const points=contour.current,p=propsRef.current;
+      contour.current=[];g.mode="none";
+      if(e.type!=="pointercancel" && p.image && p.mask){
+        points.push(toImage(local(e)));
+        p.onStrokeEnd?.(fillContour(p.mask,p.image.width,p.image.height,points));
+      }
+      draw();return;
+    }
     if (g.mode === "point") {
       g.mode = "none";
       const ip = toImage(local(e)), p = propsRef.current;

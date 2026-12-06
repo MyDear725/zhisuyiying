@@ -80,7 +80,7 @@ export function ImagingFrame({query,frame,onSlice,tool,box,seed,focus,onBox,onPo
     <div className="imaging-strip-actions"><button aria-expanded={thumbs} onClick={()=>setThumbs(!thumbs)}>切片缩略图</button>
       <label>跳转到第 <input type="number" aria-label="切片编号" min={1} max={frame.total} disabled={navLocked}
         key={index} defaultValue={index+1} onKeyDown={e=>{if(e.key==="Enter") e.currentTarget.blur();}} onBlur={e=>{
-          const n=Number(e.target.value); if(Number.isInteger(n) && n>=1 && n<=frame.total && n!==index) onSlice(n-1);
+          const n=Number(e.target.value); if(Number.isInteger(n) && n>=1 && n<=frame.total && n!==index+1) onSlice(n-1);
           else e.target.value=String(index+1);
         }}/> 片</label></div>
     {thumbs && <div className="slice-filmstrip imaging-strip">{Array.from({length:Math.min(5,frame.total)},(_,j)=>first+j).map(i=>

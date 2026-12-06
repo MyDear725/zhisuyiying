@@ -28,6 +28,7 @@
     "methods": [
       "seeded_region_growing",
       "bi_jros_direct",
+      "bi_jros_native_scores",
       "brbs_direct",
       "nnunet_v2_oasis"
     ],

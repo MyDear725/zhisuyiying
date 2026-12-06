@@ -31,7 +31,7 @@ def load_model(source, checkpoint, device="cuda"):
         "source_sha256": {name: hashlib.sha256((source / name).read_bytes()).hexdigest() for name in ("models.py", "layers.py")},
         "device": device, "precision": "float32", "label_values": RAW_LABELS,
         "branch": "Seg_Decoder(fea_extractor(target)); registration not executed",
-        "preprocessing": "upstream_minmax_scipy_zoom_order1_128cube; native_labels_zoom_order0",
+        "preprocessing": "upstream_minmax_scipy_zoom_order1_128cube",
         "checkpoint_release": "author Step1 release; downstream training provenance not verified",
     }
     return model, provenance
@@ -48,7 +48,15 @@ def image_tensor(image, device):
     return torch.from_numpy(np.ascontiguousarray(cube))[None, None].to(device)
 
 
-def predict_volume(model, image, device="cuda"):
+def classify_native_grid(logits, shape):
+    # scipy.zoom's default grid convention aligns the first and last voxel centers.
+    native_logits = torch.nn.functional.interpolate(
+        logits, size=tuple(shape), mode="trilinear", align_corners=True
+    )
+    return native_logits.argmax(dim=1)[0].to(torch.uint8).cpu().numpy()
+
+
+def predict_volume(model, image, device="cuda", *, native_scores=False):
     tensor = image_tensor(image, device)
     start = time.perf_counter()
     if device == "cuda":
@@ -58,9 +66,13 @@ def predict_volume(model, image, device="cuda"):
         if not torch.isfinite(logits).all():
             raise ValueError("Model returned nonfinite logits")
         labels128 = logits.argmax(dim=1)[0].cpu().numpy().astype(np.uint8)
-    labels = zoom(labels128, tuple(n / 128 for n in image.shape), order=0)
+        if native_scores:
+            labels = classify_native_grid(logits, image.shape)
+        else:
+            labels = zoom(labels128, tuple(n / 128 for n in image.shape), order=0)
     raw = np.asarray(RAW_LABELS, dtype=np.uint8)[labels]
     return raw, labels128, {"elapsed_s": round(time.perf_counter() - start, 3),
+                           "decoding": "trilinear_logits_then_argmax" if native_scores else "argmax_then_nearest_labels",
                            "peak_cuda_mb": round(torch.cuda.max_memory_allocated() / 1024**2, 1) if device == "cuda" else None,
                            "predicted_label_values": np.unique(raw).tolist()}
 
@@ -92,7 +104,10 @@ def main():
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--reference")
     parser.add_argument("--reference-labels")
+    parser.add_argument("--native-scores", action="store_true")
     args = parser.parse_args()
+    if args.native_scores and (args.reference or args.reference_labels):
+        parser.error("--native-scores applies to the direct segmentation branch only")
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model, metadata = load_model(args.source, args.checkpoint, device)
     image = np.load(args.input, allow_pickle=False)
@@ -100,7 +115,7 @@ def main():
         raw, timing = transfer_atlas(model, np.load(args.reference, allow_pickle=False),
                                      np.load(args.reference_labels, allow_pickle=False), image, device)
     else:
-        raw, _, timing = predict_volume(model, image, device)
+        raw, _, timing = predict_volume(model, image, device, native_scores=args.native_scores)
     np.save(args.output, raw, allow_pickle=False)
     print(json.dumps(metadata | timing))
 

@@ -45,6 +45,15 @@ export interface Score {
 }
 
 export const base = "/api/admin";
+const methodNames:Record<string,string>={
+  manual_drawing:"手动勾画",bi_jros_direct:"Bi-JROS 全脑直接分割",bi_jros_native_scores:"Bi-JROS · 原图网格判类",
+  brbs_direct:"BRBS 全脑直接分割",nnunet_v2_oasis:"nnU-Net v2 · OASIS 脑 MRI",
+  nnunet_v2_heart:"nnU-Net v2 左心房 MRI",nnunet_v2_lung:"nnU-Net v2 原发肺肿瘤 CT",nnunet_v2_hippocampus:"nnU-Net v2 海马亚区 MRI",
+  nnunet_v1_heart:"nnU-Net 左心房 MRI",nnunet_v1_lung:"nnU-Net 原发肺肿瘤 CT",nnunet_v1_hippocampus:"nnU-Net 海马亚区 MRI",
+  totalsegmentator_ct:"TotalSegmentator 腹部 CT",totalsegmentator_mri:"TotalSegmentator 腹部 MRI",
+  monai_spleen_ct:"MONAI 3D U-Net · 脾脏 CT",ct_lung_threshold:"传统肺野分割（HU 阈值与三维连通域）",seeded_region_growing:"带种子的框内区域生长",
+};
+export const methodTitle=(id:string)=>methodNames[id] || id;
 export const planes: Record<string,string> = { axial:"轴位", coronal:"冠状位", sagittal:"矢状位" };
 export const intents: Record<Intent,string> = { add:"补漏标", remove:"去多标", reshape:"修边界" };
 export function frameUrl(query: FrameQuery) {

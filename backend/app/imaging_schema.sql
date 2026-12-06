@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS imaging_history (
  slice_index INTEGER, label_value INTEGER, action TEXT NOT NULL, delta TEXT, created_at TEXT NOT NULL,
  PRIMARY KEY (version_id,revision)
 );
+CREATE INDEX IF NOT EXISTS imaging_edits_by_content ON imaging_history(content_id) WHERE action='edit';
 CREATE TABLE IF NOT EXISTS imaging_previews (
  id TEXT PRIMARY KEY, version_id INTEGER NOT NULL REFERENCES imaging_versions(id),
  revision INTEGER NOT NULL, context TEXT NOT NULL, result TEXT NOT NULL, expires INTEGER NOT NULL

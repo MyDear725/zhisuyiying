@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError, getRole } from "../lib/api";
-import { base, compose, decodeRegion, describe, draftBoxes, intents, message, patch, planes, priorComparison, type Box, type DecodedRegion,
+import { b64ToBytes, bytesToB64 } from "../lib/mask";
+import { base, compose, decodeRegion, describe, draftBoxes, intents, message, methodTitle, patch, planes, priorComparison, type Box, type DecodedRegion,
   type FrameQuery, type HistoryItem, type ImagingRun, type ImagingTask, type Intent, type LoadedFrame, type Preview,
   type Score, type SliceKey, type Version } from "../lib/imaging";
 import { ImagingFrame, useFrame } from "../components/ImagingFrame";
@@ -19,12 +20,13 @@ interface EditProps {
   frame:LoadedFrame; query:FrameQuery; neighbor:Neighbor|null; lastSource:SavedSource|null;
   onNavigate:(next:SliceKey,neighbor?:Neighbor)=>void; onSaved:(source:SavedSource|null,next:boolean)=>void;
   onRefresh:()=>void; history:HistoryItem[]; historyError:string; onReopen:(version:Version)=>void; onLock:(locked:boolean)=>void;
+  manualVersion:boolean; direct:boolean; onDirect:(value:boolean)=>void; onDirty:(value:boolean)=>void;
 }
-function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh,history,historyError,onReopen,onLock}:EditProps) {
+function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh,history,historyError,onReopen,onLock,manualVersion,direct,onDirect,onDirty}:EditProps) {
   const [box,setBox]=useState<Box|null>(neighbor?.box ?? null);
   const initialBoxes=useMemo(()=>draftBoxes(frame,query),[frame,query.label_value]);
   const scope=typeof frame.coverage==="object" && frame.coverage && "scope" in frame.coverage ? frame.coverage.scope : null;
-  const coverageText=scope==="volume"?"整卷推理":scope==="roi" ?
+  const coverageText=manualVersion?"从空白建立":scope==="volume"?"整卷推理":scope==="roi" ?
     (initialBoxes.length?`本片本类有 ${initialBoxes.length} 个初稿选框`:"本片本类尚无初稿覆盖"):"";
   const [boxIndex,setBoxIndex]=useState(0);
   const [intent,setIntent]=useState<Intent>(neighbor?.intent ?? "add");
@@ -32,13 +34,17 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
   const [instruction,setInstruction]=useState("");
   const [assistantReply,setAssistantReply]=useState("");
   const [consent,setConsent]=useState(false);
-  const [tool,setTool]=useState<Tool>("box");
+  const [tool,setTool]=useState<Tool>(direct?"brush":"box");
   const [brushSize,setBrushSize]=useState(5);
   const [preview,setPreview]=useState<Preview|null>(null);
   const [regions,setRegions]=useState<DecodedRegion[]>([]);
   const [selected,setSelected]=useState<string[]>([]);
   const [focus,setFocus]=useState("");
   const [brush,setBrush]=useState(()=>new Uint8Array(frame.saved.length));
+  const [previousStroke,setPreviousStroke]=useState<Uint8Array|null>(null);
+  const rebaseBrush=useRef<{edits:Uint8Array;oldKey:string}|null>(null);
+  const brushKey=["zsyy.manual-pending",query.label_version_id,query.plane,frame.slice_index,query.label_value,frame.revision].join("/");
+  const dirty=direct && brush.some(Boolean);
   const [comparison,setComparison]=useState("step");
   const [showMask,setShowMask]=useState(true);
   const [busy,setBusy]=useState("");
@@ -54,6 +60,19 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
   const [restore,setRestore]=useState("");
   const versionPath=base+"/imaging/versions/"+encodeURIComponent(query.label_version_id!);
   const readonly=!!frame.completed;
+  useEffect(()=>{onDirty(dirty);return ()=>onDirty(false);},[dirty,onDirty]);
+  useEffect(()=>{
+    if(!dirty)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[dirty]);
+  function cacheBrush(next:Uint8Array){
+    try {
+      if(next.some(Boolean))sessionStorage.setItem(brushKey,bytesToB64(next));
+      else sessionStorage.removeItem(brushKey);
+    } catch {setNotice("本标签页未能暂存笔迹，请先保存本片。");}
+  }
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;generation.current++;};},[]);
   const composed=useMemo(()=>compose(frame,regions,selected,brush),[frame,regions,selected,brush]);
   const scratch=useMemo(()=>composed.mask.slice(),[composed]);
@@ -82,12 +101,14 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
     },120);
     return ()=>{current=false;clearTimeout(timer);};
   },[selectionKey,scoreRetry,stale]);
-  function discard() {
+  function discard(nextTool:Tool=direct?"brush":"box") {
     generation.current++;setBusy("");setPreview(null);setRegions([]);setSelected([]);setFocus("");setComparison("step");setBrush(new Uint8Array(frame.saved.length));
-    setEvaluation({key:""});setStale(false);setTool("box");setRestore("");
+    setEvaluation({key:""});setStale(false);setTool(nextTool);setRestore("");setPreviousStroke(null);
   }
   // A navigation or a new box invalidates all outstanding preview and score results.
   async function propose(roi:Box,action:Intent,source?:string,reviewMode=mode) {
+    if(dirty){setNotice("本片还有未保存的笔迹。请先保存本片或放弃笔迹，再进行复核。");return;}
+    onDirect(false);setTool("box");
     const approved=reviewMode==="vision" && consent;
     if(reviewMode==="vision" && !approved){setNotice("请先勾选本次发送同意。");return;}
     if(approved)setConsent(false);
@@ -107,23 +128,61 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
     } catch(e) {if(mounted.current && generation.current===id) {setError(message(e)+" 当前框已保留。");if(e instanceof ApiError && e.status===409)setStale(true);}}
     finally {if(mounted.current && generation.current===id)setBusy("");}
   }
-  useEffect(()=>{discard();setError("");},[frame.revision]);
+  useEffect(()=>{
+    discard();setError("");
+    if(readonly)return;
+    if(rebaseBrush.current){
+      const {edits,oldKey}=rebaseBrush.current;
+      rebaseBrush.current=null;
+      const remaining=edits.slice();
+      for(let i=0;i<remaining.length;i++){
+        if(frame.protected?.[i] || (remaining[i]===1 && frame.saved[i]) || (remaining[i]===2 && !frame.saved[i]))remaining[i]=0;
+      }
+      onDirect(true);setTool("brush");setBrush(remaining);cacheBrush(remaining);
+      try{if(oldKey!==brushKey)sessionStorage.removeItem(oldKey);}catch{/* The new revision uses its own recovery key. */}
+      setNotice(remaining.some(Boolean)?"已将可用笔迹叠加在最新修订上。请核对后保存。":"最新修订已包含这些笔迹，或对应像素已受其他类别保护。");
+      return;
+    }
+    try{
+      const saved=sessionStorage.getItem(brushKey);
+      if(saved){
+        const edits=b64ToBytes(saved);
+        if(edits.length===frame.saved.length && edits.every(v=>v<=2)){
+          onDirect(true);setTool("brush");setBrush(edits);setNotice("已恢复本标签页中尚未保存的笔迹。");
+        }
+      }
+    }catch{/* Optional local recovery; the server version remains readable. */}
+  },[frame]);
   useEffect(()=>{
     const timer=setTimeout(()=>{if(neighbor && !readonly)void propose(neighbor.box,neighbor.intent,neighbor.source);},0);
     return ()=>clearTimeout(timer);
   },[]);
   function strokeEnd(changed:boolean) {
     if(!changed)return;
-    if(!box)return;
+    if(!direct && !box)return;
     const next=brush.slice();
-    const [x0,y0,x1,y1]=box;
+    const [x0,y0,x1,y1]=direct?[0,0,frame.width,frame.height]:box!;
     for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
       const i=y*frame.width+x;
-      if(scratch[i]!==composed.mask[i] && !frame.protected?.[i])next[i]=scratch[i]?1:2;
+      if(scratch[i]!==composed.mask[i] && !frame.protected?.[i])
+        next[i]=direct && scratch[i]===frame.saved[i] ? 0 : scratch[i]?1:2;
     }
+    if(direct){setNotice("");cacheBrush(next);setPreviousStroke(brush);}
     setBrush(next);
   }
+  function chooseDirect(next:Tool){
+    if(!direct){
+      if(preview && changed && !window.confirm("丢弃当前助手预览，切换为直接手绘？"))return;
+      discard(next);setBox(null);onDirect(true);setNotice("");
+    }
+    setTool(next);setShowMask(true);setComparison("step");
+  }
+  function chooseReview(){
+    if(dirty)return false;
+    onDirect(false);setTool("box");setComparison("step");return true;
+  }
   function interpret() {
+    if(dirty)return;
     const command=reviewCommand(instruction);
     if(command==="clarify"){setAssistantReply("请确认想做的一项操作：补漏标、去多标、修边界、解释当前区域或保持原样。");return;}
     if(command==="explain"){
@@ -137,7 +196,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       setSelected([]);setBrush(new Uint8Array(frame.saved.length));
       setAssistantReply("当前区域选择和画笔修改已清空，切片保留原样。");return;
     }
-    setMode("local");setConsent(false);setTool("box");setIntent(command);setComparison("step");
+    chooseReview();setMode("local");setConsent(false);setIntent(command);
     setAssistantReply(box?"已用当前框执行本地"+intents[command]+"。":"已选择"+intents[command]+"。请在原图上框住疑问区域。");
     if(box)void propose(box,command,neighbor?.source,"local");
   }
@@ -148,10 +207,26 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
   async function action(label:string,fn:()=>Promise<void>) {
     if(mutation.current)return;
     mutation.current=true;onLock(true);setBusy(label);setError("");setNotice("");
-    try{await fn();}catch(e){if(mounted.current){setError(message(e));if(e instanceof ApiError && [409,410].includes(e.status))setStale(true);}}
+    try{await fn();}catch(e){if(mounted.current){
+      const conflict=e instanceof ApiError && [409,410].includes(e.status);
+      setError(label==="manual-save" && conflict?"保存前版本发生变化。可以将本片笔迹叠加在最新修订上重新核对。":message(e));
+      if(conflict)setStale(true);
+    }}
     finally{mutation.current=false;onLock(false);if(mounted.current)setBusy("");}
   }
   const changed=composed.mask.some((value,i)=>value!==frame.saved[i]);
+  function saveManual(next:boolean){
+    if(!direct || !dirty || stale || readonly)return;
+    void action("manual-save",async()=>{
+      const add=patch(brush,frame.width,1),remove=patch(brush,frame.width,2);
+      const body={expected_revision:frame.revision,plane:query.plane,slice_index:frame.slice_index,label_value:query.label_value,
+        ...(add?{manual_add:add}:{}),...(remove?{manual_remove:remove}:{})};
+      await api.post(versionPath+"/manual-edits",{...body,request_id:requestId(JSON.stringify(body))});
+      if(!mounted.current)return;
+      const clear=new Uint8Array(frame.saved.length);cacheBrush(clear);setBrush(clear);setPreviousStroke(null);onDirty(false);
+      setNotice("已保存第 "+(frame.slice_index+1)+" 片的手绘修改。");onSaved(null,next);
+    });
+  }
   function save(next:boolean) {
     if(!selection || !scored || !box)return;
     void action("save",async()=>{
@@ -172,7 +247,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
   const blocked=!!busy || readonly;
   const canSave=!blocked && !stale && !!scored && changed;
   return <div className="imaging-edit-grid"><div>
-    <ImagingFrame frame={frame} query={query} onSlice={i=>onNavigate({...query,slice_index:i})} navLocked={mutation.current}
+    <ImagingFrame frame={frame} query={query} onSlice={i=>onNavigate({...query,slice_index:i})} navLocked={mutation.current||dirty}
       tool={comparison==="step"?tool:"pan"} box={box} focus={regions.find(r=>r.region_id===focus)?.bbox}
       disabled={blocked || stale || (tool==="box" && mode==="vision" && !consent)} brushSize={brushSize}
       mask={comparison==="initial"?frame.saved:scratch} showMask={showMask} overlays={overlay}
@@ -188,18 +263,33 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
         {[...new Set([0,...history.map(row=>row.revision)])].filter(v=>v<frame.revision).sort((a,b)=>b-a).map(rev=>{
           const row=history.find(h=>h.revision===rev);
           return <option key={rev} value={rev}>r{rev}{row?.slice_index!=null && row.slice_index>=0?" · 第 "+(row.slice_index+1)+" 片 · 标签 "+row.label_value:" · 初稿"}</option>;})}</select></label>
-      <button className="btn" disabled={blocked || restore===""} onClick={()=>action("restore",async()=>{
+      <button className="btn" disabled={blocked || dirty || restore===""} onClick={()=>action("restore",async()=>{
         await api.post(versionPath+"/restore",{expected_revision:frame.revision,revision:Number(restore),request_id:requestId("restore/"+frame.revision+"/"+restore)});
         if(mounted.current)onSaved(null,false);
       })}>回退到所选修订</button></details>
   </div><aside className="editor-tools imaging-controls">
-    <h2>{readonly?"已完成的标注":"单框纠错"}</h2>
+    <h2>{readonly?"已完成的标注":direct?"手动勾画":"单框纠错"}</h2>
     <p className="small">修订 r{frame.revision} · {frame.width} × {frame.height} 像素{coverageText && " · "+coverageText}</p>
     {readonly?<button className="btn btn-primary" disabled={!!busy} onClick={()=>action("reopen",async()=>{
       const result=await api.post<{label_version_id:Version}>(versionPath+"/reopen",{request_id:requestId("reopen/"+query.label_version_id)});
       if(mounted.current)onReopen(result.label_version_id);})}>继续修改 · 派生草稿</button>:<>
+      <section className="imaging-manual-tools" aria-label="手绘工具">
+        <div className="imaging-actions">{([["brush","画笔"],["eraser","橡皮"],["contour","闭合轮廓"]] as const).map(([v,title])=>
+          <button className="btn" key={v} aria-pressed={direct && tool===v} disabled={blocked||stale} onClick={()=>chooseDirect(v)}>{title}</button>)}</div>
+        {direct && <>
+          <p className="small">{tool==="contour"?"沿器官边缘拖动，松手后闭合并填充。":tool==="eraser"?"拖动擦除当前类别的轮廓。":"在影像上拖动画笔，勾画当前类别。"}</p>
+          {(tool==="brush"||tool==="eraser") && <label className="field">笔刷直径 · {brushSize} px<input type="range" min={1} max={30} value={brushSize} onChange={e=>setBrushSize(+e.target.value)}/></label>}
+          <div className="imaging-actions"><button className="btn btn-primary" disabled={blocked||stale||!dirty} onClick={()=>saveManual(false)}>保存本片</button>
+            <button className="btn" disabled={blocked||stale||!dirty||frame.slice_index===frame.total-1} onClick={()=>saveManual(true)}>保存并下一片</button></div>
+          {dirty && <p role="status" className="small">本片笔迹尚未保存。保存后可切换切片或类别。</p>}
+          {previousStroke && <button className="btn" disabled={blocked} onClick={()=>{setBrush(previousStroke);cacheBrush(previousStroke);setPreviousStroke(null);}}>撤销上一笔</button>}
+          {dirty && <button className="btn" disabled={blocked} onClick={()=>{const empty=new Uint8Array(frame.saved.length);cacheBrush(empty);setBrush(empty);setPreviousStroke(null);setNotice("已放弃本片笔迹。");}}>放弃本片笔迹</button>}
+        </>}
+      </section>
+      <p className="small" aria-label="助手状态">{busy==="preview"?"助手正在复核当前框":preview?"助手已执行 · "+(preview.run_mode==="local"?"本地复核":preview.run_mode):"助手待命 · 尚未执行复核"}</p>
+      <fieldset className="imaging-review-actions" disabled={dirty} aria-label="助手复核工具">
       <div className="imaging-actions" aria-label="纠错意图">{Object.entries(intents).map(([v,title])=>
-        <button className="btn" key={v} disabled={blocked} aria-pressed={intent===v} onClick={()=>{const next=v as Intent;setIntent(next);setTool("box");if(box && (mode==="local"||consent))void propose(box,next);}}>{title}</button>)}</div>
+        <button className="btn" key={v} disabled={blocked} aria-pressed={!direct && intent===v} onClick={()=>{chooseReview();const next=v as Intent;setIntent(next);if(box && (mode==="local"||consent))void propose(box,next);}}>{title}</button>)}</div>
       <form className="imaging-command" onSubmit={e=>{e.preventDefault();interpret();}}>
         <label className="field">用自己的话说明意图<input value={instruction} maxLength={240} placeholder="例如：这块少了一块" disabled={blocked||stale} onChange={e=>setInstruction(e.target.value)}/></label>
         <button className="btn" type="submit" disabled={blocked||stale||!instruction.trim()}>本地解析意图</button>
@@ -217,7 +307,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
           setMode("local");setConsent(false);setBox(roi);setTool("box");void propose(roi,intent,undefined,"local");
         }}>用初稿的框复核</button></div>}
       <p className="small">{neighbor?"来自已保存邻片 "+neighbor.source+"，本片需独立确认。":box?"已保留原图框 ["+box.join(", ")+")":"选择意图后，在影像上拖一个框即可生成建议。"}</p>
-      <div className="imaging-actions"><button className="btn" disabled={blocked} aria-pressed={tool==="box"} onClick={()=>{setTool("box");setComparison("step");}}>框选区域</button>
+      <div className="imaging-actions"><button className="btn" disabled={blocked} aria-pressed={tool==="box"} onClick={chooseReview}>框选区域</button>
         <button className="btn" disabled={blocked} aria-pressed={tool==="pan"} onClick={()=>setTool("pan")}>平移</button>
         {box && <button className="btn" disabled={blocked||stale||(mode==="vision"&&!consent)} onClick={()=>propose(box,intent,neighbor?.source)}>复用此框重新预览</button>}</div>
       {preview && <><ImagingEvidence preview={preview} regions={regions} selected={selected} disabled={blocked||stale}
@@ -235,10 +325,11 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
           <button className="btn" disabled={blocked} onClick={()=>{discard();setNotice("已丢弃本次预览，原框已保留。");}}>丢弃预览</button></div></>}
       {sourceMatches && <div className="imaging-actions"><button className="btn" disabled={blocked||frame.slice_index===0} onClick={()=>propagate(-1)}>预览前一邻片</button>
         <button className="btn" disabled={blocked||frame.slice_index===frame.total-1} onClick={()=>propagate(1)}>预览后一邻片</button></div>}
+      </fieldset>
       <button className="btn" disabled={blocked||changed} onClick={()=>action("finish",async()=>{
         await api.post(versionPath+"/finish",{expected_revision:frame.revision});if(mounted.current)onRefresh();
       })}>完成这次标注</button></>}
-    <button className="btn" disabled={!!busy} onClick={()=>action("export",async()=>{
+    <button className="btn" disabled={!!busy || dirty} onClick={()=>action("export",async()=>{
       const response=await fetch(versionPath+"/export",{headers:{"X-Demo-Role":getRole()}});
       if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.detail || "下载失败 ("+response.status+")");}
       const blob=await response.blob();
@@ -249,7 +340,11 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
     {busy && <p role="status">{busy==="preview"?"正在检查框内像素与知识证据…":"正在提交…"}</p>}
     {notice && <p className="small" role="status">{notice}</p>}
     {error && <p role="alert" className="guide-error">{error}</p>}
-    {stale && <button className="btn" onClick={()=>{discard();onRefresh();}}>刷新当前修订并保留框</button>}
+    {stale && <button className="btn" onClick={()=>{
+      if(direct && dirty)rebaseBrush.current={edits:brush.slice(),oldKey:brushKey};
+      else discard();
+      onRefresh();
+    }}>{direct && dirty?"在最新修订上重新预览笔迹":"刷新当前修订并保留框"}</button>}
   </aside></div>;
 }
 
@@ -261,25 +356,45 @@ function remembered(key:string,task:ImagingTask,run:ImagingRun):SliceKey {
     label_value:label>0&&task.labels[label]?label:Number(Object.keys(task.labels).find(v=>Number(v)>0)),
     slice_index:saved.slice_index ?? run.resume_slice};
 }
-export default function ImagingEditor({task,run,initial,onOpen}:{task:ImagingTask;run:ImagingRun;initial?:SliceKey;onOpen:OpenVersion}) {
+function locationKey(where:SliceKey) {
+  return [where.plane,where.label_value,where.slice_index ?? "center"].join("/");
+}
+
+export default function ImagingEditor({task,run,onOpen}:{task:ImagingTask;run:ImagingRun;onOpen:OpenVersion}) {
   const storageKey="zsyy.imaging.position/"+run.task_id+"/"+run.case_id+"/"+run.label_version_id;
-  const [location,setLocation]=useState<SliceKey>(()=>initial ?? remembered(storageKey,task,run));
-  const [findLast,setFindLast]=useState(()=>!initial && !localStorage.getItem(storageKey) && run.resume_slice==null);
+  const [params,setParams]=useSearchParams();
+  const [resume,setResume]=useState<SliceKey>(()=>remembered(storageKey,task,run));
+  const plane=params.get("plane"), label=Number(params.get("label")),slice=Number(params.get("slice"));
+  const hasPlane=!!plane && Object.prototype.hasOwnProperty.call(planes,plane);
+  const hasLabel=Number.isSafeInteger(label) && label>0 && Object.prototype.hasOwnProperty.call(task.labels,label);
+  const hasSlice=Number.isSafeInteger(slice) && slice>0;
+  const hasPosition=hasPlane || hasLabel || hasSlice;
+  const location:SliceKey=hasPosition ? {
+    plane:hasPlane?plane:resume.plane,label_value:hasLabel?label:resume.label_value,
+    slice_index:hasSlice?slice-1:hasPlane?undefined:resume.slice_index,
+  }:resume;
+  const [findLast,setFindLast]=useState(()=>!hasPosition && !localStorage.getItem(storageKey) && run.resume_slice==null);
   const [reload,setReload]=useState(0);
   const query={case_id:run.case_id,task_id:run.task_id,label_version_id:run.label_version_id,...location};
-  const result=useFrame(findLast?null:query,reload);
+  const result=useFrame(findLast && !hasPosition?null:query,reload);
   const [retained,setRetained]=useState<{location:string;frame:LoadedFrame}|null>(null);
-  const where=JSON.stringify(location);
+  const where=locationKey(location);
   const frame=result.frame ?? (retained?.location===where?retained.frame:undefined);
   const [locked,setLocked]=useState(false);
+  const manualVersion=run.method_id==="manual_drawing";
+  const [direct,setDirect]=useState(manualVersion);
+  const [dirty,setDirty]=useState(false);
   const [source,setSource]=useState<SavedSource|null>(null);
-  const [neighbor,setNeighbor]=useState<Neighbor|null>(null);
+  const [neighbor,setNeighbor]=useState<{where:string;proposal:Neighbor}|null>(null);
   const [history,setHistory]=useState<HistoryItem[]>([]);
   const [historyError,setHistoryError]=useState("");
   useEffect(()=>{
     if(!result.frame)return;
     setRetained({location:where,frame:result.frame});
-    localStorage.setItem(storageKey,JSON.stringify({...location,slice_index:result.frame.slice_index}));
+    const viewed={...location,slice_index:result.frame.slice_index};
+    localStorage.setItem(storageKey,JSON.stringify(viewed));
+    // The URL controls explicit views; preserve a fallback for links that omit the position.
+    if(hasPosition)setResume(prior=>locationKey(prior)===locationKey(viewed)?prior:viewed);
   },[result.frame,where,storageKey]);
   useEffect(()=>{
     const abort=new AbortController();
@@ -288,15 +403,18 @@ export default function ImagingEditor({task,run,initial,onOpen}:{task:ImagingTas
         setHistory(v.history);setHistoryError("");
         if(findLast){
           const last=[...v.history].sort((a,b)=>b.revision-a.revision).find(row=>row.slice_index!=null && row.slice_index>=0 && row.label_value>0 && task.labels[row.label_value] && planes[row.plane]);
-          if(last)setLocation({plane:last.plane,label_value:last.label_value,slice_index:last.slice_index});
+          if(last)setResume({plane:last.plane,label_value:last.label_value,slice_index:last.slice_index});
           setFindLast(false);
         }
       }).catch(e=>{if(!abort.signal.aborted){setHistoryError(message(e));setFindLast(false);}});
     return ()=>abort.abort();
   },[run.label_version_id,reload]);
   function navigate(next:SliceKey,nextNeighbor?:Neighbor) {
-    setNeighbor(nextNeighbor ?? null);
-    setLocation({plane:next.plane,slice_index:next.slice_index,label_value:next.label_value});
+    setNeighbor(nextNeighbor?{where:locationKey(next),proposal:nextNeighbor}:null);
+    const search=new URLSearchParams(params);
+    search.set("plane",next.plane);search.set("label",String(next.label_value));
+    if(next.slice_index==null)search.delete("slice");else search.set("slice",String(next.slice_index+1));
+    setParams(search,{replace:true});
   }
   const lastEdit=history.find(r=>r.propagatable && r.plane===location.plane &&
     r.slice_index===frame?.slice_index && r.label_value===location.label_value);
@@ -304,13 +422,13 @@ export default function ImagingEditor({task,run,initial,onOpen}:{task:ImagingTas
     {id:lastEdit.edit_id,box:lastEdit.box,intent:lastEdit.intent,index:lastEdit.slice_index,
       plane:lastEdit.plane,label:lastEdit.label_value}:null;
   return <div className="guided-editor imaging-page"><header className="editor-heading"><div><span className="eyebrow">{task.modality} · {task.name}</span>
-    <h1>{run.case_id}</h1><p>{run.method_id} · 标注版本 #{run.label_version_id}</p></div><Link className="btn" to="/annotation?tab=records">返回我的标注</Link></header>
-    <div className="imaging-fields imaging-context"><label className="field">切面<select aria-label="切面" disabled={locked} value={location.plane} onChange={e=>navigate({...location,plane:e.target.value,slice_index:undefined})}>
+    <h1>{run.case_id}</h1><p>{manualVersion?"初稿来源":"初稿方法"} · {methodTitle(run.method_id)} · 标注版本 #{run.label_version_id}</p></div><Link className="btn" to="/annotation?tab=records">返回我的标注</Link></header>
+    <div className="imaging-fields imaging-context"><label className="field">切面<select aria-label="切面" disabled={locked||dirty} value={location.plane} onChange={e=>navigate({...location,plane:e.target.value,slice_index:undefined})}>
       {Object.entries(planes).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
-      <label className="field">修正类别<select aria-label="修正类别" disabled={locked} value={location.label_value} onChange={e=>navigate({...location,slice_index:frame?.slice_index,label_value:Number(e.target.value)})}>
+      <label className="field">修正类别<select aria-label="修正类别" disabled={locked||dirty} value={location.label_value} onChange={e=>navigate({...location,slice_index:frame?.slice_index,label_value:Number(e.target.value)})}>
       {Object.entries(task.labels).filter(([id])=>Number(id)>0).map(([id,n])=><option key={id} value={id}>{id} · {n}</option>)}</select></label></div>
-    {run.metadata && <details className="panel imaging-history"><summary>查看初稿推理记录</summary>
-      <p>方法 {run.method_id} · {({fresh:"本次新推理",cached:"缓存结果",simulated:"模拟结果"} as Record<string,string>)[run.metadata.run_mode ?? ""] ?? run.metadata.run_mode ?? "来源未登记"}
+    {!manualVersion && run.metadata && <details className="panel imaging-history"><summary>查看初稿推理记录</summary>
+      <p>方法 {methodTitle(run.method_id)} · {({fresh:"本次新推理",cached:"缓存结果",simulated:"模拟结果"} as Record<string,string>)[run.metadata.run_mode ?? ""] ?? run.metadata.run_mode ?? "来源未登记"}
         {typeof run.metadata.elapsed_seconds==="number" && " · "+run.metadata.elapsed_seconds.toFixed(3)+" 秒"}</p>
       {run.metadata.geometry && <p>原生体积 {(run.metadata.geometry.orig_shape ?? run.metadata.geometry.shape)?.join(" × ")}，
         标准方向体素间距 {run.metadata.geometry.spacing_mm?.map(v=>Number(v.toFixed(3))).join(" × ")} mm</p>}
@@ -318,7 +436,8 @@ export default function ImagingEditor({task,run,initial,onOpen}:{task:ImagingTas
     </details>}
     {result.error && <div className="guide-error" role="alert">{result.error} <button className="btn" onClick={()=>setReload(v=>v+1)}>重新读取</button></div>}
     {frame ? <fieldset className="imaging-frame-state" disabled={!result.frame}><EditSlice key={where} query={query} frame={frame} onNavigate={navigate}
-      history={history} historyError={historyError} neighbor={neighbor} lastSource={restoredSource ?? source} onLock={setLocked}
+      history={history} historyError={historyError} neighbor={neighbor?.where===where?neighbor.proposal:null} lastSource={restoredSource ?? source} onLock={setLocked}
+      manualVersion={manualVersion} direct={direct} onDirect={setDirect} onDirty={setDirty}
       onSaved={(saved,next)=>{setSource(saved);setNeighbor(null);setReload(v=>v+1);if(next)navigate({...location,slice_index:frame.slice_index+1});}}
       onRefresh={()=>{setSource(null);setHistory([]);setReload(v=>v+1);}} onReopen={id=>onOpen({...run,label_version_id:id},{...location,slice_index:frame.slice_index})}/></fieldset>
       : !result.error && <p role="status">正在读取切片和轮廓…</p>}

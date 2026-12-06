@@ -10,8 +10,8 @@ from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, Uploa
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import db, imaging_workspace as ws
-from .imaging import PLANES, decode_mask, encode_mask, n_slices, extract_slice, normalize_intensity
+from . import db, imaging_workspace as ws, manual_drawing
+from .imaging import PLANES, encode_mask, n_slices, extract_slice, normalize_intensity
 from .services import ServiceError
 from .store import load_image_case
 
@@ -19,13 +19,33 @@ Plane = Literal["axial", "coronal", "sagittal"]
 _engine_lock = threading.Lock()
 
 
-class WholeVolumeRun(BaseModel):
+class ManualDraft(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     case_id: str
     task_id: str
-    method_id: str
     request_id: str = Field(min_length=1, max_length=128)
+
+
+class WholeVolumeRun(ManualDraft):
+    method_id: str
+
+
+class BrushPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    bbox: list[int] = Field(min_length=4, max_length=4)
+    mask: str
+
+
+class ManualEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_revision: int = Field(ge=0)
+    plane: Plane
+    slice_index: int = Field(ge=0)
+    label_value: int = Field(gt=0)
+    request_id: str = Field(min_length=1, max_length=128)
+    manual_add: BrushPatch | None = None
+    manual_remove: BrushPatch | None = None
 
 
 class Run(WholeVolumeRun):
@@ -108,24 +128,6 @@ def original_arrays(conn, v):
     while v["parent_id"]:
         v = ws.version(conn, v["parent_id"])
     return ws.volume(conn, v["id"], 0)
-
-
-def confirmed_area(conn, version, plane, index, value, shape):
-    """Only actually edited voxels are observations beyond a model's declared ROI."""
-    area = np.zeros(shape, bool)
-    rows = conn.execute(
-        """SELECT delta FROM imaging_history WHERE version_id=? AND plane=?
-                      AND slice_index=? AND label_value=? AND action='edit'
-                      AND revision > COALESCE((SELECT MAX(revision) FROM imaging_history
-                           WHERE version_id=? AND action='restore'),-1)""",
-        (version, plane, index, value, version),
-    )
-    for row in rows:
-        patch = json.loads(row[0])
-        x, y, r, b = patch["bbox"]
-        for key in ("add_mask", "remove_mask"):
-            area[y:b, x:r] |= decode_mask(patch[key], b - y, r - x).astype(bool)
-    return area
 
 
 def bilateral_anchors(case, version, plane, index, value, labels):
@@ -285,6 +287,17 @@ def mount(admin, conn_dep, settings_dep):
         case_task(conn, case_id, task_id)
         return {"methods": list_methods(case_id, task_id, conn, settings)}
 
+    @router.post("/imaging/manual-drafts")
+    def manual_draft(body: ManualDraft, conn=Depends(conn_dep)):
+        task = case_task(conn, body.case_id, body.task_id)
+        return manual_drawing.create(conn, load_image_case(body.case_id), task, body.request_id)
+
+    @router.post("/imaging/versions/{vid}/manual-edits")
+    def manual_edit(vid: int, body: ManualEdit, conn=Depends(conn_dep)):
+        v = ws.version(conn, vid)
+        check_value(task_for(v["task_id"]), body.label_value)
+        return manual_drawing.save(conn, v, body.model_dump(exclude_none=True))
+
     def submit(body, background_tasks, conn, settings, *, whole_volume):
         from .method_registry import list_methods
 
@@ -402,6 +415,8 @@ def mount(admin, conn_dep, settings_dep):
             "image": encode_mask(gray),
             "mask": encode_mask(mask),
             "protected_mask": encode_mask(protected),
+            "manual_coverage_mask": encode_mask(manual_drawing.observed_slice(conn, v, case.image.shape,
+                plane, index, value) if v else np.zeros(sl.shape, bool)),
             "initial_mask": encode_mask(initial),
             "labels": task["labels"],
             "label_value": value,
@@ -436,7 +451,7 @@ def mount(admin, conn_dep, settings_dep):
         def known(k):
             measured = scope_mask(coverage, case, pl, k, val)
             if not measured.all():
-                measured |= confirmed_area(conn, v["id"], pl, k, val, im.shape)
+                measured |= manual_drawing.observed_slice(conn, v, case.image.shape, pl, k, val, manual_only=False)
             return measured
 
         neighbors = []
@@ -470,6 +485,7 @@ def mount(admin, conn_dep, settings_dep):
                 or src["label_value"] != val
                 or abs(i - src["slice_index"]) != 1
                 or not src["delta"]
+                or json.loads(src["delta"]).get("observation_only")
             ):
                 ws.fail(422, "仅可传播本版本同类的相邻片已保存修改")
             if conn.execute(
@@ -506,6 +522,8 @@ def mount(admin, conn_dep, settings_dep):
         plane, index, value = ctx["plane"], ctx["slice_index"], ctx["label_value"]
         initial = ws.planes(original_arrays(conn, v), plane, index, value)[1]
         valid = scope_mask(json.loads(v["coverage"]), case, plane, index, value)
+        if not valid.all():
+            valid |= manual_drawing.observed_slice(conn, v, case.image.shape, plane, index, value)
         return evaluate(
             settings,
             case,

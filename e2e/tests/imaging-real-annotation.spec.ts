@@ -29,6 +29,74 @@ async function importHippocampus(page:Page) {
   return case_id as string;
 }
 
+test("draw from a blank MRI, save, reopen and erase without a segmentation model or a review box",async({page})=>{
+  test.skip(!existsSync(imagePath),"Requires the sample hippocampus MRI on the isolated test server.");
+  const requested:string[]=[];
+  page.on("request",r=>{if(r.method()==="POST")requested.push(new URL(r.url()).pathname);});
+  await page.route("**/api/admin/methods?**",r=>r.fulfill({json:{methods:[]}}));
+  const caseId=await importHippocampus(page);
+  const action=(name:string)=>page.getByRole("button",{name,exact:true});
+  const created=page.waitForResponse(r=>r.url().endsWith("/imaging/manual-drafts"));
+  await action("从空白手动勾画").click();
+  const draft=await (await created).json();
+  expect(draft).toMatchObject({case_id:caseId,method_id:"manual_drawing",revision:0});
+  const params={case_id:caseId,task_id:"msd_task04_hippocampus",label_version_id:draft.label_version_id,plane:"sagittal",label_value:1};
+  const frame=async(slice?:number,label=1)=>{
+    const res=await page.request.get("/api/admin/imaging/frame",{headers:TEACHER,
+      params:{...params,label_value:label,...(slice==null?{}:{slice_index:slice})}});
+    expect(res.ok()).toBeTruthy();return await res.json();
+  };
+  const first=await frame();
+  const index=first.slice_index;
+  expect(Buffer.from(first.mask,"base64").some(Boolean)).toBeFalsy();
+  const canvas=page.getByTestId("slice-canvas");
+  await expect(canvas).toBeVisible();
+  await action("画笔").click();
+  const draw=async()=>{
+    await canvas.scrollIntoViewIfNeeded();
+    const a=await toClient(page,12,12),b=await toClient(page,18,12);
+    await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:8});await page.mouse.up();
+  };
+  await draw();
+  await expect(action("保存本片")).toBeEnabled();
+  await expect(action("下一片")).toBeDisabled();
+  expect((await frame(index)).revision).toBe(0);
+  const save=async(name:string)=>{
+    const saved=page.waitForResponse(r=>r.url().endsWith("/manual-edits") && r.request().method()==="POST");
+    await action(name).click();const response=await saved;
+    expect(response.ok(),await response.text()).toBeTruthy();
+    return await response.json();
+  };
+  expect((await save("保存并下一片")).revision).toBe(1);
+  await expect(page.getByLabel("切片编号")).toHaveValue(String(index+2));
+  const persisted=await frame(index);
+  expect(Buffer.from(persisted.mask,"base64").some(Boolean)).toBeTruthy();
+  expect(Buffer.from((await frame(index,2)).mask,"base64").some(Boolean)).toBeFalsy();
+  expect(Buffer.from((await frame(index+1)).mask,"base64").some(Boolean)).toBeFalsy();
+  const sliceInput=page.getByLabel("切片编号");
+  await sliceInput.fill(String(index+1));
+  await sliceInput.press("Enter");
+  await expect(page.locator(".image-stage-top")).toContainText("第 "+(index+1)+" /");
+  await action("下一片").click();
+  await expect(sliceInput).toHaveValue(String(index+2));
+  await page.goto("/annotation?tab=records&imaging_version="+draft.label_version_id+"&plane=sagittal&label=1&slice="+(index+1));
+  await expect(sliceInput).toHaveValue(String(index+1));
+  await action("橡皮").click();await draw();
+  expect((await save("保存本片")).revision).toBe(2);
+  expect(Buffer.from((await frame(index)).mask,"base64").some(Boolean)).toBeFalsy();
+  await action("闭合轮廓").click();
+  await canvas.scrollIntoViewIfNeeded();
+  const points=await Promise.all([[10,7],[22,7],[22,18],[10,18]].map(([x,y])=>toClient(page,x,y)));
+  await page.mouse.move(points[0].x,points[0].y);
+  await page.mouse.down();
+  for(const point of points.slice(1))await page.mouse.move(point.x,point.y,{steps:6});
+  await page.mouse.up();
+  expect((await save("保存本片")).revision).toBe(3);
+  const filled=await frame(index);
+  expect(Buffer.from(filled.mask,"base64")[12*filled.width+15]).toBe(1);
+  expect(requested.filter(p=>p.includes("/segmentation/") || p.endsWith("/corrections/preview"))).toEqual([]);
+});
+
 test("historical slice version on a real MSD MRI: region review, independent neighbor acceptance, restore and export",async({page},info)=>{
   test.skip(!existsSync(imagePath),"Set E2E_HIPPOCAMPUS_MRI to MSD hippocampus_001.nii.gz on the isolated test server.");
   test.setTimeout(120_000);

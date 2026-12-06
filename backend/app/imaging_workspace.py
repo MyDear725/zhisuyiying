@@ -58,7 +58,7 @@ def store_content(conn, arrays):
     ).lastrowid
 
 
-def new_run(conn, rid, case_id, task_id, method, plane, data, coverage, metadata, sig):
+def new_run(conn, rid, case_id, task_id, method, plane, data, coverage, metadata, sig, creation_request_id=None):
     arrays = {int(k): v for k, v in data.items()} if isinstance(data, dict) else {0: data}
     if not arrays or any(a.ndim != 3 or a.dtype.kind not in "biu" for a in arrays.values()):
         fail(422, "模型结果必须是三维整数标签或独立标签通道")
@@ -72,6 +72,10 @@ def new_run(conn, rid, case_id, task_id, method, plane, data, coverage, metadata
     elif any(k <= 0 or not np.isin(a, [0, 1]).all() for k, a in arrays.items()):
         fail(422, "独立标签通道必须使用正整数类别编号和二值掩膜")
     with write(conn):
+        if creation_request_id:
+            existing = replay(conn, creation_request_id, sig)
+            if existing:
+                return existing
         row = conn.execute("SELECT * FROM imaging_versions WHERE run_id=?", (rid,)).fetchone()
         if row:
             if row["signature"] != sig:
@@ -94,7 +98,10 @@ def new_run(conn, rid, case_id, task_id, method, plane, data, coverage, metadata
             ),
         ).lastrowid
         log_revision(conn, vid, 0, cid, "initial")
-    return run_record(version(conn, vid))
+        result = run_record(version(conn, vid))
+        if creation_request_id:
+            record(conn, creation_request_id, sig, result)
+    return result
 
 
 def log_revision(conn, vid, rev, cid, action, plane=None, index=None, value=None, delta=None):
@@ -250,39 +257,47 @@ def accept(conn, body):
         edit = compose(conn, body)
         if body.get("mask_digest") and body["mask_digest"] != edit["mask_digest"]:
             fail(409, "评分掩膜与提交内容不一致")
-        v, ctx = edit["row"], edit["ctx"]
-        before, after = edit["before_mask"], edit["after_mask"]
-        response = {
-            "label_version_id": v["id"],
-            "revision": v["revision"],
-            "mask_digest": edit["mask_digest"],
-            "edit_id": None,
+        return record(conn, rid, sig, save_edit(conn, edit))
+
+
+def save_edit(conn, edit, observed=None):
+    v, ctx = edit["row"], edit["ctx"]
+    before, after = edit["before_mask"], edit["after_mask"]
+    response = {
+        "label_version_id": v["id"],
+        "revision": v["revision"],
+        "mask_digest": edit["mask_digest"],
+        "edit_id": None,
+    }
+    if np.any(before != after) or observed is not None:
+        arr, labels = edit["arrays"], edit["labels"]
+        plane, i, val = ctx["plane"], ctx["slice_index"], ctx["label_value"]
+        if 0 in arr:
+            if val > np.iinfo(arr[0].dtype).max:
+                arr[0] = arr[0].astype(np.promote_types(arr[0].dtype, np.min_scalar_type(val)))
+                labels = labels.astype(arr[0].dtype)
+            labels[before & ~after] = 0
+            labels[after] = val
+            insert_slice(arr[0], plane, i, labels)
+        else:
+            insert_slice(arr[val], plane, i, after)
+        cid = store_content(conn, arr)
+        x, y, r, b = ctx["box"]
+        delta = {
+            "intent": ctx.get("intent"),
+            "bbox": [x, y, r, b],
+            "add_mask": encode_mask((after & ~before)[y:b, x:r]),
+            "remove_mask": encode_mask((before & ~after)[y:b, x:r]),
         }
-        if np.any(before != after):
-            arr, labels = edit["arrays"], edit["labels"]
-            plane, i, val = ctx["plane"], ctx["slice_index"], ctx["label_value"]
-            if 0 in arr:
-                if val > np.iinfo(arr[0].dtype).max:
-                    arr[0] = arr[0].astype(np.promote_types(arr[0].dtype, np.min_scalar_type(val)))
-                    labels = labels.astype(arr[0].dtype)
-                labels[before & ~after] = 0
-                labels[after] = val
-                insert_slice(arr[0], plane, i, labels)
-            else:
-                insert_slice(arr[val], plane, i, after)
-            cid = store_content(conn, arr)
-            x, y, r, b = ctx["box"]
-            delta = {
-                "intent": ctx.get("intent"),
-                "bbox": [x, y, r, b],
-                "add_mask": encode_mask((after & ~before)[y:b, x:r]),
-                "remove_mask": encode_mask((before & ~after)[y:b, x:r]),
-            }
-            rev = v["revision"] + 1
-            eid = log_revision(conn, v["id"], rev, cid, "edit", plane, i, val, delta)
-            conn.execute("UPDATE imaging_versions SET revision=? WHERE id=?", (rev, v["id"]))
-            response.update(revision=rev, edit_id=eid)
-        return record(conn, rid, sig, response)
+        if observed is not None:
+            delta["source"] = "manual_drawing"
+            delta["observed_mask"] = encode_mask(observed[y:b, x:r])
+            delta["observation_only"] = not np.any(before != after).item()
+        rev = v["revision"] + 1
+        eid = log_revision(conn, v["id"], rev, cid, "edit", plane, i, val, delta)
+        conn.execute("UPDATE imaging_versions SET revision=? WHERE id=?", (rev, v["id"]))
+        response.update(revision=rev, edit_id=eid)
+    return response
 
 
 def history(conn, vid):
@@ -298,9 +313,14 @@ def history(conn, vid):
         key = (entry["plane"], entry["slice_index"], entry["label_value"])
         if entry["action"] == "restore":
             restored = True
-        if raw and key not in seen and not restored and not completed:
-            change = json.loads(raw)
+        change = json.loads(raw) if raw else None
+        if change and change.get("source"):
+            entry.update(source=change["source"], box=change["bbox"])
+        if change and key not in seen and not restored and not completed:
             seen.add(key)
+            if change.get("observation_only"):
+                output.append(entry)
+                continue
             intent = change.get("intent")
             if not intent:
                 plus = any(base64.b64decode(change["add_mask"]))
