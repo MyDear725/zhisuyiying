@@ -19,6 +19,7 @@ from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
+from app.config import PROJECT_ROOT
 from app.imaging import PLANES, extract_slice
 from app.review_agent import propose
 
@@ -616,7 +617,7 @@ def main():
     parser.add_argument("--assets", type=Path, required=True)
     parser.add_argument("--legacy-data", type=Path, required=True)
     parser.add_argument(
-        "--manifest", type=Path, default=ROOT / "backend/tests/fixtures/review_agent/ablation_manifest.json"
+        "--manifest", type=Path, default=PROJECT_ROOT / "backend/tests/fixtures/review_agent/ablation_manifest.json"
     )
     parser.add_argument("--output", type=Path)
     parser.add_argument("--report", type=Path, help="Write a compact Markdown summary and region evidence.")
