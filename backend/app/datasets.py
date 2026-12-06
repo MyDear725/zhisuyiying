@@ -87,6 +87,8 @@ def _registered_spec(conn: sqlite3.Connection | None, ds_id: str) -> dict | None
 
 
 def spec_file(settings: Settings, ds_id: str) -> Path | None:
+    if ds_id == "uploaded_brain":
+        return CONFIG_DIR / "datasets" / "uploaded_brain.json"
     if ds_id == DEFAULT_DATASET_ID:
         return settings.config_path  # 可用 ZSYY_CONFIG_PATH 覆盖
     entry = catalog_entry(ds_id)

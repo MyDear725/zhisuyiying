@@ -18,7 +18,7 @@ from .imaging import extract_slice, in_plane_spacing, orientation_labels, slice_
 class CaseVolume:
     case_id: str
     image: np.ndarray          # float32, RAS+ 规范化
-    label: np.ndarray          # uint8, 原始标签 0/1/2，RAS+ 规范化
+    label: np.ndarray | None  # Uploaded targets have no reference segmentation.
     meta: dict
 
     @property
@@ -34,6 +34,8 @@ class CaseVolume:
 
     def label_slice(self, plane: str, index: int) -> np.ndarray:
         """原始多类别标签切片（0/1/2）。"""
+        if self.label is None:
+            raise ValueError("该影像未提供目标标签")
         return extract_slice(self.label, plane, index)
 
     def target_slice(self, plane: str, index: int, fg_labels: list[int]) -> np.ndarray:
@@ -77,17 +79,17 @@ def _load(path_str: str, mtime: float) -> CaseVolume:
             return hit
     with np.load(path_str, allow_pickle=False) as z:
         image = z["image"].astype(np.float32)
-        label = z["label"].astype(np.uint8)
+        label = z["label"].astype(np.uint8) if "label" in z else None
         meta = json.loads(str(z["meta"]))
     vol = CaseVolume(case_id=meta["case_id"], image=image, label=label, meta=meta)
-    size = image.nbytes + label.nbytes
+    size = image.nbytes + (label.nbytes if label is not None else 0)
     with _CACHE_LOCK:
         if key not in _CACHE:
             _CACHE[key] = vol
             _CACHE_BYTES += size
             while _CACHE_BYTES > _cache_limit() and len(_CACHE) > 1:
                 _, old = _CACHE.popitem(last=False)
-                _CACHE_BYTES -= old.image.nbytes + old.label.nbytes
+                _CACHE_BYTES -= old.image.nbytes + (old.label.nbytes if old.label is not None else 0)
     return vol
 
 

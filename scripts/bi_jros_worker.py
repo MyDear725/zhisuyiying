@@ -37,7 +37,7 @@ def load_model(source, checkpoint, device="cuda"):
     return model, provenance
 
 
-def predict_volume(model, image, device="cuda"):
+def image_tensor(image, device):
     if image.shape != (160, 192, 224) or not np.isfinite(image).all():
         raise ValueError("This validated adapter requires a finite 160x192x224 OASIS volume")
     low, high = float(image.min()), float(image.max())
@@ -45,7 +45,11 @@ def predict_volume(model, image, device="cuda"):
         raise ValueError("Constant intensity volume cannot be normalized")
     normalized = (image.astype(np.float32) - low) / (high - low)
     cube = zoom(normalized, tuple(128 / n for n in image.shape), order=1)
-    tensor = torch.from_numpy(np.ascontiguousarray(cube))[None, None].to(device)
+    return torch.from_numpy(np.ascontiguousarray(cube))[None, None].to(device)
+
+
+def predict_volume(model, image, device="cuda"):
+    tensor = image_tensor(image, device)
     start = time.perf_counter()
     if device == "cuda":
         torch.cuda.reset_peak_memory_stats()
@@ -61,14 +65,42 @@ def predict_volume(model, image, device="cuda"):
                            "predicted_label_values": np.unique(raw).tolist()}
 
 
+def transfer_atlas(model, reference, labels, target, device):
+    """Follow upstream infer.py: estimate source-to-target registration and warp source labels."""
+    if device != "cuda":
+        raise ValueError("Bi-JROS 官方配准算子需要 CUDA")
+    from layers import SpatialTransformer
+    start = time.perf_counter()
+    source_tensor = image_tensor(reference, device)
+    target_tensor = image_tensor(target, device)
+    small_labels = zoom(labels, tuple(128 / n for n in labels.shape), order=0)
+    with torch.inference_mode():
+        _, flow = model.Reg_Decoder(source_tensor, model.fea_extractor(source_tensor), model.fea_extractor(target_tensor))
+        if not torch.isfinite(flow).all():
+            raise ValueError("配准产生了非有限位移")
+        tensor = torch.from_numpy(small_labels.astype(np.float32))[None, None].to(device)
+        warped = SpatialTransformer("nearest")(tensor, flow)[0, 0].cpu().numpy()
+    raw = zoom(warped, tuple(n / 128 for n in target.shape), order=0).astype(np.uint8)
+    return raw, {"method": "bi_jros_atlas_warp_v1", "branch": "Reg_Decoder(support, target); nearest warp of support labels",
+                 "label_values": np.unique(labels).tolist(), "predicted_label_values": np.unique(raw).tolist(),
+                 "elapsed_s": round(time.perf_counter() - start, 3), "support_count": 1}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("source", "checkpoint", "input", "output"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--reference")
+    parser.add_argument("--reference-labels")
     args = parser.parse_args()
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model, metadata = load_model(args.source, args.checkpoint, device)
-    raw, _, timing = predict_volume(model, np.load(args.input, allow_pickle=False), device)
+    image = np.load(args.input, allow_pickle=False)
+    if args.reference and args.reference_labels:
+        raw, timing = transfer_atlas(model, np.load(args.reference, allow_pickle=False),
+                                     np.load(args.reference_labels, allow_pickle=False), image, device)
+    else:
+        raw, _, timing = predict_volume(model, image, device)
     np.save(args.output, raw, allow_pickle=False)
     print(json.dumps(metadata | timing))
 

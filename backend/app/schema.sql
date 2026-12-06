@@ -2,6 +2,11 @@
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS annotation_requests (id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES annotation_runs(id));
+CREATE TABLE IF NOT EXISTS annotation_revisions (
+    draft_id INTEGER PRIMARY KEY REFERENCES label_versions(id),
+    base_id INTEGER NOT NULL REFERENCES label_versions(id),
+    request_id TEXT UNIQUE NOT NULL
+);
 CREATE TABLE IF NOT EXISTS annotation_coverage (
     label_version_id INTEGER NOT NULL REFERENCES label_versions(id), slice_index INTEGER NOT NULL,
     PRIMARY KEY(label_version_id,slice_index)
@@ -219,10 +224,29 @@ CREATE TABLE IF NOT EXISTS model_volumes (
   labels_npz BLOB NOT NULL,
   metadata_json TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS atlas_reference_pairs (
+    image_sha TEXT NOT NULL,
+    labels_sha TEXT NOT NULL,
+    arrays_npz BLOB NOT NULL,
+    PRIMARY KEY(image_sha, labels_sha)
+);
 CREATE TABLE IF NOT EXISTS multiclass_edits (
     label_version_id INTEGER NOT NULL REFERENCES label_versions(id),
     slice_index INTEGER NOT NULL,
     labels BLOB NOT NULL,
     revision INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY(label_version_id, slice_index)
+);
+
+CREATE TABLE IF NOT EXISTS review_queue (
+ label_version_id INTEGER NOT NULL REFERENCES label_versions(id),
+ slice_index INTEGER NOT NULL, label_value INTEGER NOT NULL,
+ reason TEXT NOT NULL, priority REAL NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+ PRIMARY KEY(label_version_id,slice_index,label_value)
+);
+
+CREATE TABLE IF NOT EXISTS annotation_resume (
+    label_version_id INTEGER PRIMARY KEY REFERENCES label_versions(id),
+    slice_index INTEGER NOT NULL,
+    label_value INTEGER
 );

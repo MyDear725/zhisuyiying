@@ -34,6 +34,14 @@ def test_class_edit_preserves_others_conflicts_and_review_export(client, monkeyp
     mask[original==22]=1  # Painting across another class must not overwrite it.
     first=np.argwhere(original==11)[0];mask[tuple(first)]=0
     body={'height':initial['height'],'width':initial['width'],'mask':encode_mask(mask),'label_value':11,'revision':0}
+    preview_url=url+'/preview-dice'
+    assert client.post(preview_url,json=body).status_code==403
+    score=client.post(preview_url,json=body,headers=TEACHER).json()
+    from app.scoring import counts, overlap_metrics
+    gt=case.label_slice(item['plane'],si)==11
+    assert score['before']['dice']==overlap_metrics(counts(original==11,gt))[0]
+    assert score['after']['dice']==overlap_metrics(counts(mask.astype(bool)&(original!=22),gt))[0]
+    assert client.get(url,headers=TEACHER).json()==initial
     assert client.put(url,json=body).status_code==403
     response=client.put(url,json=body,headers=TEACHER)
     assert response.status_code==200,response.text
@@ -42,6 +50,9 @@ def test_class_edit_preserves_others_conflicts_and_review_export(client, monkeyp
     assert edited[0,0]==11 and edited[tuple(first)]==0
     np.testing.assert_array_equal(edited[original==22],original[original==22])
     assert result['protected_pixels']==int((original==22).sum())
+    assert client.post(preview_url,json=body,headers=TEACHER).status_code==409
+    rescore=client.post(preview_url,json=body|{'revision':1},headers=TEACHER).json()
+    assert rescore['before']==rescore['after']==score['after']
     assert client.put(url,json=body,headers=TEACHER).status_code==409
     assert client.put(url,json=body|{'revision':1,'label_value':999},headers=TEACHER).status_code==422
     assert client.get(url,headers=TEACHER).json()['labels']==result['labels']
@@ -56,6 +67,30 @@ def test_class_edit_preserves_others_conflicts_and_review_export(client, monkeyp
         np.testing.assert_array_equal(np.asarray(prediction.dataobj),raw)
         np.testing.assert_array_equal(extract_slice(np.asarray(fixed.dataobj),item['plane'],si),edited)
         np.testing.assert_array_equal(fixed.affine,np.array(case.meta['orig_affine']))
+
+    reopen = f'/api/admin/workflow/versions/{approved}/reopen'
+    request = {'request_id': 'continue-reviewed-version'}
+    assert client.post(reopen,json=request).status_code==403
+    fork = client.post(reopen,json=request,headers=TEACHER).json()
+    assert (fork['base_version_id'],fork['resume_slice'],fork['resume_class'],fork['saved_count'])==(approved,si,11,1)
+    assert client.post(reopen,json=request,headers=TEACHER).json()['id']==fork['id']
+    draft = fork['label_version_id']
+    draft_url = f'/api/admin/labels/{draft}/classes/slices/{si}'
+    assert client.get(draft_url,headers=TEACHER).json()['labels']==result['labels']
+    original_url = f'/api/admin/labels/{approved}/classes/slices/{si}'
+    mask[0,1]=1
+    changed = client.put(draft_url,json=body|{'mask':encode_mask(mask),'revision':1},headers=TEACHER).json()
+    assert changed['labels']!=result['labels']
+    assert client.get(original_url,headers=TEACHER).json()['labels']==result['labels']
+    checkpoint=client.post(f'/api/admin/labels/{draft}/approve',headers=TEACHER,json={}).json()['id']
+    assert client.get(f'/api/admin/workflow/versions/{checkpoint}',headers=TEACHER).json()['base_version_id']==approved
+    restored=client.post(reopen,json={'request_id':'restore-earlier-checkpoint'},headers=TEACHER).json()['label_version_id']
+    assert restored!=draft
+    assert client.get(f'/api/admin/labels/{restored}/classes/slices/{si}',headers=TEACHER).json()['labels']==result['labels']
+    assert client.get(f'/api/admin/labels/{checkpoint}/classes/slices/{si}',headers=TEACHER).json()['labels']==changed['labels']
+    for v in (draft,restored,checkpoint):
+        raw_slice=client.get(f'/api/admin/labels/{v}/bi-jros/slices/{si}',headers=TEACHER).json()['labels']
+        assert raw_slice==initial['labels']
 
 
 def test_llm_tool_call_and_actual_receipt(monkeypatch):
@@ -73,7 +108,7 @@ def test_llm_tool_call_and_actual_receipt(monkeypatch):
     assert result['action']=='select_class' and result['arguments']=={'label_value':22}
     assert 'DO_NOT_SEND' not in json.dumps(calls)
     names=[t['function']['name'] for t in calls[0]['tools']]
-    assert 'review_finish' in names and 'approve' not in names and 'select_box' not in names
+    assert 'review_finish' in names and 'approve' not in names and 'select_box' not in names and 'correct_add' in names
     assert assistant.observe(tool,'已选择标签22')['reply'].startswith('标签22')
     assert calls[1]['messages'][-1]['role']=='tool'
     assert calls[1]['messages'][-1]['content']=='已选择标签22'
@@ -83,7 +118,10 @@ def test_local_context_and_unavailable_model(monkeypatch):
     from app import assistant
     monkeypatch.setattr(assistant.bi_jros,'status',lambda:{'configured':True})
     assert assistant.advise('帮我分割这例脑影像','local',{'stage':'choose','dataset_id':'oasis_local'})['action']=='start_bijros'
-    assert assistant.advise('帮我画','local',{'stage':'edit','method':'bi_jros'})['action']=='select_brush'
+    for method in ('bi_jros','bi_jros_atlas'):
+        for stage, tool in (('edit','correct_add'),('correction','select_box')):
+            for instruction in ('帮我画','框选','AI 框选修正'):
+                assert assistant.advise(instruction,'local',{'stage':stage,'method':method})['action']==tool
     assert assistant.advise('修正标签11','local',{'stage':'edit','method':'bi_jros'})['arguments']=={'label_value':11}
     assert 'action' not in assistant.advise('不要修正标签11','local',{'stage':'edit','method':'bi_jros'})
 

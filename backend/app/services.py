@@ -844,9 +844,10 @@ def _next_version(conn, case_id: str, plane: str, source: str) -> int:
 
 
 def _store_label(conn, case_id: str, plane: str, source: str, status: str, method: str, masks: dict[int, np.ndarray],
-                 actor: str, note: str, parent_id: int | None, action: str) -> int:
+                 actor: str, note: str, parent_id: int | None, action: str, *, in_transaction: bool = False) -> int:
+    from contextlib import nullcontext
     now = dbm.now_iso()
-    with dbm.transaction(conn):
+    with (nullcontext() if in_transaction else dbm.transaction(conn)):
         cur = conn.execute(
             "INSERT INTO label_versions(case_id, plane, source, version, review_status, method, parent_id, storage,"
             " notes, created_by, created_at) VALUES (?,?,?,?,?,?,?,'db_slices',?,?,?)",
@@ -949,6 +950,8 @@ def admin_edit_label_slice(conn, settings: Settings, lv_id: int, index: int, hei
                      (lv_id, index, h, w, pack_blob(m)))
         conn.execute("INSERT INTO label_reviews(label_version_id, action, actor, note, at) VALUES (?,?,?,?,?)",
                      (lv_id, "edit", "teacher", f"修改切片 {index}", dbm.now_iso()))
+        conn.execute("INSERT OR REPLACE INTO annotation_resume(label_version_id,slice_index,label_value) VALUES (?,?,?)",
+                     (lv_id, index, None))
         conn.execute("INSERT OR IGNORE INTO annotation_coverage(label_version_id,slice_index) VALUES (?,?)", (lv_id,index))
     return {"ok": True, "label_version_id": lv_id, "slice_index": index}
 

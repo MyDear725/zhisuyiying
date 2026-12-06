@@ -15,6 +15,7 @@ from .model_runtime import _LOCK
 from .store import load_case
 
 LABELS = [0, 1, 11, 22, 33, 44, 46, 47, 48, 49, 50, 51, 52, 55]
+ATLAS_METHOD = "bi_jros_atlas_warp_v1"
 
 
 def paths():
@@ -29,7 +30,7 @@ def status():
             "note": "OASIS整例14类分割，保留原始输出；训练数据重叠未核实，需人工复核。" if ready else "尚未配置Bi-JROS源码与权重"}
 
 
-def predict(image):
+def predict(image, support=None):
     if not status()["configured"]:
         raise svc.ServiceError(409, "Bi-JROS未配置")
     if image.shape != (160, 192, 224) or not np.isfinite(image).all():
@@ -41,14 +42,23 @@ def predict(image):
         with tempfile.TemporaryDirectory(prefix="zsyy-bijros-") as folder:
             inp, out = Path(folder) / "image.npy", Path(folder) / "labels.npy"
             np.save(inp, image, allow_pickle=False)
-            proc = subprocess.run([str(python), str(PROJECT_ROOT / "scripts" / "bi_jros_worker.py"),
-                                   "--source", str(source), "--checkpoint", str(checkpoint), "--input", str(inp), "--output", str(out)],
+            command = [str(python), str(PROJECT_ROOT / "scripts" / "bi_jros_worker.py"), "--source", str(source),
+                       "--checkpoint", str(checkpoint), "--input", str(inp), "--output", str(out)]
+            values = LABELS
+            if support is not None:
+                reference, labels = support
+                values = np.unique(labels)
+                for option, array in (("reference", reference), ("reference-labels", labels)):
+                    path = Path(folder) / (option + ".npy")
+                    np.save(path, array, allow_pickle=False)
+                    command.extend(["--" + option, str(path)])
+            proc = subprocess.run(command,
                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240,
                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             if proc.returncode or not out.is_file():
                 raise svc.ServiceError(503, "Bi-JROS推理失败：" + proc.stderr[-600:])
             raw = np.load(out, allow_pickle=False)
-            if raw.shape != image.shape or not np.isin(raw, LABELS).all():
+            if raw.shape != image.shape or not np.isin(raw, values).all():
                 raise svc.ServiceError(503, "Bi-JROS输出形状或类别不正确")
             metadata = json.loads(proc.stdout.strip().splitlines()[-1])
             metadata["state"] = "immutable_raw_prediction"
@@ -103,7 +113,11 @@ def raw_output(conn, lv_id):
 def evaluate(conn, lv_id):
     lv = svc.get_label_version(conn, lv_id)
     raw, metadata = raw_output(conn, lv_id)
+    if lv["method"] == ATLAS_METHOD:
+        raise svc.ServiceError(409, "参考标签由用户定义，尚无核实的同类别目标标注用于比较")
     gt = load_case(lv["case_id"]).label  # Explicit post-hoc evaluation only.
+    if gt is None:
+        raise svc.ServiceError(409, "该目标影像没有参考标签")
     scores = {}
     for v in LABELS[1:]:
         p, g = raw == v, gt == v
@@ -128,7 +142,7 @@ def edited_volume(conn, lv_id):
 def edit_slice(conn, lv_id, index):
     from .imaging import encode_labels
     lv = svc.get_label_version(conn, lv_id)
-    raw, _ = raw_output(conn, lv_id)
+    raw, metadata = raw_output(conn, lv_id)
     if not 0 <= index < n_slices(raw.shape, lv["plane"]):
         raise svc.ServiceError(422, "切片位置超出范围")
     labels = extract_slice(raw, lv["plane"], index).copy()
@@ -136,7 +150,7 @@ def edit_slice(conn, lv_id, index):
     if row:
         labels = np.frombuffer(row["labels"], np.uint8).reshape(labels.shape).copy()
     return {"labels": encode_labels(labels), "height": labels.shape[0], "width": labels.shape[1],
-            "revision": row["revision"] if row else 0, "label_values": LABELS}
+            "revision": row["revision"] if row else 0, "label_values": metadata.get("label_values", LABELS)}
 
 
 def save_class(conn, lv_id, index, body):
@@ -148,9 +162,9 @@ def save_class(conn, lv_id, index, body):
         lv = svc.get_label_version(conn, lv_id)
         if lv["source"] != "auto_candidate" or lv["review_status"] != "pending":
             raise svc.ServiceError(409, "已确认标注不可修改")
-        if body.label_value not in LABELS[1:]:
-            raise svc.ServiceError(422, "未知类别")
         current = edit_slice(conn, lv_id, index)
+        if not body.label_value or body.label_value not in current["label_values"]:
+            raise svc.ServiceError(422, "未知类别")
         if body.revision != current["revision"]:
             raise svc.ServiceError(409, "草稿已在另一窗口更新，请重新打开该病例后再编辑")
         h, w = current["height"], current["width"]
@@ -168,6 +182,9 @@ def save_class(conn, lv_id, index, body):
         conn.execute("INSERT INTO multiclass_edits VALUES (?,?,?,?) ON CONFLICT(label_version_id,slice_index) DO UPDATE SET labels=excluded.labels,revision=excluded.revision",
                      (lv_id, index, labels.tobytes(), current["revision"] + 1))
         conn.execute("UPDATE label_slices SET mask=? WHERE label_version_id=? AND slice_index=?", (pack_blob((labels > 0).astype(np.uint8)), lv_id, index))
+        conn.execute("UPDATE review_queue SET status='pending' WHERE label_version_id=? AND slice_index=? AND label_value=?", (lv_id, index, body.label_value))
+        conn.execute("INSERT OR REPLACE INTO annotation_resume(label_version_id,slice_index,label_value) VALUES (?,?,?)",
+                     (lv_id, index, body.label_value))
         conn.execute("INSERT OR IGNORE INTO annotation_coverage VALUES (?,?)", (lv_id, index))
         conn.execute("INSERT INTO label_reviews(label_version_id,action,actor,note,at) VALUES (?,?,?,?,?)",
                      (lv_id, "edit", "teacher", f"切片 {index} 标签 {body.label_value}；保护其他类别 {blocked} 像素", db.now_iso()))
