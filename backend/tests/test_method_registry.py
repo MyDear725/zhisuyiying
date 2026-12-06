@@ -1,0 +1,100 @@
+import io
+
+import nibabel as nib
+import numpy as np
+import pytest
+
+from app import db, method_registry as registry
+from app.config import get_settings
+from app.imaging import extract_slice
+from app.services import ServiceError
+from app.store import load_case
+
+
+@pytest.fixture()
+def setup(tmp_path, monkeypatch):
+    monkeypatch.setenv("ZSYY_DATA_DIR", str(tmp_path))
+    s = get_settings()
+    conn = db.connect(s.db_path)
+    db.init_schema(conn)
+    yield conn, s
+    conn.close()
+
+
+class Upload:
+    filename = "target.nii"
+
+    def __init__(self, arr, affine):
+        self.file = io.BytesIO(nib.Nifti1Image(arr, affine).to_bytes())
+
+
+def target(setup, task="msd_task02_heart"):
+    arr = np.zeros((13, 16, 7), np.float32)
+    arr[3:9, 6:12, 2] = 100
+    affine = np.array([[-1.2, .12, 0, 13], [0, .9, -.2, -8], [0, .07, 4.5, 2], [0, 0, 0, 1]])
+    return registry.import_target(Upload(arr, affine), task, *setup), arr, affine
+
+
+def test_import_preserves_oblique_non_cubic_voxels(setup):
+    receipt, native, affine = target(setup)
+    case = load_case(receipt["case_id"])
+    assert case.label is None
+    assert case.image.shape == native.shape and case.image.max() == 100
+    mapped = np.array(receipt["native_to_canonical"]) @ [3, 6, 2, 1]
+    np.testing.assert_allclose(np.array(receipt["canonical_affine"]) @ mapped, affine @ [3, 6, 2, 1], atol=1e-5)
+    assert case.image[tuple(mapped[:3].astype(int))] == 100
+    assert setup[0].execute("select count(*) from label_versions").fetchone()[0] == 0
+
+
+def test_single_slice_scope_and_small_focus(setup):
+    receipt, _, _ = target(setup)
+    case_id = receipt["case_id"]
+    image = extract_slice(load_case(case_id).image, "axial", 2)
+    ys, xs = np.nonzero(image)
+    box = [int(xs.min())-1, int(ys.min())-1, int(xs.max())+2, int(ys.max())+2]
+    prompt = dict(plane="axial", slice_index=2, label_value=1, box=box,
+                  foreground_points=[[int(xs[0]),int(ys[0])]], background_points=[[box[0],box[1]]])
+    result = registry.run_method(case_id, "msd_task02_heart", "seeded_region_growing", prompt, *setup)
+    assert result["volume"].sum() == 36
+    np.testing.assert_array_equal(extract_slice(result["volume"], "axial", 2), image > 0)
+    assert result["coverage"]["slice_indices"] == [2]
+    assert result["coverage"]["regions"] == [{"slice_index":2,"label_value":1,"box":box}]
+    assert result["coverage"]["target_ids"] == [1]
+    assert result["metadata"]["seeds"][0]["foreground_points"] == prompt["foreground_points"]
+    with pytest.raises(ServiceError):
+        registry.run_method(case_id, "msd_task06_lung", "seeded_region_growing", prompt, *setup)
+
+
+@pytest.mark.parametrize("dims", [(3,4,5,2),(2,3,4,1)])
+def test_undeclared_axis_rejected(dims, setup):
+    with pytest.raises(ServiceError):
+        registry.import_target(Upload(np.ones(dims,np.float32), np.eye(4)), "amos_mri", *setup)
+
+
+def test_task_id_scopes_semantics_and_kidney_mapping(setup):
+    tables = {t["task_id"]:t for t in registry.tasks()}
+    assert tables["msd_task02_heart"]["labels"]["1"] != tables["msd_task06_lung"]["labels"]["1"]
+    assert tables["amos_ct_kidneys"]["derived_from"] == {"1":[2,3]}
+    assert tables["amos_ct"]["labels"]["2"] == "右肾"
+    assert tables["amos_ct"]["modality"] != tables["amos_mri"]["modality"]
+    case, _, _ = target(setup,"amos_mri")
+    cards=registry.list_methods(case["case_id"], "amos_mri_kidneys", *setup)
+    assert cards[0]["available"]
+    assert "totalsegmentator_ct" not in {c["method_id"] for c in cards}
+
+
+def test_high_label_and_single_voxel_foreground():
+    from app.segmentation_methods.seeded import segment
+    image = np.zeros((11,9,3),np.float32)
+    image[5,4,1] = 2
+    task = {"labels":{"0":"背景","777":"目标"},"protocol":"exclusive"}
+    prompt = {"plane":"axial","slice_index":1,"label_value":777,"box":[2,1,9,8],"foreground_points":[[5,4]]}
+    result = segment(image,task,prompt)
+    assert result["volume"][5,4,1] == 777 and np.count_nonzero(result["volume"]) == 1
+
+
+def test_bijros_native_only_no_support(setup,monkeypatch):
+    receipt, _, _ = target(setup,"oasis_local")
+    card = next(c for c in registry.list_methods(receipt["case_id"],"oasis_local",*setup) if c["method_id"]=="bi_jros_direct")
+    assert not card["available"] and "160" in card["reason"]
+

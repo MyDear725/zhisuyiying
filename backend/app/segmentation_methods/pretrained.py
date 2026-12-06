@@ -1,0 +1,137 @@
+"""Local, explicitly configured frozen models. Inference never downloads weights."""
+import hashlib
+import json
+import os
+import subprocess
+import tempfile
+from functools import lru_cache
+from pathlib import Path
+
+import nibabel as nib
+import numpy as np
+
+from .. import bi_jros
+from ..model_runtime import _LOCK
+from ..services import ServiceError
+
+MSD = {"nnunet_v1_heart":"Task002_Heart", "nnunet_v1_lung":"Task006_Lung",
+       "nnunet_v1_hippocampus":"Task004_Hippocampus"}
+TOTAL = {"totalsegmentator_ct":"Dataset297_TotalSegmentator_total_3mm_1559subj",
+         "totalsegmentator_mri":"Dataset852_TotalSegMRI_total_3mm_1088subj"}
+AMOS = {1:"spleen", 2:"kidney_right", 3:"kidney_left", 4:"gallbladder", 5:"esophagus", 6:"liver", 7:"stomach",
+        8:"aorta",9:"inferior_vena_cava",10:"pancreas",11:"adrenal_gland_right",12:"adrenal_gland_left",
+        13:"duodenum",14:"urinary_bladder"}
+WORKER = Path(__file__).with_name("worker.py")
+
+
+def _paths(method):
+    if method in MSD:
+        root = Path(os.environ.get("ZSYY_NNUNET_WEIGHTS","__missing__"))
+        folder = root / "3d_fullres" / MSD[method] / "nnUNetTrainerV2__nnUNetPlansv2.1"
+        files = [folder / "fold_0" / "model_final_checkpoint.model", folder / "fold_0" / "model_final_checkpoint.model.pkl",
+                 folder / "plans.pkl"]
+        return Path(os.environ.get("ZSYY_NNUNET_PYTHON","__missing__")), folder, files
+    root = Path(os.environ.get("ZSYY_TOTALSEG_WEIGHTS","__missing__"))
+    folder = root / TOTAL[method]
+    trainer = "nnUNetTrainer_4000epochs_NoMirroring" if method.endswith("_ct") else "nnUNetTrainer_2000epochs_NoMirroring"
+    model = folder / (trainer+"__nnUNetPlans__3d_fullres")
+    return Path(os.environ.get("ZSYY_TOTALSEG_PYTHON","__missing__")),folder,[model / "fold_0" / "checkpoint_final.pth",
+                                                                            model / "plans.json", model / "dataset.json"]
+
+
+@lru_cache(maxsize=8)
+def _probe(executable, method_family, executable_mtime):
+    modules = ("import nnunet.inference.predict, torch; assert torch.cuda.is_available(), 'CUDA unavailable'"
+               if method_family == "nnunet" else "from totalsegmentator.python_api import totalsegmentator")
+    try:
+        proc = subprocess.run([str(executable),"-c",modules],capture_output=True,timeout=35,
+                              creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        if proc.returncode:
+            lines = proc.stderr.decode(errors="replace").strip().splitlines()
+            return "推理环境未就绪：" + (lines[-1][:150] if lines else "依赖或 GPU 不可用")
+    except (OSError,subprocess.TimeoutExpired):
+        return "推理环境启动失败或超时"
+    return None
+
+
+def availability(method, shape, affine):
+    affine = np.asarray(affine)
+    if method == "bi_jros_direct":
+        if tuple(shape) != (160,192,224) or not np.allclose(affine[:3,:3],np.eye(3),atol=1e-3):
+            return "仅验证 OASIS 160×192×224、RAS 1 mm 正交网格"
+        return None if bi_jros.status()["configured"] else "尚未配置 Bi-JROS 源码、Python 和权重"
+    py,folder,files = _paths(method)
+    if not py.is_file():
+        return "尚未配置 " + ("ZSYY_NNUNET_PYTHON" if method in MSD else "ZSYY_TOTALSEG_PYTHON")
+    if not all(p.is_file() for p in files):
+        return "缺少完整的冻结权重、计划或标签元数据：" + folder.name
+    if method in MSD:
+        direction = affine[:3,:3] / nib.affines.voxel_sizes(affine)
+        if not np.allclose(direction.T @ direction,np.eye(3),atol=1e-4):
+            return "该 SimpleITK 模型需要正交方向余弦，当前 affine 含剪切"
+    return _probe(str(py),"nnunet" if method in MSD else "total",py.stat().st_mtime_ns)
+
+
+def target_ids(method, task):
+    if method in TOTAL and not task.get("derived_from"):
+        return list(AMOS)
+    return sorted(int(i) for i in task["labels"] if int(i))
+
+
+def _sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream,"sha256").hexdigest()
+
+
+def predict(case, task, method):
+    if method == "bi_jros_direct":
+        return bi_jros.predict(case.image)
+    py,folder,files = _paths(method)
+    if not _LOCK.acquire(blocking=False):
+        raise ServiceError(409, "模型正在处理另一项任务")
+    try:
+        with tempfile.TemporaryDirectory(prefix="zsy-inference-") as tmp:
+            work = Path(tmp)
+            affine = np.array(case.meta["canonical_affine"])
+            native_affine = np.asarray(case.meta["orig_affine"])
+            native_order = nib.orientations.io_orientation(native_affine)
+            inverse_order = nib.orientations.ornt_transform(nib.orientations.axcodes2ornt(("R","A","S")),native_order)
+            native_arr = nib.orientations.apply_orientation(case.image,inverse_order)
+            nib.save(nib.Nifti1Image(native_arr,native_affine),work/"target.nii")
+            env = os.environ.copy()
+            env.update(TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD="1", TOTALSEG_HOME_DIR=str(work/"total_home"),
+                       TOTALSEG_WEIGHTS_PATH=str(folder.parent), nnUNet_compile="false", OMP_NUM_THREADS="4")
+            try:
+                proc = subprocess.run([str(py),str(WORKER),method,str(folder),tmp],env=env,
+                                      stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=1800,
+                                      creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+            except (OSError,subprocess.TimeoutExpired) as exc:
+                raise ServiceError(503,"冻结模型执行失败或超时") from exc
+            if proc.returncode:
+                detail = proc.stdout.decode("utf-8",errors="replace").strip().splitlines()
+                raise ServiceError(503,"冻结模型推理失败：" + (detail[-1][-400:] if detail else str(proc.returncode)))
+            output = nib.as_closest_canonical(nib.load(work/"result.nii.gz"))
+            if output.shape != case.image.shape or not np.allclose(output.affine,affine,atol=2e-3,rtol=0):
+                raise ServiceError(503,"模型结果未回到原图网格")
+            arr = np.asanyarray(output.dataobj)
+            metadata = json.loads((work/"receipt.json").read_text(encoding="utf-8"))
+            if method in TOTAL:
+                source = metadata["source_label_ids"]
+                remap = np.zeros(int(arr.max())+1,dtype=np.uint8)
+                for value,name in AMOS.items():
+                    old = source[name]
+                    if old < len(remap):
+                        remap[old] = value
+                arr = remap[arr]
+                if task.get("derived_from"):
+                    arr = np.isin(arr,task["derived_from"]["1"]).astype(np.uint8)
+            if not np.isin(arr,[0,*target_ids(method,task)]).all():
+                raise ServiceError(503,"模型输出包含未声明原生标签")
+            metadata.update(checkpoint_sha256=_sha(files[0]),method_id=method,
+                            weights_source="https://zenodo.org/records/4003545" if method in MSD else
+                            "https://github.com/wasserth/TotalSegmentator/releases",
+                            missing_target_ids=sorted(set(map(int,task["labels"]))-{0}-set(target_ids(method,task))))
+            return arr,metadata
+    finally:
+        _LOCK.release()
+
