@@ -273,6 +273,7 @@ def accept(conn, body):
             cid = store_content(conn, arr)
             x, y, r, b = ctx["box"]
             delta = {
+                "intent": ctx.get("intent"),
                 "bbox": [x, y, r, b],
                 "add_mask": encode_mask((after & ~before)[y:b, x:r]),
                 "remove_mask": encode_mask((before & ~after)[y:b, x:r]),
@@ -285,15 +286,29 @@ def accept(conn, body):
 
 
 def history(conn, vid):
-    version(conn, vid)
-    return [
-        dict(r)
-        for r in conn.execute(
-            """SELECT revision,edit_id,action,plane,slice_index,label_value,created_at
-                FROM imaging_history WHERE version_id=? ORDER BY revision DESC""",
-            (vid,),
-        )
-    ]
+    completed = version(conn, vid)["completed"]
+    output, seen = [], set()
+    restored = False
+    for row in conn.execute(
+        """SELECT revision,edit_id,action,plane,slice_index,label_value,created_at,delta
+           FROM imaging_history WHERE version_id=? ORDER BY revision DESC""",(vid,)
+    ):
+        entry = dict(row)
+        raw = entry.pop("delta")
+        key = (entry["plane"], entry["slice_index"], entry["label_value"])
+        if entry["action"] == "restore":
+            restored = True
+        if raw and key not in seen and not restored and not completed:
+            change = json.loads(raw)
+            seen.add(key)
+            intent = change.get("intent")
+            if not intent:
+                plus = any(base64.b64decode(change["add_mask"]))
+                minus = any(base64.b64decode(change["remove_mask"]))
+                intent = "reshape" if plus and minus else "add" if plus else "remove"
+            entry.update(box=change["bbox"], intent=intent, propagatable=True)
+        output.append(entry)
+    return output
 
 
 def restore(conn, vid, body):

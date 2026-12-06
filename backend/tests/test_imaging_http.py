@@ -86,6 +86,9 @@ def test_import_run_edit_score_reopen_on_fresh_database(monkeypatch, tmp_path):
     body = selection | {"request_id": "accept", "mask_digest": scored["mask_digest"]}
     saved = api.post(base + "/corrections/accept", json=body).json()
     assert saved["revision"] == 1 and api.post(base + "/corrections/accept", json=body).json() == saved
+    history_path = base + f"/imaging/versions/{vid}/history"
+    source = api.get(history_path).json()["history"][0]
+    assert source["propagatable"] and source["box"] == prompt["box"] and source["intent"] == "remove"
     assert api.post(base + "/corrections/preview", json=edit).status_code == 409
     for idx, expected in [(4, 200), (6, 422)]:
         near = edit | {
@@ -100,6 +103,7 @@ def test_import_run_edit_score_reopen_on_fresh_database(monkeypatch, tmp_path):
         prefix + "/restore", json={"request_id": "undo", "revision": 0, "expected_revision": 1}
     ).json()
     assert restored["revision"] == 2
+    assert not any(h.get("propagatable") for h in api.get(history_path).json()["history"])
     assert api.post(prefix + "/finish", json={"expected_revision": 2}).json()["completed"]
     reopened = api.post(prefix + "/reopen", json={"request_id": "fork"}).json()
     assert reopened["label_version_id"] != vid

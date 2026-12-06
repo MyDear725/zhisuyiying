@@ -9,12 +9,13 @@ function EvidenceDetails({title,value}:{title:string;value:unknown}) {
 export function ImagingEvidence({preview,regions,selected,onToggle,onFocus,disabled}:{preview: Preview; regions:DecodedRegion[];
   selected:string[];onToggle:(id:string)=>void;onFocus:(id:string)=>void;disabled:boolean}) {
   return <section className="imaging-results" aria-label="逐处建议与证据"><h2>逐处建议</h2>
-    <p className="small">运行模式 · {preview.run_mode} {describe(preview.summary ?? preview.reason)}</p>
+    <p className="small">{preview.run_mode==="vision"?"视觉与本地联合复核":"本地复核"} · {describe(preview.summary ?? preview.reason)}</p>
+    {regions.some(r=>r.status==="needs_review") && <p>待确认区域需逐项勾选，才计入当前预览。</p>}
     {!!preview.degraded_reason && <p role="status">视觉服务未完成复核，显示本地结果。{describe(preview.degraded_reason)}</p>}
     {!regions.length && <p>此框内没有可接受的区域。可以保留原样或手动画笔修正。</p>}
     {regions.map((r,i)=><article className="imaging-region" key={r.region_id}>
       <label><input type="checkbox" checked={selected.includes(r.region_id)} disabled={disabled || !(r.add.some(Boolean)||r.remove.some(Boolean))}
-        onChange={()=>onToggle(r.region_id)}/>区域 {i+1} · {intents[r.action as Intent] || r.action} <small>{r.status}</small></label>
+        onChange={()=>onToggle(r.region_id)}/>区域 {i+1} · {intents[r.action as Intent] || "类别冲突"} <small>{r.status==="suggested"?"建议修改":"待确认"}</small></label>
       <button className="imaging-locate" onClick={()=>onFocus(r.region_id)}>定位区域 {i+1}</button>
       <p>{r.reason}</p><p className="small">新增 {r.add.reduce((a,v)=>a+(v?1:0),0)} · 删除 {r.remove.reduce((a,v)=>a+(v?1:0),0)} · 冲突 {r.conflict.reduce((a,v)=>a+(v?1:0),0)} 像素</p>
       <p className="small">{typeof r.with_without_prior_changed==="boolean" && (r.with_without_prior_changed?"同框关闭先验后轮廓改变。":"同框关闭先验后轮廓相同。")}

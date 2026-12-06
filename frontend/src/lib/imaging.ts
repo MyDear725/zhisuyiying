@@ -38,7 +38,7 @@ export interface Preview {
   preview_id: string; base_revision: number; regions: Region[]; citations?: unknown; views_used?: unknown;
   tool_receipts?: unknown; run_mode: string; reason?: string; [extra: string]: unknown;
 }
-export interface HistoryItem { revision: number; plane: string; slice_index: number; label_value: number; edit_id?: string }
+export interface HistoryItem { revision: number; plane: string; slice_index: number; label_value: number; edit_id?: string; box?:Box; intent?:Intent; propagatable?:boolean }
 export interface Score {
   available: boolean; before?: number | null; after?: number | null; delta?: number | null; cumulative_before?: number | null;
   mask_digest?: string; reason?: string; evaluated_pixels?:number; counts?:{before?:{both_empty?:boolean};after?:{both_empty?:boolean}};

@@ -2,6 +2,10 @@
 
 智溯医影是一个在本机运行的 CT 与 MRI 标注工作台。可以导入一份三维 NIfTI，选择任务和初稿方法，在原图框住一处疑问，再逐个决定是否接受助手的修改。日常标注只需要目标影像。参考分割由独立评分模块使用。
 
+[三分钟演示与实测结果](docs/validation/multiorgan-demo.md)
+
+![左心房 MRI 的单框纠错和逐区复核](docs/screenshots/33_multiorgan_cardiac_review.png)
+
 ## 从哪里开始
 
 Windows 上解压源码包，在项目目录运行以下命令。包内已有前端构建产物，需要 Python 3.11 或 3.12。首次安装 Python 依赖需要网络。
@@ -37,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File .\start.ps1 -ImagingOnly -Port 8076
 
 ## 模型安装与验证
 
-运行区域生长和本地纠错可直接使用后端依赖。可选的 GPU 模型使用单独 Python 环境和从发布者处取得的权重。nnU-Net v1 按任务将 `plans.pkl` 和 fold 0 最终模型放在发布的 `3d_fullres/TaskXXX_*/nnUNetTrainerV2__nnUNetPlansv2.1` 结构中。将 `ZSYY_NNUNET_PYTHON` 指向推理环境，将 `ZSYY_NNUNET_WEIGHTS` 指向包含 `3d_fullres` 的目录。TotalSegmentator 使用 `ZSYY_TOTALSEG_PYTHON` 和 `ZSYY_TOTALSEG_WEIGHTS`，后者包含对应的 Dataset297 或 Dataset852。Bi-JROS 源码、Python 和权重的环境项见 [.env.example](.env.example)。
+区域生长和本地纠错使用后端依赖。MSD 的整卷推理可调用已冻结的 nnU-Net v2 权重，通过 `ZSYY_NNUNETV2_PYTHON` 和 `ZSYY_NNUNETV2_WEIGHTS` 指定解释器与权重根目录。TotalSegmentator 使用 `ZSYY_TOTALSEG_PYTHON` 和 `ZSYY_TOTALSEG_WEIGHTS`。三项 MSD 发布模型的固定版本、下载命令、SHA256 核验和兼容的 v1 目录见[模型部署手册](config/datasets/review_tasks/README.md)。[配置示例](.env.example)
 
 评分时可将已核实的参考标签置于 `data/evaluation/<task_id>/<case_id>.nii.gz`。独立重叠通道使用 `data/evaluation/<task_id>/<case_id>/<标签值>.nii.gz`。既有配对数据也可作评分参考。若双方均为空则 Dice 无定义，前端可显示缺值；评分数据不进入候选生成和外部视觉请求。模型可用性、实图的覆盖范围、已知局限应分别核对。
 
@@ -48,7 +52,7 @@ npm.cmd ci
 npm.cmd run build
 ```
 
-[软件设计书](docs/superpowers/specs/2026-12-04-multiorgan-review-design-v2.md) · [开发计划](docs/superpowers/plans/2026-12-04-multiorgan-delivery-v2.md) · [接口契约](contracts/imaging-review/v2/README.md) · [数据来源与许可](docs/07_数据来源引用与许可.md)
+[软件设计书](docs/superpowers/specs/2026-12-04-multiorgan-review-design-v2.md) · [开发计划](docs/superpowers/plans/2026-12-04-multiorgan-delivery-v2.md) · [接口契约](contracts/imaging-review/v2/README.md) · [真实病例纠错评估](docs/validation/review-ablation-v2.md) · [数据来源与许可](docs/07_数据来源引用与许可.md)
 
 ## 历史标注和学习界面
 

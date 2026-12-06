@@ -5,6 +5,12 @@ import type { ReactNode } from "react";
 
 export const grayWindow = { window:255, level:127.5 };
 
+function pixelAspect(frame:LoadedFrame) {
+  const [dy,dx]=frame.spacing ?? [];
+  const aspect=dy/dx;
+  return Number.isFinite(aspect) && dy>0 && dx>0 ? aspect : 1;
+}
+
 export function useFrame(query: FrameQuery | null, reload = 0) {
   const key = query ? frameUrl(query) + "#" + reload : "";
   const [result,setResult] = useState<{key:string; frame?:LoadedFrame; error?:string}>({key:""});
@@ -25,12 +31,18 @@ function Thumbnail({query}:{query: FrameQuery}) {
   useEffect(()=>{
     if (!frame || !ref.current) return;
     const canvas = ref.current;
-    canvas.width = frame.width; canvas.height = frame.height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const img = ctx.createImageData(frame.width,frame.height);
+    const source=document.createElement("canvas");
+    source.width=frame.width;source.height=frame.height;
+    const raw=source.getContext("2d");
+    if (!raw) return;
+    const img = raw.createImageData(frame.width,frame.height);
     frame.gray.data.forEach((v,i) => { img.data.fill(v,4*i,4*i+3); img.data[i*4+3]=255; });
-    ctx.putImageData(img,0,0);
+    raw.putImageData(img,0,0);
+    const aspect=pixelAspect(frame);
+    const scale=144/Math.max(frame.width,frame.height*aspect);
+    canvas.width=Math.max(1,Math.round(frame.width*scale));
+    canvas.height=Math.max(1,Math.round(frame.height*aspect*scale));
+    canvas.getContext("2d")?.drawImage(source,0,0,canvas.width,canvas.height);
   },[frame]);
   return error ? <span title={error}>读取失败</span> : <canvas ref={ref} aria-hidden="true"/>;
 }
@@ -55,7 +67,7 @@ export function ImagingFrame({query,frame,onSlice,tool,box,seed,focus,onBox,onPo
       <div><button type="button" onClick={()=>viewer.current?.zoomBy(1.25)}>放大</button>
       <button type="button" onClick={()=>viewer.current?.zoomBy(.8)}>缩小</button>
       <button type="button" onClick={()=>viewer.current?.fit()}>适应窗口</button></div></div>
-    <SliceViewer ref={viewer} className="guided-viewer" image={frame.gray} orientation={frame.orientation} wl={grayWindow}
+    <SliceViewer ref={viewer} className="guided-viewer" image={frame.gray} pixelAspect={pixelAspect(frame)} orientation={frame.orientation} wl={grayWindow}
       mask={mask ?? frame.saved} maskVersion={frame.revision} showMask={showMask ?? false} maskFill={[248,200,78,65]}
       maskLine="#ffe187" maskUnderOverlays editable={!disabled} tool={tool} brushSize={brushSize ?? 3}
       overlays={overlays} box={drag ?? box} focusBox={focus ?? (seed ? [seed[0]-.5,seed[1]-.5,seed[0]+1.5,seed[1]+1.5] : null)}

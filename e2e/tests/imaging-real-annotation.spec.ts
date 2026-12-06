@@ -38,8 +38,8 @@ test("real MSD MRI import, region review, independent neighbor acceptance, resto
   const errors:string[]=[];page.on("pageerror",err=>errors.push(err.message));
   const action=(name:string)=>page.getByRole("button",{name,exact:true});
   const case_id=await openHippocampus(page);
-  await drawBox(page,17,25,25,33);
-  const seed=await toClient(page,21,29);await page.mouse.click(seed.x,seed.y);
+  await drawBox(page,21,8,35,22);
+  const seed=await toClient(page,28,15);await page.mouse.click(seed.x,seed.y);
   await action("生成分割初稿").click();
   await expect(page.getByRole("heading",{name:"单框纠错"})).toBeVisible({timeout:45_000});
   const version=new URL(page.url()).searchParams.get("imaging_version")!;
@@ -58,7 +58,7 @@ test("real MSD MRI import, region review, independent neighbor acceptance, resto
   await action("本地解析意图").click();
   await expect(action("补漏标")).toHaveAttribute("aria-pressed","true");
   const response=page.waitForResponse(r=>r.url().endsWith("/corrections/preview"));
-  await drawBox(page,16,24,26,34);
+  await drawBox(page,20,7,36,23);
   const preview=await response; expect(preview.ok(),await preview.text()).toBeTruthy();
   const proposed=await preview.json();expect(proposed.run_mode).toBe("local");
   expect(proposed.tool_receipts.length).toBeGreaterThan(0);
@@ -70,6 +70,7 @@ test("real MSD MRI import, region review, independent neighbor acceptance, resto
     await expect(regions.first()).toBeVisible();
     const enabled=await regions.evaluateAll(inputs=>inputs.flatMap((input,i)=>(input as HTMLInputElement).disabled?[]:[i]));
     expect(enabled.length).toBeGreaterThan(keep);
+    for(const index of enabled.slice(0,keep))await regions.nth(index).check();
     for(const index of enabled.slice(keep))await regions.nth(index).uncheck();
     await expect(action("接受并保存本片修改")).toBeEnabled();
     return {available:enabled.length,accepted:keep,manual:false};
@@ -81,6 +82,7 @@ test("real MSD MRI import, region review, independent neighbor acceptance, resto
   expect(saved.ok(),await saved.text()).toBeTruthy();const receipt=await saved.json();
   expect(receipt.mask_digest).toBe(digest(Buffer.from((await frame(center)).mask,"base64")));
   expect((await frame(center+1)).mask).toBe(neighborInitial.mask);
+  await page.reload();
 
   const propagate=page.waitForResponse(r=>r.url().endsWith("/corrections/preview"));
   await action("预览后一邻片").click();

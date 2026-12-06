@@ -23,6 +23,9 @@ interface EditProps {
 function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh,history,historyError,onReopen,onLock}:EditProps) {
   const [box,setBox]=useState<Box|null>(neighbor?.box ?? null);
   const initialBoxes=useMemo(()=>draftBoxes(frame,query),[frame,query.label_value]);
+  const scope=typeof frame.coverage==="object" && frame.coverage && "scope" in frame.coverage ? frame.coverage.scope : null;
+  const coverageText=scope==="volume"?"整卷推理":scope==="roi" ?
+    (initialBoxes.length?`本片本类有 ${initialBoxes.length} 个初稿选框`:"本片本类尚无初稿覆盖"):"";
   const [boxIndex,setBoxIndex]=useState(0);
   const [intent,setIntent]=useState<Intent>(neighbor?.intent ?? "add");
   const [mode,setMode]=useState<"local"|"vision">("local");
@@ -99,7 +102,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       if(response.base_revision!==frame.revision)throw new Error("预览对应的修订已变化，请刷新当前修订。");
       const candidates=response.regions.map(r=>decodeRegion(r,frame.width,frame.height));
       setPreview(response);setRegions(candidates);
-      setSelected(candidates.filter(r=>r.add.some(Boolean)||r.remove.some(Boolean)).map(r=>r.region_id));
+      setSelected(candidates.filter(r=>r.status==="suggested" && (r.add.some(Boolean)||r.remove.some(Boolean))).map(r=>r.region_id));
       setNotice(response.degraded_reason || response.run_mode.includes("fallback")?"视觉复核已降级，请查看实际工具回执。":"预览已生成，可以逐区选择或用画笔调整。");
     } catch(e) {if(mounted.current && generation.current===id) {setError(message(e)+" 当前框已保留。");if(e instanceof ApiError && e.status===409)setStale(true);}}
     finally {if(mounted.current && generation.current===id)setBusy("");}
@@ -191,7 +194,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       })}>回退到所选修订</button></details>
   </div><aside className="editor-tools imaging-controls">
     <h2>{readonly?"已完成的标注":"单框纠错"}</h2>
-    <p className="small">修订 r{frame.revision} · {frame.width} × {frame.height} 像素{frame.coverage!=null?" · 覆盖 "+describe(frame.coverage):""}</p>
+    <p className="small">修订 r{frame.revision} · {frame.width} × {frame.height} 像素{coverageText && " · "+coverageText}</p>
     {readonly?<button className="btn btn-primary" disabled={!!busy} onClick={()=>action("reopen",async()=>{
       const result=await api.post<{label_version_id:Version}>(versionPath+"/reopen",{request_id:requestId("reopen/"+query.label_version_id)});
       if(mounted.current)onReopen(result.label_version_id);})}>继续修改 · 派生草稿</button>:<>
@@ -220,6 +223,8 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       {preview && <><ImagingEvidence preview={preview} regions={regions} selected={selected} disabled={blocked||stale}
         onToggle={id=>setSelected(ids=>ids.includes(id)?ids.filter(i=>i!==id):[...ids,id])} onFocus={setFocus}/>
         <div className="imaging-actions"><button className="btn" disabled={blocked||stale} onClick={()=>{setSelected([]);setBrush(new Uint8Array(frame.saved.length));}}>全部保持原样</button>
+          {regions.some(r=>r.status==="needs_review") && <button className="btn" disabled={blocked||stale}
+            onClick={()=>setSelected(regions.filter(r=>r.add.some(Boolean)||r.remove.some(Boolean)).map(r=>r.region_id))}>预览全部可修改区域</button>}
           {(["brush","eraser"] as const).map(v=><button className="btn" key={v} aria-pressed={tool===v} disabled={blocked||stale}
             onClick={()=>{setTool(v);setComparison("step");setShowMask(true);}}>{v==="brush"?"画笔补入":"画笔擦除"}</button>)}</div>
         {(tool==="brush" || tool==="eraser") && <label className="field">笔刷直径 · {brushSize} px<input type="range" min={1} max={30} value={brushSize} onChange={e=>setBrushSize(+e.target.value)}/></label>}
@@ -293,6 +298,11 @@ export default function ImagingEditor({task,run,initial,onOpen}:{task:ImagingTas
     setNeighbor(nextNeighbor ?? null);
     setLocation({plane:next.plane,slice_index:next.slice_index,label_value:next.label_value});
   }
+  const lastEdit=history.find(r=>r.propagatable && r.plane===location.plane &&
+    r.slice_index===frame?.slice_index && r.label_value===location.label_value);
+  const restoredSource:SavedSource|null=lastEdit?.edit_id && lastEdit?.box && lastEdit.intent ?
+    {id:lastEdit.edit_id,box:lastEdit.box,intent:lastEdit.intent,index:lastEdit.slice_index,
+      plane:lastEdit.plane,label:lastEdit.label_value}:null;
   return <div className="guided-editor imaging-page"><header className="editor-heading"><div><span className="eyebrow">{task.modality} · {task.name}</span>
     <h1>{run.case_id}</h1><p>{run.method_id} · 标注版本 #{run.label_version_id}</p></div><Link className="btn" to="/annotation?tab=records">返回我的标注</Link></header>
     <div className="imaging-fields imaging-context"><label className="field">切面<select aria-label="切面" disabled={locked} value={location.plane} onChange={e=>navigate({...location,plane:e.target.value,slice_index:undefined})}>
@@ -308,9 +318,9 @@ export default function ImagingEditor({task,run,initial,onOpen}:{task:ImagingTas
     </details>}
     {result.error && <div className="guide-error" role="alert">{result.error} <button className="btn" onClick={()=>setReload(v=>v+1)}>重新读取</button></div>}
     {frame ? <fieldset className="imaging-frame-state" disabled={!result.frame}><EditSlice key={where} query={query} frame={frame} onNavigate={navigate}
-      history={history} historyError={historyError} neighbor={neighbor} lastSource={source} onLock={setLocked}
+      history={history} historyError={historyError} neighbor={neighbor} lastSource={restoredSource ?? source} onLock={setLocked}
       onSaved={(saved,next)=>{setSource(saved);setNeighbor(null);setReload(v=>v+1);if(next)navigate({...location,slice_index:frame.slice_index+1});}}
-      onRefresh={()=>setReload(v=>v+1)} onReopen={id=>onOpen({...run,label_version_id:id},{...location,slice_index:frame.slice_index})}/></fieldset>
+      onRefresh={()=>{setSource(null);setHistory([]);setReload(v=>v+1);}} onReopen={id=>onOpen({...run,label_version_id:id},{...location,slice_index:frame.slice_index})}/></fieldset>
       : !result.error && <p role="status">正在读取切片和轮廓…</p>}
   </div>;
 }
