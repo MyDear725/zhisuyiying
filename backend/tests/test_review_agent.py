@@ -122,7 +122,7 @@ def test_prior_recomputes_cut_and_unknown_coverage_is_neutral():
     neighbor["valid_mask"] = np.zeros_like(labels, bool)
     unknown = propose(c, f)
     np.testing.assert_equal(unpack(unknown, labels.shape,"add_mask"),without_cut)
-    assert unknown["tool_receipts"][0]["prior_ids"] == []
+    assert "adjacent_saved_label" not in unknown["tool_receipts"][0]["prior_ids"]
 
 
 def test_kidney_relation_requires_two_verified_observations():
@@ -184,3 +184,23 @@ def test_editable_space_has_no_reference_dependencies():
     c["score"] = c["reference"] = f["ground_truth"] = ForbiddenReference()
     assert propose(c,f)["regions"]
 
+
+def test_task_policy_changes_a_cut_on_identical_images():
+    c,f = specimen("add")
+    f["labels"][17:27,34:45] = 0
+    f["image"][18:25,34:45] = 108
+    paired = [propose({**c,"task_rules_enabled":enabled},f) for enabled in (True,False)]
+    cuts = [unpack(out,f["image"].shape,"add_mask") for out in paired]
+    assert np.count_nonzero(cuts[0] != cuts[1]) == 77
+    assert "heart_draft_distance" in paired[0]["tool_receipts"][0]["prior_ids"]
+
+    mask = np.zeros((44,50),np.int16)
+    mask[12:32,12:35] = 1
+    image = mask.astype(np.float32)*100
+    image[12:32,29:35] = 45
+    c.update(task_id="msd_task06_lung",modality="CT",intent="remove",box=[22,9,38,34])
+    f = dict(image=image,labels=mask,spacing=[1,1],neighbors=[dict(offset=1,image=image,labels=np.zeros_like(mask))])
+    paired = [propose({**c,"task_rules_enabled":enabled},f) for enabled in (True,False)]
+    cuts = [unpack(out,mask.shape,"remove_mask") for out in paired]
+    assert not cuts[0].any() and cuts[1].sum() == 120
+    assert "lung_neighbor_absence_guard" in paired[0]["tool_receipts"][0]["prior_ids"]

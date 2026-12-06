@@ -189,7 +189,7 @@ def propose(context: dict, images: dict, knowledge=None, provider=None) -> dict:
                "prior_comparison":"not_run","reshape_band_mm":BAND_MM}
     task = context.get("task") or {}
     fields = ("task_id", "label_value", "intent", "modality", "protocol_version", "knowledge_enabled",
-              "use_priors", "priors_enabled", "orientation_verified", "verified_bilateral_localization")
+              "use_priors", "priors_enabled", "task_rules_enabled", "orientation_verified", "verified_bilateral_localization")
     task_context = {key: context.get(key, task.get(key)) for key in fields if key in context or key in task}
     entries = retrieve(task_context,knowledge)
     priors = build_priors(task_context,entries,neighbors,images,crop,img.shape,spacing)
@@ -237,4 +237,3 @@ def propose(context: dict, images: dict, knowledge=None, provider=None) -> dict:
     receipt["elapsed_ms"] = round(1000*(perf_counter()-started),1)
     review_vision(out,context,image,old,neighbors,provider)
     return out
-

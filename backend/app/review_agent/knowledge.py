@@ -43,6 +43,18 @@ def build_priors(context, entries, neighbors, images, crop, shape, spacing):
     fg_cost = np.zeros(shape,dtype=float)
     bg_cost = np.zeros(shape,dtype=float)
     fields = {}
+    reports = []
+    target = (_target_at_crop(context, images, crop))
+    rules = {i['source_id'] for i in entries} if context.get('task_rules_enabled', True) else set()
+    if 'msd-heart' in rules and context['intent'] in ('add', 'reshape'):
+        if target.any():
+            distance = ndi.distance_transform_edt(~target, sampling=spacing)
+            penalty = 0.18 * np.clip(distance-2.0, 0, 6.0)
+            fg_cost += penalty
+            fields['heart_draft_distance'] = penalty > 0
+        reports.append({'prior_id':'heart_draft_distance','source_id':'msd-heart',
+                        'status':'available' if target.any() else 'missing_draft_target',
+                        'implementation':'project_heuristic','free_distance_mm':2.,'maximum_cost':1.08})
     if neighbors:
         # Local continuity is an engineering prior using a saved segmentation.
         # Unknown coverage contributes zero weight; it never becomes a negative vote.
@@ -50,17 +62,24 @@ def build_priors(context, entries, neighbors, images, crop, shape, spacing):
         bg_penalty = np.zeros(shape,dtype=float)
         counts = np.zeros(shape,dtype=float)
         for n in neighbors:
-            known, target = n["valid"][crop], n["mask"][crop]
+            known, adjacent_target = n["valid"][crop], n["mask"][crop]
             counts += known
-            fg_penalty += known & ~target
-            bg_penalty += known & target
+            fg_penalty += known & ~adjacent_target
+            bg_penalty += known & adjacent_target
         denom = np.maximum(counts,1)
+        if 'msd-lung' in rules and context['intent'] in ('remove','reshape'):
+            guarded = (fg_penalty > 0) & target
+            fg_penalty[guarded] = 0
+            if guarded.any():
+                fields['lung_neighbor_absence_guard'] = guarded
+            reports.append({'prior_id':'lung_neighbor_absence_guard','source_id':'msd-lung',
+                            'status':'available' if guarded.any() else 'no_known_adjacent_absence',
+                            'implementation':'project_heuristic','affected_pixels':int(guarded.sum())})
         fg_cost += 0.9*fg_penalty/denom
         bg_cost += 0.9*bg_penalty/denom
         if counts.any():
             fields["adjacent_saved_label"] = abs(fg_penalty - bg_penalty) > 0
-    reports = []
-    if any(item["source_id"]=="amos-kidney-sides" for item in entries):
+    if 'amos-kidney-sides' in rules:
         trusted = (context.get("verified_bilateral_localization") is True
                    and context.get("orientation_verified") is True)
         if trusted and "trusted_target_mask" in images and "trusted_contralateral_mask" in images:
@@ -80,3 +99,8 @@ def build_priors(context, entries, neighbors, images, crop, shape, spacing):
                 enabled=context.get("use_priors",context.get("priors_enabled",True)) is not False,
                 fields=fields, reports=reports)
 
+
+def _target_at_crop(context, images, crop):
+    if 'target_mask' in images:
+        return np.asarray(images['target_mask'],dtype=bool)[crop]
+    return np.asarray(images['labels'])[crop] == context['label_value']

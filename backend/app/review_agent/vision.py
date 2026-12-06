@@ -190,4 +190,3 @@ def review_vision(out, context, image, old, neighbors, provider):
                    provider_type="injected" if provider else "configured_http",
                    model="injected" if provider else config[1], image_only_nonce_verified=True,
                    view_sha256={name:hashlib.sha256(base64.b64decode(uri.split(",",1)[1])).hexdigest() for name,uri in views})
-

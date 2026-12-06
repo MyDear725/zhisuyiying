@@ -153,4 +153,3 @@ def solve_roi(image, mask, intent, task_priors, seeds, spacing):
                 energy=energy, conflict=conflict,
                 foreground_median=float(centers[1]),background_median=float(centers[0]),
                 foreground_samples=int(fg_values.size),background_samples=int(bg_values.size))
-
