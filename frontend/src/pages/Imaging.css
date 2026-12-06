@@ -55,3 +55,10 @@
 @media(max-width:1050px){.imaging-start-grid,.imaging-edit-grid{grid-template-columns:minmax(0,1.25fr) minmax(255px,1fr)}}
 @media(max-width:800px){.imaging-start-grid,.imaging-edit-grid{grid-template-columns:minmax(0,1fr)}.imaging-context{position:static}.imaging-fields{gap:8px}.imaging-stage .viewer-canvas-wrap{height:clamp(260px,45vh,420px)!important}.imaging-setup,.imaging-comparison,.imaging-history{padding:14px}.imaging-methods .start-annotation{width:auto}}
 @media(max-width:450px){.imaging-setup .imaging-fields{grid-template-columns:1fr}.imaging-legend{gap:8px}.imaging-page .editor-heading{align-items:flex-start}.imaging-stage .image-stage-top button{padding:5px}.imaging-prompts,.imaging-region{padding:10px}}
+
+.imaging-command {display:grid;gap:8px;background:#f4f8f4;padding:12px;border-radius:10px}
+.imaging-command input {min-width:0}
+.imaging-command .btn {justify-self:start}
+.imaging-command p {font-size:13px;line-height:1.6}
+
+.imaging-legend span:nth-child(5) {color:#c9a7ff}

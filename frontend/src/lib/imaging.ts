@@ -81,7 +81,7 @@ export function message(err: unknown): string {
 export function describe(value: unknown): string {
   if (value == null) return "";
   if (Array.isArray(value)) return value.map(describe).filter(Boolean).join("、");
-  if (typeof value === "object") return Object.entries(value).map(([k,v]) => k + " " + describe(v)).join(" · ");
+  if (typeof value === "object") return Object.entries(value).filter(([k])=>!k.endsWith("_mask")).map(([k,v]) => k + " " + describe(v)).join(" · ");
   return String(value);
 }
 
@@ -136,4 +136,22 @@ export function patch(mask: Uint8Array, width: number, value: number) {
   const bytes = new Uint8Array((x1-x0)*(y1-y0));
   for (let y=y0; y<y1; y++) for (let x=x0; x<x1; x++) bytes[(y-y0)*(x1-x0)+x-x0] = mask[y*width+x] === value ? 1 : 0;
   return {bbox:[x0,y0,x1,y1], mask:bytesToB64(bytes)};
+}
+
+export function priorComparison(preview: Preview | null, frame: LoadedFrame) {
+  if(!Array.isArray(preview?.tool_receipts))return null;
+  const receipt=preview.tool_receipts.find(item=>item?.tool==="graph_cut" && item.status==="succeeded");
+  if(!receipt || !Number.isInteger(receipt.with_without_prior_pixels))return null;
+  const changed=new Uint8Array(frame.saved.length);
+  if(receipt.with_without_prior_pixels===0)return {changed,count:0};
+  const patch=receipt.prior_comparison_patch;
+  if(!patch || !Array.isArray(patch.bbox) || patch.bbox.length!==4 || !patch.bbox.every(Number.isInteger) || typeof patch.changed_mask!=="string")return null;
+  const [x0,y0,x1,y1]=patch.bbox;
+  if(x0<0 || y0<0 || x1>frame.width || y1>frame.height || x1<=x0 || y1<=y0)return null;
+  let bytes:Uint8Array;
+  try{bytes=b64ToBytes(patch.changed_mask);}catch{return null;}
+  if(bytes.length!==(x1-x0)*(y1-y0))return null;
+  let i=0;
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++,i++)if(bytes[i])changed[y*frame.width+x]=4;
+  return {changed,count:receipt.with_without_prior_pixels as number};
 }

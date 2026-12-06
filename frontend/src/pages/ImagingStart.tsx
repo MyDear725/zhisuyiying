@@ -76,9 +76,9 @@ function MethodPicker({task,item,onOpen}:{task:ImagingTask;item:ImagingCase;onOp
       }}/> : <div className="imaging-placeholder" role="status">{frameError || "正在读取原始影像…"}</div>}
       {frameError && <button className="btn" onClick={()=>setReload(v=>v+1)}>重新读取影像</button>}</div>
     <section className="editor-tools imaging-methods"><h2>生成分割初稿</h2>
-      <div className="imaging-fields"><label className="field">切面<select disabled={busy} value={location.plane} onChange={e=>change({...location,plane:e.target.value,slice_index:undefined})}>
+      <div className="imaging-fields"><label className="field">切面<select aria-label="切面" disabled={busy} value={location.plane} onChange={e=>change({...location,plane:e.target.value,slice_index:undefined})}>
         {Object.entries(planes).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
-        <label className="field">目标类别<select disabled={busy} value={location.label_value} onChange={e=>change({...location,label_value:Number(e.target.value)})}>
+        <label className="field">目标类别<select aria-label="目标类别" disabled={busy} value={location.label_value} onChange={e=>change({...location,label_value:Number(e.target.value)})}>
         {Object.entries(task.labels).filter(([v])=>Number(v)>0).map(([v,n])=><option key={v} value={v}>{v} · {n}</option>)}</select></label></div>
       <fieldset className="imaging-options"><legend>分割方法</legend>{methods.map(m=><label key={m.method_id}>
         <input type="radio" name="seg-method" disabled={busy||!m.available} checked={m.method_id===methodId} onChange={()=>{setMethodId(m.method_id);setTool("box");}}/>
@@ -120,9 +120,9 @@ export default function ImagingStart({catalog,requested,onOpen,onCatalog}:{catal
   return <div className="page guided-page imaging-page"><header className="guided-heading"><span className="eyebrow">智溯医影 · 标注工作区</span>
     <h1>选择目标影像</h1><p>选择标注任务，打开库内 CT 或 MRI，也可以导入自己的三维 NIfTI。</p></header>
     <section className="panel imaging-setup"><div className="imaging-fields">
-      <label className="field">标注任务<select disabled={busy} value={taskId} onChange={e=>{setTaskId(e.target.value);setCaseId("");setFile(null);setFileKey(v=>v+1);setError("");}}>
+      <label className="field">标注任务<select aria-label="标注任务" disabled={busy} value={taskId} onChange={e=>{setTaskId(e.target.value);setCaseId("");setFile(null);setFileKey(v=>v+1);setError("");}}>
         {catalog.tasks.map(t=><option value={t.task_id} key={t.task_id}>{t.name} · {t.modality}</option>)}</select></label>
-      <label className="field">选择病例<select disabled={busy||!cases.length} value={item?.case_id ?? ""} onChange={e=>setCaseId(e.target.value)}>
+      <label className="field">选择病例<select aria-label="选择病例" disabled={busy||!cases.length} value={item?.case_id ?? ""} onChange={e=>setCaseId(e.target.value)}>
         {!cases.length && <option value="">尚无病例</option>}{cases.map(c=><option key={c.case_id} value={c.case_id}>{c.name || c.case_id}</option>)}</select></label></div>
       {task && <details className="imaging-import" open={!cases.length || undefined}><summary>导入目标影像</summary><div className="imaging-actions">
         <label>目标 CT / MRI <input key={fileKey} type="file" disabled={busy} accept=".nii,.nii.gz" onChange={e=>setFile(e.target.files?.[0] ?? null)}/></label>
