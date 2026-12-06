@@ -81,8 +81,8 @@ CORRECTION_TOOLS = {
 PREVIEW_TOOLS = {
     "check_anatomy": "按项目皮层灰度和邻片规则复核当前未保存的标签22增删，标出可能需要人工复查的位置，不自动保存",
     "explain_knowledge": "解释当前选中的复核区域的实际局部灰度、邻片支持和需要检查的像素",
-    "review_cortex": "用原框和一个配准参考、当前皮层边界、MRI 灰度和邻片复核 OASIS 标签 22。展示建议和分歧。",
-    "explain_region": "读取当前高亮区域的灰度、邻片和配准参考三项依据，解释待确认原因",
+    "review_cortex": "用原框、当前皮层边界、MRI 灰度和邻片复核 OASIS 标签 22。",
+    "explain_region": "读取当前高亮区域的灰度与邻片依据，解释待确认原因",
     "include_region": "仅在用户明确要求补入当前高亮区域时，加入待保存预览",
     "keep_region": "仅在用户明确要求保持当前高亮区原轮廓时，跳过这一区",
     "neighbor_forward": "把最近接受的修正带到后一片生成预览",
@@ -108,7 +108,6 @@ TOOLS = {
     "start_bijros": "对已选OASIS病例运行Bi-JROS整例分割并打开工作台",
     "start_medsam": "打开已选病例，等待用户框选后运行MedSAM",
     "start_reference": "对已选病例运行传统参考迁移并打开工作台",
-    "start_atlas_transfer": "使用已选择的一例参考影像和标签，在本地配准到目标脑 MRI 并打开候选",
 }
 
 
@@ -125,7 +124,7 @@ def available_classes(context):
 
 def allowed_tools(context):
     if context.get("stage") == "atlas":
-        return ["start_atlas_transfer"] if context.get("inputs_ready") else []
+        return []
     if context.get("stage") == "choose":
         return ["start_bijros", "start_medsam", "start_reference"]
     if context.get("finished"):
@@ -159,12 +158,7 @@ def advise(message, assistant_id, context=None):
     context = context or {}
     action = command_action(message)
     if context.get("stage") == "atlas":
-        if not context.get("inputs_ready"):
-            return {"reply":"请先选择一份参考 MRI 和它的标签，再选择或上传另一例目标 MRI。文件备齐且模型可用后，就能开始分割。", "uses_llm":False}
-        if action == "select_box" or message.strip() in ("按样例分割", "按参考标签分割"):
-            action = "start_atlas_transfer"
-        elif assistant_id == "local":
-            return {"reply":"输入已备齐。说“按样例分割”即可开始配准，完成后可以逐类检查。", "uses_llm":False}
+        return {"reply":"样本配准入口已退役，请打开多器官工作台并选择目标影像。", "uses_llm":False}
     arguments = {}
     if not any(w in message for w in ("不要", "别", "不想", "不用", "怎么", "如何", "为什么", "吗")):
         if re.fullmatch(r"\s*(?:请)?帮我(?:画|分割|勾画)(?:这例|这个|当前)?(?:脑影像|影像|病例)?[吧呗。！]?\s*", message):
@@ -196,8 +190,6 @@ def advise(message, assistant_id, context=None):
                 r"(?:这里(?:的)?轮廓向外多包了一小块[，,]?)?(?:请)?(?:帮我)?(?:只)?把多出来的部分去掉[。！!]?", message.strip()):
             action = "correct_remove"
 
-    if context.get("stage") == "atlas" and action == "select_box":
-        action = "start_atlas_transfer"
     if context.get("stage") == "choose" and action == "select_box":
         # Real readiness, not the client's claim, determines the recommendation.
         if context.get("dataset_id") == "oasis_local" and bi_jros.status()["configured"]:

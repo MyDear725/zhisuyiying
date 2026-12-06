@@ -1,6 +1,5 @@
 """Local OASIS/Bi-JROS cortical ribbon review. Inputs are MRI and predictions only."""
 import json
-from functools import lru_cache
 
 import numpy as np
 from scipy.ndimage import distance_transform_edt, label as connected_components, maximum_filter
@@ -126,45 +125,9 @@ def knowledge_preview(conn, lv_id, index, body):
                      "method": "cortex_intensity_neighbor_v1"}
 
 
-def file_version(path):
-    stat = path.stat()
-    return path, stat.st_mtime_ns, stat.st_size
-
-
-@lru_cache(maxsize=4)
-def registered_cortex(target_version, reference_version, model_versions):
-    # The labelled support and MRI-only target cross the inference boundary separately.
-    with np.load(target_version[0], allow_pickle=False) as target, np.load(reference_version[0], allow_pickle=False) as ref:
-        if "label" not in ref:
-            raise ValueError("参考病例缺少配对标签")
-        image, support, labels = target["image"], ref["image"], ref["label"]
-        target_grid = json.loads(str(target["meta"]))["canonical_affine"]
-        support_grid = json.loads(str(ref["meta"]))["canonical_affine"]
-        if (labels.shape != support.shape or image.shape != support.shape or not np.allclose(target_grid, support_grid)
-                or 22 not in labels or not np.isin(np.unique(labels), bi_jros.LABELS).all()):
-            raise ValueError("参考病例的空间网格或标签不匹配")
-        if np.array_equal(image, support):
-            raise ValueError("目标与参考为同一影像")
-        warped, _ = bi_jros.predict(image, support=(support, labels))
-    return warped == 22
-
-
 def reference_slice(conn, case_id, plane, index):
-    paths = bi_jros.paths()
-    rows = conn.execute("SELECT case_id FROM cases WHERE dataset_id='oasis_local' AND split='reference' ORDER BY case_id")
-    def subject(key):
-        return key.split("_MR", 1)[0]
-    ref_id = next((r[0] for r in rows if subject(r[0]) != subject(case_id)), None)
-    if not ref_id:
-        return None, {"available": False, "reason": "参考库中没有可用于这个病例的独立标注样例。"}
-    try:
-        versions = tuple(file_version(p) for p in (paths[2], paths[1]/"models.py", paths[1]/"layers.py"))
-        registered = registered_cortex(file_version(resolve_case_path(case_id)),
-                                      file_version(resolve_case_path(ref_id)), versions)
-    except (OSError, KeyError, ValueError, svc.ServiceError) as exc:
-        reason = exc.message if isinstance(exc, svc.ServiceError) and exc.status == 409 else "参考影像、标签或配准模型暂不可用"
-        return None, {"available": False, "case_id": ref_id, "reason": reason}
-    return extract_slice(registered, plane, index), {"available": True, "case_id": ref_id}
+    """Legacy call sites can inspect their saved results without registering an atlas."""
+    return None, {"available": False, "reason": "当前复核使用本片灰度和相邻轮廓。"}
 
 
 def compare_evidence(image, current, neighbors, added, atlas, source, *, strong_disputes=False):

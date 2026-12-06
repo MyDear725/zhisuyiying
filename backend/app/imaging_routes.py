@@ -1,0 +1,517 @@
+"""Multi-organ annotation API. Only the scoring endpoint has access to reference labels."""
+
+import json
+import threading
+import time
+from typing import Literal
+
+import numpy as np
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, UploadFile
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from . import db, imaging_workspace as ws
+from .imaging import PLANES, decode_mask, encode_mask, n_slices, extract_slice, normalize_intensity
+from .services import ServiceError
+from .store import load_image_case
+
+Plane = Literal["axial", "coronal", "sagittal"]
+_engine_lock = threading.Lock()
+
+
+class Run(BaseModel):
+    case_id: str
+    task_id: str
+    method_id: str
+    prompt: dict = Field(default_factory=dict)
+    request_id: str = Field(min_length=1, max_length=128)
+
+
+class Preview(BaseModel):
+    case_id: str
+    task_id: str
+    label_version_id: int
+    expected_revision: int = Field(ge=0)
+    plane: Plane
+    slice_index: int = Field(ge=0)
+    label_value: int = Field(gt=0)
+    box: list[int] = Field(min_length=4, max_length=4)
+    intent: Literal["add", "remove", "reshape"]
+    mode: Literal["local", "vision"] = "local"
+    consent_external: bool = False
+    source_edit_id: str | None = None
+
+
+def task_for(task_id):
+    from .method_registry import tasks
+
+    found = next((t for t in tasks() if t["task_id"] == task_id), None)
+    if found is None:
+        ws.fail(422, "未知影像任务")
+    return found
+
+
+def case_task(conn, case_id, task_id):
+    task = task_for(task_id)
+    row = conn.execute("SELECT dataset_id FROM cases WHERE case_id=?", (case_id,)).fetchone()
+    if not row:
+        ws.fail(404, "病例不存在")
+    if row[0] not in task["compatible_datasets"]:
+        ws.fail(422, "病例与所选数据任务不一致")
+    return task
+
+
+def check_value(task, value):
+    if int(value) <= 0 or str(value) not in {str(k) for k in task["labels"]}:
+        ws.fail(422, "类别不属于当前任务")
+
+
+def scope_mask(coverage, case, plane, index, value):
+    hw = case.slice_hw(plane)
+    targets = coverage.get("target_ids")
+    if targets is not None and value not in targets:
+        return np.zeros(hw, bool)
+    if coverage.get("scope") in ("volume", "full", "full_volume"):
+        return np.ones(hw, bool)
+    # Crop coverage is defined in canonical volume space even if viewed in another plane.
+    regions = coverage.get("regions", [])
+    if not regions:
+        return np.zeros(hw, bool)
+    source = coverage.get("plane", plane)
+    if source == plane:
+        mask = np.zeros(hw, bool)
+        for item in regions:
+            if item["label_value"] == value and item["slice_index"] == index:
+                x, y, r, b = item["box"]
+                mask[y:b, x:r] = True
+        return mask
+    from .imaging import insert_slice
+
+    native = np.zeros(case.image.shape, bool)
+    for item in regions:
+        if item["label_value"] == value:
+            k = item["slice_index"]
+            layer = extract_slice(native, source, k)
+            x, y, r, b = item["box"]
+            layer[y:b, x:r] = True
+            insert_slice(native, source, k, layer)
+    return extract_slice(native, plane, index)
+
+
+def original_arrays(conn, v):
+    while v["parent_id"]:
+        v = ws.version(conn, v["parent_id"])
+    return ws.volume(conn, v["id"], 0)
+
+
+def confirmed_area(conn, version, plane, index, value, shape):
+    """Only actually edited voxels are observations beyond a model's declared ROI."""
+    area = np.zeros(shape, bool)
+    rows = conn.execute(
+        """SELECT delta FROM imaging_history WHERE version_id=? AND plane=?
+                      AND slice_index=? AND label_value=? AND action='edit'
+                      AND revision > COALESCE((SELECT MAX(revision) FROM imaging_history
+                           WHERE version_id=? AND action='restore'),-1)""",
+        (version, plane, index, value, version),
+    )
+    for row in rows:
+        patch = json.loads(row[0])
+        x, y, r, b = patch["bbox"]
+        for key in ("add_mask", "remove_mask"):
+            area[y:b, x:r] |= decode_mask(patch[key], b - y, r - x).astype(bool)
+    return area
+
+
+def bilateral_anchors(case, version, plane, index, value, labels):
+    """Enable the renal side prior only with two explicitly named, still-valid seed marks."""
+    if version["task_id"] not in ("amos_ct", "amos_mri") or value not in (2, 3):
+        return {}
+    coverage = json.loads(version["coverage"])
+    if (
+        plane not in ("axial", "coronal")
+        or plane != coverage.get("plane")
+        or index not in coverage.get("slice_indices", [])
+    ):
+        return {}
+    spec = PLANES[plane]
+    affine = np.asarray(case.meta["canonical_affine"])
+    anchors = {k: np.zeros(labels.shape, bool) for k in (2, 3)}
+    physical_x = {2: [], 3: []}
+    for seed in json.loads(version["metadata"]).get("seeds", []):
+        k = seed["label_value"]
+        if k not in anchors or seed.get("seed_source", {}).get("foreground") != "user":
+            continue
+        for x, y in seed["foreground_points"]:
+            if labels[y, x] != k:
+                continue
+            voxel = np.ones(4)
+            voxel[spec.fixed_axis] = index
+            voxel[spec.col_axis] = labels.shape[1] - 1 - x if spec.col_flip else x
+            voxel[spec.row_axis] = labels.shape[0] - 1 - y if spec.row_flip else y
+            physical_x[k].append(float(affine[0] @ voxel))
+            anchors[k][y, x] = True
+    if not all(physical_x.values()) or min(physical_x[2]) <= max(physical_x[3]):
+        return {}
+    return {"trusted_target_mask": anchors[value], "trusted_contralateral_mask": anchors[5 - value]}
+
+
+def run_status(conn, rid):
+    row = conn.execute("SELECT * FROM imaging_versions WHERE run_id=?", (rid,)).fetchone()
+    if row:
+        return ws.run_record(row)
+    job = conn.execute("SELECT * FROM imaging_jobs WHERE run_id=?", (rid,)).fetchone()
+    if not job:
+        ws.fail(404, "分割任务不存在")
+    status = job["status"]
+    reason = job["reason"]
+    if status in ("queued", "running") and time.time() - job["started"] > 7200:
+        status, reason = "failed", "运行已中断或超时，可重新提交"
+    return {"run_id": rid, "status": status, "reason": reason, "detail": reason}
+
+
+def execute(settings, body, sig):
+    from .method_registry import run_method
+
+    conn = db.connect(settings.db_path)
+    try:
+        with _engine_lock:
+            with ws.write(conn):
+                conn.execute(
+                    "UPDATE imaging_jobs SET status='running', started=? WHERE run_id=?",
+                    (time.time(), body.request_id),
+                )
+            task = case_task(conn, body.case_id, body.task_id)
+            prompt = body.prompt.copy()
+            if prompt.get("seed_xy") and not prompt.get("foreground_points"):
+                prompt["foreground_points"] = [prompt["seed_xy"]]
+            result = run_method(body.case_id, body.task_id, body.method_id, prompt, conn, settings)
+            ws.new_run(
+                conn,
+                body.request_id,
+                body.case_id,
+                body.task_id,
+                body.method_id,
+                prompt.get("plane") or task["plane"],
+                result["volume"],
+                result["coverage"],
+                result["metadata"],
+                sig,
+            )
+            with ws.write(conn):
+                conn.execute(
+                    "UPDATE imaging_jobs SET status='succeeded' WHERE run_id=?", (body.request_id,)
+                )
+    except Exception as exc:
+        conn.rollback()
+        msg = (
+            exc.message
+            if isinstance(exc, ServiceError)
+            else str(exc)
+            if isinstance(exc, ValueError)
+            else "执行分割失败，请检查模型运行环境"
+        )
+        with ws.write(conn):
+            conn.execute(
+                "UPDATE imaging_jobs SET status='failed',reason=? WHERE run_id=?",
+                (msg[:500], body.request_id),
+            )
+    finally:
+        conn.close()
+
+
+def mount(admin, conn_dep, settings_dep):
+    router = APIRouter()
+
+    @router.get("/imaging/tasks")
+    def catalog(conn=Depends(conn_dep)):
+        from .method_registry import tasks
+
+        entries = tasks()
+        cases = [
+            {
+                "case_id": r[0],
+                "name": r[2] if r[0].startswith("target_") else r[0],
+                "task_id": t["task_id"],
+            }
+            for r in conn.execute("SELECT case_id,dataset_id,image_file FROM cases ORDER BY case_id")
+            for t in entries
+            if r[1] in t["compatible_datasets"]
+        ]
+        runs = [
+            ws.run_record(r) for r in conn.execute("SELECT * FROM imaging_versions ORDER BY id DESC")
+        ]
+        return {"tasks": entries, "cases": cases, "runs": runs}
+
+    @router.post("/cases/import-target")
+    def upload(
+        task_id: str = Form(...),
+        image: UploadFile = File(...),
+        conn=Depends(conn_dep),
+        settings=Depends(settings_dep),
+    ):
+        from .method_registry import import_target
+
+        return import_target(image, task_id, conn, settings)
+
+    @router.get("/methods")
+    def methods(case_id: str, task_id: str, conn=Depends(conn_dep), settings=Depends(settings_dep)):
+        from .method_registry import list_methods
+
+        case_task(conn, case_id, task_id)
+        return {"methods": list_methods(case_id, task_id, conn, settings)}
+
+    @router.post("/segmentation/runs")
+    def start(
+        body: Run,
+        background_tasks: BackgroundTasks,
+        conn=Depends(conn_dep),
+        settings=Depends(settings_dep),
+    ):
+        from .method_registry import list_methods
+
+        sig = ws.signature(body.model_dump())
+        case_task(conn, body.case_id, body.task_id)
+        with ws.write(conn):
+            job = conn.execute(
+                "SELECT signature FROM imaging_jobs WHERE run_id=?", (body.request_id,)
+            ).fetchone()
+            if job:
+                if job[0] != sig:
+                    ws.fail(409, "请求 ID 已用于其他输入")
+                return run_status(conn, body.request_id)
+            method = next(
+                (
+                    m
+                    for m in list_methods(body.case_id, body.task_id, conn, settings)
+                    if m["method_id"] == body.method_id
+                ),
+                None,
+            )
+            if not method or not method["available"]:
+                ws.fail(422, (method or {}).get("reason") or "该方法不适用")
+            conn.execute(
+                "INSERT INTO imaging_jobs VALUES(?,?,?,?,'')",
+                (body.request_id, sig, "queued", time.time()),
+            )
+        background_tasks.add_task(execute, settings, body, sig)
+        return {"run_id": body.request_id, "status": "queued"}
+
+    @router.get("/segmentation/runs/{run_id}")
+    def status(run_id: str, conn=Depends(conn_dep)):
+        return run_status(conn, run_id)
+
+    @router.get("/imaging/frame")
+    def frame(
+        case_id: str,
+        task_id: str,
+        plane: Plane | None = None,
+        slice_index: int | None = None,
+        label_version_id: int | None = None,
+        label_value: int | None = None,
+        conn=Depends(conn_dep),
+    ):
+        task = case_task(conn, case_id, task_id)
+        case = load_image_case(case_id)
+        v = ws.version(conn, label_version_id) if label_version_id is not None else None
+        if v and (v["case_id"], v["task_id"]) != (case_id, task_id):
+            ws.fail(422, "选中版本与病例不一致")
+        resume = (
+            conn.execute(
+                """SELECT plane,slice_index,label_value FROM imaging_history WHERE version_id=?
+                   AND slice_index IS NOT NULL ORDER BY revision DESC LIMIT 1""",
+                (label_version_id,),
+            ).fetchone()
+            if v
+            else None
+        )
+        plane = plane or (resume and resume["plane"]) or (v and v["plane"]) or task["plane"]
+        total = n_slices(case.image.shape, plane)
+        coverage = json.loads(v["coverage"]) if v else {"scope": "none"}
+        roi = next(iter(coverage.get("regions", [])), {}) if coverage.get("plane") == plane else {}
+        index = (
+            slice_index
+            if slice_index is not None
+            else resume["slice_index"]
+            if resume and resume["plane"] == plane
+            else roi.get("slice_index", total // 2)
+        )
+        value = (
+            label_value
+            or (resume and resume["label_value"])
+            or roi.get("label_value")
+            or next(int(k) for k in task["labels"] if int(k) > 0)
+        )
+        check_value(task, value)
+        sl = case.image_slice(plane, index)
+        lo, hi = case.meta.get("p_low"), case.meta.get("p_high")
+        if lo is None or hi is None or hi <= lo:
+            lo, hi = np.percentile(sl, [1, 99])
+        gray = np.rint(normalize_intensity(sl, float(lo), float(hi)) * 255).astype(np.uint8)
+        mask = np.zeros(sl.shape, bool)
+        protected = initial = mask
+        if v:
+            arrays = ws.volume(conn, v["id"], v["revision"])
+            _, mask, protected = ws.planes(arrays, plane, index, value)
+            initial = (
+                ws.planes(original_arrays(conn, v), plane, index, value)[1]
+                if v["revision"] or v["parent_id"]
+                else mask
+            )
+        return {
+            "width": sl.shape[1],
+            "height": sl.shape[0],
+            "image": encode_mask(gray),
+            "mask": encode_mask(mask),
+            "protected_mask": encode_mask(protected),
+            "initial_mask": encode_mask(initial),
+            "labels": task["labels"],
+            "label_value": value,
+            "plane": plane,
+            "slice_index": index,
+            "total": total,
+            "revision": v["revision"] if v else 0,
+            "completed": bool(v and v["completed"]),
+            "coverage": coverage,
+            "orientation": case.orientation(plane),
+            "spacing": case.spacing2d(plane),
+        }
+
+    @router.post("/corrections/preview")
+    def preview(body: Preview, conn=Depends(conn_dep)):
+        from .review_agent import propose
+
+        task = case_task(conn, body.case_id, body.task_id)
+        check_value(task, body.label_value)
+        v = ws.version(conn, body.label_version_id)
+        if (v["case_id"], v["task_id"]) != (body.case_id, body.task_id):
+            ws.fail(422, "任务和标注版本不匹配")
+        ws.writable(v, body.expected_revision)
+        case = load_image_case(body.case_id)
+        pl, i, val = body.plane, body.slice_index, body.label_value
+        im = case.image_slice(pl, i)
+        ws.rect(body.box, im.shape)
+        arrays = ws.volume(conn, v["id"], v["revision"])
+        coverage = json.loads(v["coverage"])
+        labels, mask, protected = ws.planes(arrays, pl, i, val)
+
+        def known(k):
+            measured = scope_mask(coverage, case, pl, k, val)
+            if not measured.all():
+                measured |= confirmed_area(conn, v["id"], pl, k, val, im.shape)
+            return measured
+
+        neighbors = []
+        for k in (i - 1, i + 1):
+            if 0 <= k < n_slices(case.image.shape, pl):
+                ns, nt, _ = ws.planes(arrays, pl, k, val)
+                neighbors.append(
+                    {
+                        "image": case.image_slice(pl, k),
+                        "labels": ns,
+                        "target_mask": nt,
+                        "valid_mask": known(k),
+                        "offset": k - i,
+                    }
+                )
+        ctx = body.model_dump()
+        ctx.update(
+            task=task,
+            modality=task["modality"],
+            protocol=task["protocol"],
+            consent=body.consent_external,
+        )
+        if body.source_edit_id:
+            src = conn.execute(
+                "SELECT * FROM imaging_history WHERE edit_id=?", (body.source_edit_id,)
+            ).fetchone()
+            if (
+                not src
+                or src["version_id"] != v["id"]
+                or src["plane"] != pl
+                or src["label_value"] != val
+                or abs(i - src["slice_index"]) != 1
+                or not src["delta"]
+            ):
+                ws.fail(422, "仅可传播本版本同类的相邻片已保存修改")
+            if conn.execute(
+                "SELECT 1 FROM imaging_history WHERE version_id=? AND revision>? AND (action='restore' OR (plane=? AND slice_index=? AND label_value=?))",
+                (v["id"], src["revision"], pl, src["slice_index"], val),
+            ).fetchone():
+                ws.fail(409, "来源修改已被更新，请重新选择")
+            ctx["source_delta"] = json.loads(src["delta"]) | {"source_edit_id": body.source_edit_id}
+        images = {
+            "image": im,
+            "labels": labels,
+            "target_mask": mask,
+            "protected_mask": protected,
+            "neighbors": neighbors,
+            "spacing": case.spacing2d(pl),
+            "valid_mask": np.ones(im.shape, bool),
+            "label_coverage": known(i),
+        }
+        anchors = bilateral_anchors(case, v, pl, i, val, labels)
+        if anchors:
+            ctx.update(verified_bilateral_localization=True, orientation_verified=True)
+            images.update(anchors)
+        proposed = propose(ctx, images)
+        return ws.remember(conn, body.model_dump(), proposed)
+
+    @router.post("/corrections/score")
+    def score(body: dict, conn=Depends(conn_dep), settings=Depends(settings_dep)):
+        from .imaging_evaluation import score as evaluate
+
+        edit = ws.compose(conn, body)
+        v, ctx = edit["row"], edit["ctx"]
+        task = case_task(conn, v["case_id"], v["task_id"])
+        case = load_image_case(v["case_id"])
+        plane, index, value = ctx["plane"], ctx["slice_index"], ctx["label_value"]
+        initial = ws.planes(original_arrays(conn, v), plane, index, value)[1]
+        valid = scope_mask(json.loads(v["coverage"]), case, plane, index, value)
+        return evaluate(
+            settings,
+            case,
+            task,
+            v,
+            plane,
+            index,
+            value,
+            (initial, edit["before_mask"], edit["after_mask"]),
+            valid,
+            edit["mask_digest"],
+        )
+
+    @router.post("/corrections/accept")
+    def accept(body: dict, conn=Depends(conn_dep)):
+        return ws.accept(conn, body)
+
+    @router.get("/imaging/versions/{vid}/history")
+    def history(vid: int, conn=Depends(conn_dep)):
+        return {"history": ws.history(conn, vid)}
+
+    @router.get("/imaging/versions/{vid}/export")
+    def export(vid: int, conn=Depends(conn_dep)):
+        from .imaging_export import export_revision
+
+        v = ws.version(conn, vid)
+        payload = export_revision(conn, v, load_image_case(v["case_id"]), task_for(v["task_id"]))
+        return Response(
+            payload,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="annotation-{vid}-r{v["revision"]}.zip"'
+            },
+        )
+
+    @router.post("/imaging/versions/{vid}/restore")
+    def restore(vid: int, body: dict, conn=Depends(conn_dep)):
+        return ws.restore(conn, vid, body)
+
+    @router.post("/imaging/versions/{vid}/finish")
+    def finish(vid: int, body: dict = Body(default_factory=dict), conn=Depends(conn_dep)):
+        return ws.finish(conn, vid, body.get("expected_revision"))
+
+    @router.post("/imaging/versions/{vid}/reopen")
+    def reopen(vid: int, body: dict, conn=Depends(conn_dep)):
+        return ws.reopen(conn, vid, body)
+
+    admin.include_router(router)

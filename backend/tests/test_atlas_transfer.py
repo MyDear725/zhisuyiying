@@ -35,7 +35,7 @@ def test_assistant_requires_support_before_running():
     for ready in (False, True):
         ctx = {"stage": "atlas", "inputs_ready": ready}
         reply = assistant.advise("帮我画", "local", ctx)
-        assert reply.get("action") == ("start_atlas_transfer" if ready else None)
+        assert reply.get("action") is None and "退役" in reply["reply"]
     assert "start_atlas_transfer" not in assistant.allowed_tools({"stage": "edit", "method": "medsam"})
     assert assistant.available_classes({"method":"bi_jros_atlas", "label_values":[0, 207]}) == [207]
 

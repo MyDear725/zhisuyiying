@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from . import db as dbm
 from . import services as svc
-from . import atlas_transfer
+from . import imaging_routes
 from .config import Settings, get_settings, load_dataset_config
 from .imaging import PLANE_ZH
 
@@ -28,7 +28,7 @@ class BodySizeLimit:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        limit = atlas_transfer.BODY_LIMIT if scope.get("path") == atlas_transfer.ENDPOINT and scope.get("method") == "POST" else self.max_bytes
+        limit = 513 * 1024**2 if scope.get("path") == "/api/admin/cases/import-target" and scope.get("method") == "POST" else self.max_bytes
         for k, v in scope.get("headers", []):
             if k == b"content-length" and v.isdigit() and int(v) > limit:
                 return await self._reject(send, int(v), limit)
@@ -433,7 +433,8 @@ def a_reject(lv_id: int, body: NoteIn, conn=Depends(conn_dep)):
 @admin.get("/assistant/capabilities")
 def assistant_capabilities():
     from .assistant import capabilities
-    return capabilities()
+    from .review_agent.vision import capabilities as visual_capabilities
+    return capabilities() | visual_capabilities()
 
 
 @admin.get("/assistant/cases")
@@ -519,12 +520,8 @@ def assistant_start(body: AssistantStartIn, conn=Depends(conn_dep), settings: Se
 
 
 @admin.post("/assistant/atlas-transfer")
-def atlas_start(reference: UploadFile = File(...), reference_labels: UploadFile = File(...),
-                target: UploadFile | None = File(None), case_id: str | None = Form(None),
-                request_id: str = Form(..., min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_-]+$"),
-                conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
-    return atlas_transfer.transfer(conn, settings, reference, reference_labels, target, case_id, request_id)
-
+def atlas_start():
+    raise HTTPException(410, "样本配准入口已退役，请使用单影像多器官工作台。")
 
 @admin.post("/assistant/observe")
 def assistant_observe(body: ToolReceiptIn):
@@ -637,17 +634,18 @@ def label_export(lv_id: int, conn=Depends(conn_dep), settings: Settings = Depend
     return Response(export_label(conn, settings, lv_id), media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="annotation-{lv_id}.zip"'})
 
+imaging_routes.mount(admin, conn_dep, settings_dep)
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title="智溯医影 API", version=APP_VERSION,
                   description="医学影像标注与训练工作台（演示用途，非临床诊断）。" + ROLE_NOTE)
     app.state.settings = settings
-    if settings.db_path.is_file():  # 旧版数据库自动补充多数据集字段（幂等）
-        _c = dbm.connect(settings.db_path)
-        try:
-            dbm.init_schema(_c)
-        finally:
-            _c.close()
+    connection = dbm.connect(settings.db_path)
+    try:
+        dbm.init_schema(connection)
+    finally:
+        connection.close()
 
     @app.exception_handler(svc.ServiceError)
     async def _svc_err(_: Request, exc: svc.ServiceError):
@@ -668,7 +666,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/health")
     def health():
         ok = settings.db_path.is_file() and settings.report_path.is_file()
-        return {"status": "ok" if ok else "data_not_initialized", "db": str(settings.db_path.name)}
+        return {"status": "ok" if ok else "data_not_initialized", "imaging_workspace": "ready",
+                "learning_data_initialized": ok, "db": str(settings.db_path.name)}
 
     app.include_router(api)
     app.include_router(admin)

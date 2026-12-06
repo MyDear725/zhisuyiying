@@ -85,6 +85,11 @@ def _config():
                  for suffix in ("BASE_URL","MODEL","API_KEY"))
 
 
+def capabilities():
+    url,model,_ = _config()
+    return {"vision_configured":bool(url and model),"vision_model":model}
+
+
 def _remote(payload, config):
     url,model,key = config
     headers = {"Authorization":"Bearer "+key} if key else {}
