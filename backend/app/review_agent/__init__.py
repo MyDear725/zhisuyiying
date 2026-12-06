@@ -181,7 +181,7 @@ def propose(context: dict, images: dict, knowledge=None, provider=None) -> dict:
     editable[area] = True
     neighbors = _neighbors(images.get("neighbors",[]),image.shape,label)
     seeds = {"editable":editable,"protected":protected[crop]}
-    for src,dst,default in (("valid_mask","valid",True),("locked_mask","locked",False),
+    for src,dst,default in (("valid_mask","valid",True),("label_coverage","label_coverage",True),("locked_mask","locked",False),
                             ("foreground_seeds","foreground",False),("background_seeds","background",False)):
         seeds[dst] = _mask(images.get(src),image.shape,default)[crop]
     delta = context.get("source_delta")
@@ -208,6 +208,14 @@ def propose(context: dict, images: dict, knowledge=None, provider=None) -> dict:
             samples = [n["image"][crop][n["mask"][crop]&n["valid"][crop]&seeds["add_hint"]] for n in neighbors]
             if samples:
                 seeds["neighbor_fg_samples"] = np.concatenate(samples)
+            bg_samples = []
+            for n in neighbors:
+                target = n['mask'][crop]
+                if target.any():
+                    outside = ndi.distance_transform_edt(~target,sampling=spacing) >= 3.0
+                    bg_samples.append(n['image'][crop][outside & n['valid'][crop]])
+            if bg_samples:
+                seeds['neighbor_bg_samples'] = np.concatenate(bg_samples)
     if context.get("source_edit_id") and delta is None:
         result = {"reason":"缺少相邻片已保存的修改，无法定位传播位置。"}
     else:
@@ -228,6 +236,7 @@ def propose(context: dict, images: dict, knowledge=None, provider=None) -> dict:
         receipt.update(status="succeeded",prior_comparison="solved_twice" if priors["active"] else "identical_objectives",
                        prior_enabled=priors["enabled"],prior_ids=list(priors["fields"]),with_without_prior_pixels=different,
                        foreground_samples=result["foreground_samples"],background_samples=result["background_samples"],
+                       foreground_source=result['foreground_source'],background_source=result['background_source'],
                        with_prior_changed_pixels=int(np.count_nonzero(result["with_prior"] != base)),
                        without_prior_changed_pixels=int(np.count_nonzero(result["without_prior"] != base)))
         actionable = any(r["added_pixels"] or r["removed_pixels"] for r in out["regions"])

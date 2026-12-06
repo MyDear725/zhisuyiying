@@ -204,3 +204,15 @@ def test_task_policy_changes_a_cut_on_identical_images():
     cuts = [unpack(out,mask.shape,"remove_mask") for out in paired]
     assert not cuts[0].any() and cuts[1].sum() == 120
     assert "lung_neighbor_absence_guard" in paired[0]["tool_receipts"][0]["prior_ids"]
+
+
+def test_unprocessed_labels_never_supply_background_samples():
+    c,f = specimen('add')
+    f['label_coverage'] = f['labels'] != 0
+    assert propose(c,f)['status']=='abstained'
+    neighbor = dict(image=f['image'].copy(),labels=f['labels'].copy(),offset=-1)
+    delta = neighbor['labels'] != 0
+    c['source_delta'] = dict(source_edit_id='saved',add_mask=delta)
+    f.update(labels=np.zeros_like(f['labels']),label_coverage=np.zeros_like(delta),neighbors=[neighbor])
+    out = propose(c,f)
+    assert out['regions'] and out['tool_receipts'][0]['background_source']=='adjacent_saved_draft'

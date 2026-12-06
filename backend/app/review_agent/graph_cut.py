@@ -97,12 +97,19 @@ def solve_roi(image, mask, intent, task_priors, seeds, spacing):
     old_distance = ndi.distance_transform_edt(old, sampling=spacing) if old.any() else np.zeros(old.shape)
     outer_distance = (ndi.distance_transform_edt(~old, sampling=spacing)
                       if old.any() else np.full(old.shape,np.inf))
-    fg_stable = old & valid & ~protected & (old_distance >= min(2.0, np.max(old_distance)))
-    bg_stable = ~old & valid & ~protected & (outer_distance >= 3.0)
+    sampled = valid & seeds.get('label_coverage', True)
+    fg_stable = old & sampled & ~protected & (old_distance >= min(2.0, np.max(old_distance)))
+    bg_stable = ~old & sampled & ~protected & (outer_distance >= 3.0)
     fg_values = image[fg_seed] if fg_seed.sum() >= 3 else image[fg_stable]
+    fg_source = 'current_draft'
+    bg_source = 'current_draft'
     if fg_values.size < 3:
         fg_values = np.asarray(seeds.get("neighbor_fg_samples", []))
+        fg_source = 'adjacent_saved_draft'
     bg_values = image[bg_seed] if bg_seed.sum() >= 3 else image[bg_stable]
+    if bg_values.size < 3:
+        bg_values = np.asarray(seeds.get('neighbor_bg_samples', []))
+        bg_source = 'adjacent_saved_draft'
     if fg_values.size < 3 or bg_values.size < 3:
         return {"reason":"当前框附近缺少足够的目标或背景外观样本。"}
     centers = np.array([np.median(bg_values), np.median(fg_values)])
@@ -152,4 +159,5 @@ def solve_roi(image, mask, intent, task_priors, seeds, spacing):
     return dict(candidate=candidate, with_prior=with_prior, without_prior=without,
                 energy=energy, conflict=conflict,
                 foreground_median=float(centers[1]),background_median=float(centers[0]),
-                foreground_samples=int(fg_values.size),background_samples=int(bg_values.size))
+                foreground_samples=int(fg_values.size),background_samples=int(bg_values.size),
+                foreground_source=fg_source,background_source=bg_source)
