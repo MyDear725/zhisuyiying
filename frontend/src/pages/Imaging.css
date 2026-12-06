@@ -62,3 +62,7 @@
 .imaging-command p {font-size:13px;line-height:1.6}
 
 .imaging-legend span:nth-child(5) {color:#c9a7ff}
+
+.imaging-region-queue ul {padding:0;margin:8px 0 0;list-style:none}
+.imaging-region-queue li {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #dedbd3}
+.imaging-region-queue small {display:block}

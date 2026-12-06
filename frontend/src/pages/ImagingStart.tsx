@@ -10,6 +10,8 @@ function coverageText(value:unknown) {
   return describe(value);
 }
 
+interface SeedRegion {label_value:number;box:Box;foreground_points?:Point[]}
+
 export type OpenVersion = (run: ImagingRun, location?: SliceKey)=>void;
 
 function MethodPicker({task,item,onOpen}:{task:ImagingTask;item:ImagingCase;onOpen:OpenVersion}) {
@@ -22,6 +24,7 @@ function MethodPicker({task,item,onOpen}:{task:ImagingTask;item:ImagingCase;onOp
   const {frame,error:frameError}=useFrame(query,reload);
   const [box,setBox]=useState<Box|null>(null);
   const [seed,setSeed]=useState<Point|null>(null);
+  const [regions,setRegions]=useState<SeedRegion[]>([]);
   const [tool,setTool]=useState<"box"|"point"|"pan">("box");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -41,11 +44,23 @@ function MethodPicker({task,item,onOpen}:{task:ImagingTask;item:ImagingCase;onOp
   const requiresSeed=/seed|foreground.point|种子/i.test(requirements);
   const seeded=method?.method_id==="seeded_region_growing" || requiresSeed;
   const needsBox=seeded || /\bbox\b|bbox|矩形/i.test(requirements);
-  function change(next:SliceKey) {setLocation(next);setBox(null);setSeed(null);setTool("box");}
+  const multi=seeded && ["traditional","传统"].includes(method?.family ?? "") && Object.keys(task.labels).filter(id=>Number(id)>0).length>1;
+  const draft:SeedRegion|null=box ? {label_value:location.label_value,box,...(seed?{foreground_points:[seed]}:{})} : null;
+  const combined=draft ? [...regions.filter(r=>r.label_value!==draft.label_value),draft] : regions;
+  const promptReady=!needsBox || ((!!draft || (multi && regions.length>0)) && (!requiresSeed || !draft || !!seed));
+  function change(next:SliceKey) {
+    if(next.plane!==location.plane || next.slice_index!==location.slice_index)setRegions([]);
+    setLocation(next);setBox(null);setSeed(null);setTool("box");
+  }
+  function addRegion() {
+    if(!draft || (requiresSeed && !seed))return;
+    setRegions(combined);setBox(null);setSeed(null);setTool("box");
+  }
   async function start() {
     if (locked.current || !method || !frame) return;
     locked.current=true;setBusy(true);setError("");setStatus("正在生成初稿…");
-    const prompt=needsBox || seeded ? {...location,slice_index:frame.slice_index,box,seed_xy:seed} : {};
+    const prompt=multi && regions.length ? {plane:location.plane,slice_index:frame.slice_index,regions:combined}
+      : needsBox ? {...location,slice_index:frame.slice_index,box,seed_xy:seed} : {};
     const args={case_id:item.case_id,task_id:task.task_id,method_id:method.method_id,prompt};
     const key=JSON.stringify(args);
     if (runRetry.current?.key!==key) runRetry.current={key,id:crypto.randomUUID()};
@@ -63,7 +78,8 @@ function MethodPicker({task,item,onOpen}:{task:ImagingTask;item:ImagingCase;onOp
       }
       if(!active.current)return;
       if(run.status==="failed" || run.label_version_id==null) {runRetry.current=null;throw new Error(run.reason || run.detail || run.error || "本次推理未生成初稿。");}
-      onOpen({...run,task_id:task.task_id,case_id:item.case_id,method_id:method.method_id},{...location,slice_index:frame.slice_index});
+      const openLabel=multi && regions.length && !combined.some(r=>r.label_value===location.label_value)?combined[0].label_value:location.label_value;
+      onOpen({...run,task_id:task.task_id,case_id:item.case_id,method_id:method.method_id},{...location,label_value:openLabel,slice_index:frame.slice_index});
     } catch(e) {if(active.current){setError(message(e));setStatus("");}}
     finally {locked.current=false;if(active.current)setBusy(false);}
   }
@@ -81,17 +97,25 @@ function MethodPicker({task,item,onOpen}:{task:ImagingTask;item:ImagingCase;onOp
         <label className="field">目标类别<select aria-label="目标类别" disabled={busy} value={location.label_value} onChange={e=>change({...location,label_value:Number(e.target.value)})}>
         {Object.entries(task.labels).filter(([v])=>Number(v)>0).map(([v,n])=><option key={v} value={v}>{v} · {n}</option>)}</select></label></div>
       <fieldset className="imaging-options"><legend>分割方法</legend>{methods.map(m=><label key={m.method_id}>
-        <input type="radio" name="seg-method" disabled={busy||!m.available} checked={m.method_id===methodId} onChange={()=>{setMethodId(m.method_id);setTool("box");}}/>
+        <input type="radio" name="seg-method" disabled={busy||!m.available} checked={m.method_id===methodId} onChange={()=>{setMethodId(m.method_id);setTool("box");setRegions([]);setBox(null);setSeed(null);}}/>
         <span><strong>{m.name || m.method_id}</strong><small>{[(m.family==="traditional"?"传统方法":m.family==="supervised"?"全监督预训练":m.family),coverageText(m.coverage),m.target_ids?.length?"标签 "+m.target_ids.join("、"):""].filter(Boolean).join(" · ")}</small>
           {m.reason && <small>{m.reason}</small>}</span></label>)}
         {methods.length===0 && <p>尚未载入可用方法。</p>}</fieldset>
-      {needsBox && <div className="imaging-prompts"><p>{!box?"在当前切片拖框，圈住要分割的目标。":seeded&&!seed?"可在框内点一个确定属于目标的像素，再生成初稿。":"提示已就绪，可运行分割或重新标记。"}</p>
+      {needsBox && <div className="imaging-prompts"><p>{!box?(regions.length?"本片已加入 "+regions.length+" 个类别。可以运行初稿，也可切换类别继续标记。":"在当前切片拖框，圈住要分割的目标。"):seeded&&!seed?"可在框内点一个确定属于目标的像素，再生成初稿。":"提示已就绪，可运行分割或重新标记。"}</p>
         <div className="imaging-actions"><button className="btn" aria-pressed={tool==="box"} disabled={busy} onClick={()=>setTool("box")}>绘制提示框</button>
           {seeded && <button className="btn" aria-pressed={tool==="point"} disabled={busy||!box} onClick={()=>setTool("point")}>前景种子点</button>}</div>
         <small>{box && "框 "+box.join(", ")} {seed && " · 种子 "+seed.join(", ")}</small></div>}
+      {multi && <div className="imaging-region-queue">
+        <button className="btn" disabled={busy||!draft||(requiresSeed&&!seed)} onClick={addRegion}>加入此类选框/种子</button>
+        {regions.length>0 && <ul aria-label="已加入的类别">{regions.map(region=><li key={region.label_value}>
+          <span><strong>{region.label_value} · {task.labels[region.label_value]}</strong>
+          <small>框 [{region.box.join(", ")}) · {region.foreground_points?"种子 "+region.foreground_points[0].join(", "):"使用框中心种子"}</small></span>
+          <button type="button" className="btn" disabled={busy} aria-label={"移除类别 "+region.label_value} onClick={()=>setRegions(rows=>rows.filter(row=>row.label_value!==region.label_value))}>移除</button>
+        </li>)}</ul>}
+      </div>}
       {error && <p role="alert" className="guide-error">{error} <button type="button" onClick={()=>setReload(v=>v+1)}>重新加载</button></p>}
       {status && <p role="status">{status}</p>}
-      <button className="btn btn-primary start-annotation" disabled={busy||!frame||!method?.available||(needsBox&&!box)||(requiresSeed&&!seed)} onClick={start}>生成分割初稿</button>
+      <button className="btn btn-primary start-annotation" disabled={busy||!frame||!method?.available||!promptReady} onClick={start}>生成分割初稿</button>
     </section></div>;
 }
 
@@ -111,9 +135,10 @@ export default function ImagingStart({catalog,requested,onOpen,onCatalog}:{catal
     setBusy(true);setError("");
     try {
       const form=new FormData();form.append("task_id",task.task_id);form.append("image",file);
-      const result=await api.form<ImagingCase>(base+"/cases/import-target",form);
-      const imported={...result,task_id:task.task_id,name:result.name || file.name};
-      onCatalog({...catalog,cases:[...catalog.cases.filter(c=>!(c.case_id===result.case_id&&c.task_id===task.task_id)),imported]});
+      const result=await api.form<ImagingCase & {available_tasks?:string[]}>(base+"/cases/import-target",form);
+      const compatible=[...new Set([task.task_id,...(result.available_tasks ?? [])])];
+      const imported=compatible.map(id=>({case_id:result.case_id,task_id:id,name:result.name || file.name}));
+      onCatalog({...catalog,cases:[...catalog.cases.filter(c=>c.case_id!==result.case_id),...imported]});
       setCaseId(result.case_id);setFile(null);setFileKey(v=>v+1);
     }catch(e){setError(message(e));}finally{setBusy(false);}
   }

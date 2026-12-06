@@ -14,10 +14,7 @@ async function drawBox(page:Page,x0:number,y0:number,x1:number,y1:number) {
   await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:8});await page.mouse.up();
 }
 
-test("real MSD MRI import, region review, independent neighbor acceptance, restore and export",async({page},info)=>{
-  test.skip(!existsSync(imagePath),"Set E2E_HIPPOCAMPUS_MRI to MSD hippocampus_001.nii.gz on the isolated test server.");
-  test.setTimeout(120_000);
-  const errors:string[]=[];page.on("pageerror",err=>errors.push(err.message));
+async function openHippocampus(page:Page) {
   const action=(name:string)=>page.getByRole("button",{name,exact:true});
   await page.goto("/annotation");
   await page.getByLabel("标注任务").selectOption("msd_task04_hippocampus");
@@ -32,6 +29,15 @@ test("real MSD MRI import, region review, independent neighbor acceptance, resto
   await page.getByLabel("切面",{exact:true}).selectOption("sagittal");
   await page.getByLabel("目标类别").selectOption("1");
   await page.getByRole("radio",{name:/区域生长/}).check();
+  return case_id as string;
+}
+
+test("real MSD MRI import, region review, independent neighbor acceptance, restore and export",async({page},info)=>{
+  test.skip(!existsSync(imagePath),"Set E2E_HIPPOCAMPUS_MRI to MSD hippocampus_001.nii.gz on the isolated test server.");
+  test.setTimeout(120_000);
+  const errors:string[]=[];page.on("pageerror",err=>errors.push(err.message));
+  const action=(name:string)=>page.getByRole("button",{name,exact:true});
+  const case_id=await openHippocampus(page);
   await drawBox(page,17,25,25,33);
   const seed=await toClient(page,21,29);await page.mouse.click(seed.x,seed.y);
   await action("生成分割初稿").click();
@@ -106,4 +112,56 @@ test("real MSD MRI import, region review, independent neighbor acceptance, resto
   writeFileSync(info.outputPath("receipts.json"),report);
   await info.attach("receipts",{contentType:"application/json",body:report});
   expect(errors).toEqual([]);
+});
+
+test("multi-class MRI sends one region and manual seed per class and clears queued prompts on slice changes",async({page},info)=>{
+  test.skip(!existsSync(imagePath),"Requires the registered real hippocampus_001.nii.gz fixture.");
+  const caseId=await openHippocampus(page);
+  const action=(name:string)=>page.getByRole("button",{name,exact:true});
+  const queue=page.getByRole("list",{name:"已加入的类别"});
+  async function mark(label:string,box:[number,number,number,number],x:number,y:number){
+    await page.getByLabel("目标类别").selectOption(label);
+    await action("绘制提示框").click();
+    await drawBox(page,...box);
+    const point=await toClient(page,x,y);await page.mouse.click(point.x,point.y);
+    await action("加入此类选框/种子").click();
+    await expect(action("移除类别 "+label)).toBeVisible();
+  }
+  await mark("1",[17,25,25,33],21,29);
+  await action("下一片").click();
+  await expect(queue).toHaveCount(0);
+  await action("上一片").click();
+  await mark("1",[17,25,25,33],21,29);
+  await mark("2",[27,9,36,17],33,14);
+  await action("移除类别 2").click();
+  await expect(queue.getByRole("listitem")).toHaveCount(1);
+  await mark("2",[27,9,36,17],33,14);
+  const start=page.waitForRequest(req=>req.method()==="POST"&&req.url().endsWith("/segmentation/runs"));
+  await action("生成分割初稿").click();
+  const prompt=(await start).postDataJSON().prompt;
+  expect(prompt).toEqual({plane:"sagittal",slice_index:17,regions:[
+    {label_value:1,box:[17,25,25,33],foreground_points:[[21,29]]},
+    {label_value:2,box:[27,9,36,17],foreground_points:[[33,14]]}]});
+  await expect(page.getByRole("heading",{name:"单框纠错"})).toBeVisible();
+  const version=new URL(page.url()).searchParams.get("imaging_version")!;
+  const counts=[];
+  for(const [label,x,y] of [[1,21,29],[2,33,14]]){
+    const response=await page.request.get("/api/admin/imaging/frame",{headers:TEACHER,params:{
+      case_id:caseId,task_id:"msd_task04_hippocampus",plane:"sagittal",slice_index:17,label_value:label,label_version_id:version}});
+    expect(response.ok()).toBeTruthy();
+    const f=await response.json();
+    const bytes=Buffer.from(f.mask,"base64");
+    expect(bytes[y*f.width+x]).toBe(1);counts.push(bytes.reduce((sum,n)=>sum+n,0));
+    expect(f.coverage.target_ids).toEqual([1,2]);
+  }
+  await page.getByLabel("复核方式").selectOption("vision");
+  const reused=page.waitForRequest(req=>req.method()==="POST"&&req.url().endsWith("/corrections/preview"));
+  await action("用初稿的框复核").click();
+  expect((await reused).postDataJSON()).toMatchObject({box:[27,9,36,17],slice_index:17,label_value:2,mode:"local",consent_external:false});
+  await page.getByLabel("修正类别").selectOption("1");
+  const firstClass=page.waitForRequest(req=>req.method()==="POST"&&req.url().endsWith("/corrections/preview"));
+  await action("用初稿的框复核").click();
+  expect((await firstClass).postDataJSON()).toMatchObject({box:[17,25,25,33],slice_index:17,label_value:1});
+  await action("下一片").click();await expect(action("用初稿的框复核")).toHaveCount(0);
+  writeFileSync(info.outputPath("multiclass.json"),JSON.stringify({case_id:caseId,version,prompt,counts},null,2));
 });

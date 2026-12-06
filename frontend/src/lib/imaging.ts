@@ -12,6 +12,7 @@ export interface ImagingTask {
 export interface ImagingCase { case_id: string; task_id: string; name: string }
 export interface ImagingRun {
   run_id: string; case_id: string; task_id: string; method_id: string; label_version_id: Version;
+  metadata?:{run_mode?:string; elapsed_seconds?:number; geometry?:{orig_shape?:number[]; shape?:number[]; spacing_mm?:number[]}; weights_source?:string; checkpoint_sha256?:string};
   completed?: boolean; status?: string; error?: string; reason?:string; detail?:string; plane?:string; resume_slice?: number; resume_class?: number; resume_plane?: string;
 }
 export interface Catalog { tasks: ImagingTask[]; cases: ImagingCase[]; runs: ImagingRun[] }
@@ -154,4 +155,19 @@ export function priorComparison(preview: Preview | null, frame: LoadedFrame) {
   let i=0;
   for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++,i++)if(bytes[i])changed[y*frame.width+x]=4;
   return {changed,count:receipt.with_without_prior_pixels as number};
+}
+
+export function draftBoxes(frame:LoadedFrame,query:FrameQuery):Box[] {
+  const coverage=frame.coverage;
+  if(!coverage || typeof coverage!=="object" || !("regions" in coverage) || !Array.isArray(coverage.regions))return [];
+  const sourcePlane="plane" in coverage ? coverage.plane : undefined;
+  const bounds:Box[]=[];
+  for(const region of coverage.regions){
+    if(!region || (region.plane ?? sourcePlane)!==frame.plane || region.slice_index!==frame.slice_index || region.label_value!==query.label_value)continue;
+    const box=region.box;
+    if(!Array.isArray(box) || box.length!==4 || !box.every(Number.isInteger))continue;
+    const [x,y,r,b]=box;
+    if(x>=0 && y>=0 && r<=frame.width && b<=frame.height && r>x && b>y)bounds.push([x,y,r,b]);
+  }
+  return bounds;
 }

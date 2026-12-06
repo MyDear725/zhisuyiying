@@ -68,5 +68,24 @@ test("zoomed and panned review keeps its original box after 410 and ignores a la
   release!();await late;
   await expect(page.getByRole("heading",{name:"逐处建议"})).toHaveCount(0);
   expect(seen[2].intent).toBe("add");
+  await page.getByLabel("复核方式").selectOption("vision");
+  const consent=page.getByRole("checkbox",{name:/同意将本次脱敏切片/});
+  await consent.check();await canvas.scrollIntoViewIfNeeded();
+  const c=await toClient(page,10,10),d=await toClient(page,35,30);
+  await page.mouse.move(c.x,c.y);await page.mouse.down();await page.mouse.move(d.x,d.y,{steps:4});await page.mouse.up();
+  await expect.poll(()=>previewCount).toBe(4);
+  expect(seen[3]).toMatchObject({mode:"vision",consent_external:true});
+  await expect(consent).not.toBeChecked();await expect(action("复用此框重新预览")).toBeDisabled();
   expect(saveCount).toBe(0);
+});
+
+test("settings scopes the text assistant to historical annotations",async({page})=>{
+  await page.route("**/api/admin/assistant/capabilities",route=>route.fulfill({json:{
+    vision_model:"test-vision",vision_configured:true,assistants:[{id:"local",name:"历史助手",available:true,description:"文字引导"}],engines:[]}}));
+  await page.goto("/assistant");
+  await expect(page.getByText("服务端模型 · test-vision")).toBeVisible();
+  await expect(page.getByRole("link",{name:"选择任务与病例"})).toBeVisible();
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await page.getByText("历史标注的文字助手与工具",{exact:true}).click();
+  await expect(page.getByRole("radio",{name:/历史助手/})).toBeVisible();
 });

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError, getRole } from "../lib/api";
-import { base, compose, decodeRegion, describe, intents, message, patch, planes, priorComparison, type Box, type DecodedRegion,
+import { base, compose, decodeRegion, describe, draftBoxes, intents, message, patch, planes, priorComparison, type Box, type DecodedRegion,
   type FrameQuery, type HistoryItem, type ImagingRun, type ImagingTask, type Intent, type LoadedFrame, type Preview,
   type Score, type SliceKey, type Version } from "../lib/imaging";
 import { ImagingFrame, useFrame } from "../components/ImagingFrame";
@@ -22,6 +22,8 @@ interface EditProps {
 }
 function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh,history,historyError,onReopen,onLock}:EditProps) {
   const [box,setBox]=useState<Box|null>(neighbor?.box ?? null);
+  const initialBoxes=useMemo(()=>draftBoxes(frame,query),[frame,query.label_value]);
+  const [boxIndex,setBoxIndex]=useState(0);
   const [intent,setIntent]=useState<Intent>(neighbor?.intent ?? "add");
   const [mode,setMode]=useState<"local"|"vision">("local");
   const [instruction,setInstruction]=useState("");
@@ -83,12 +85,15 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
   }
   // A navigation or a new box invalidates all outstanding preview and score results.
   async function propose(roi:Box,action:Intent,source?:string,reviewMode=mode) {
+    const approved=reviewMode==="vision" && consent;
+    if(reviewMode==="vision" && !approved){setNotice("请先勾选本次发送同意。");return;}
+    if(approved)setConsent(false);
     const id=++generation.current;
     setError("");setNotice("");setBusy("preview");setPreview(null);setSelected([]);setRegions([]);setFocus("");
     setBrush(new Uint8Array(frame.saved.length));setEvaluation({key:""});setComparison("step");setStale(false);
     try {
       const response=await api.post<Preview>(base+"/corrections/preview",{...query,slice_index:frame.slice_index,
-        expected_revision:frame.revision,box:roi,intent:action,mode:reviewMode,consent_external:reviewMode==="vision" && consent,
+        expected_revision:frame.revision,box:roi,intent:action,mode:reviewMode,consent_external:approved,
         ...(source ? {source_edit_id:source}: {})});
       if(!mounted.current || generation.current!==id)return;
       if(response.base_revision!==frame.revision)throw new Error("预览对应的修订已变化，请刷新当前修订。");
@@ -166,7 +171,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
   return <div className="imaging-edit-grid"><div>
     <ImagingFrame frame={frame} query={query} onSlice={i=>onNavigate({...query,slice_index:i})} navLocked={mutation.current}
       tool={comparison==="step"?tool:"pan"} box={box} focus={regions.find(r=>r.region_id===focus)?.bbox}
-      disabled={blocked || stale || (mode==="vision" && !consent)} brushSize={brushSize}
+      disabled={blocked || stale || (tool==="box" && mode==="vision" && !consent)} brushSize={brushSize}
       mask={comparison==="initial"?frame.saved:scratch} showMask={showMask} overlays={overlay}
       onBox={b=>{setBox(b);void propose(b,intent);}} onStrokeEnd={strokeEnd} onStrokeCancel={()=>scratch.set(composed.mask)}>
       <div className="imaging-legend"><span>◯ 当前类别</span><span>＋ 新增</span><span>− 删除</span><span>◇ 保护冲突</span>{comparison==="prior" && <span>◇ 先验差异 {prior?.count} 像素</span>}</div>
@@ -201,6 +206,13 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
         <option value="local">本地图割与知识复核</option><option value="vision">外部视觉复核</option></select></label>
       {mode==="vision" && <div className="imaging-consent"><label><input type="checkbox" disabled={blocked} checked={consent} onChange={e=>{discard();setConsent(e.target.checked);}}/>同意将本次脱敏切片及框内视图发送至配置的视觉服务</label>
         <button className="btn" disabled={blocked} onClick={()=>{discard();setMode("local");setConsent(false);}}>拒绝外发，使用本地复核</button></div>}
+      {initialBoxes.length>0 && <div className="imaging-actions">
+        {initialBoxes.length>1 && <label className="field">初稿提示框<select value={boxIndex} onChange={e=>setBoxIndex(Number(e.target.value))}>
+          {initialBoxes.map((b,i)=><option key={i} value={i}>{i+1} · [{b.join(", ")})</option>)}</select></label>}
+        <button className="btn" disabled={blocked || stale} onClick={()=>{
+          const roi=initialBoxes[boxIndex] ?? initialBoxes[0];
+          setMode("local");setConsent(false);setBox(roi);setTool("box");void propose(roi,intent,undefined,"local");
+        }}>用初稿的框复核</button></div>}
       <p className="small">{neighbor?"来自已保存邻片 "+neighbor.source+"，本片需独立确认。":box?"已保留原图框 ["+box.join(", ")+")":"选择意图后，在影像上拖一个框即可生成建议。"}</p>
       <div className="imaging-actions"><button className="btn" disabled={blocked} aria-pressed={tool==="box"} onClick={()=>{setTool("box");setComparison("step");}}>框选区域</button>
         <button className="btn" disabled={blocked} aria-pressed={tool==="pan"} onClick={()=>setTool("pan")}>平移</button>
@@ -287,8 +299,15 @@ export default function ImagingEditor({task,run,initial,onOpen}:{task:ImagingTas
       {Object.entries(planes).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
       <label className="field">修正类别<select aria-label="修正类别" disabled={locked} value={location.label_value} onChange={e=>navigate({...location,slice_index:frame?.slice_index,label_value:Number(e.target.value)})}>
       {Object.entries(task.labels).filter(([id])=>Number(id)>0).map(([id,n])=><option key={id} value={id}>{id} · {n}</option>)}</select></label></div>
+    {run.metadata && <details className="panel imaging-history"><summary>查看初稿推理记录</summary>
+      <p>方法 {run.method_id} · {({fresh:"本次新推理",cached:"缓存结果",simulated:"模拟结果"} as Record<string,string>)[run.metadata.run_mode ?? ""] ?? run.metadata.run_mode ?? "来源未登记"}
+        {typeof run.metadata.elapsed_seconds==="number" && " · "+run.metadata.elapsed_seconds.toFixed(3)+" 秒"}</p>
+      {run.metadata.geometry && <p>原生体积 {(run.metadata.geometry.orig_shape ?? run.metadata.geometry.shape)?.join(" × ")}，
+        标准方向体素间距 {run.metadata.geometry.spacing_mm?.map(v=>Number(v.toFixed(3))).join(" × ")} mm</p>}
+      {run.metadata.checkpoint_sha256 && <p className="small">权重 SHA-256 · {run.metadata.checkpoint_sha256}</p>}
+    </details>}
     {result.error && <div className="guide-error" role="alert">{result.error} <button className="btn" onClick={()=>setReload(v=>v+1)}>重新读取</button></div>}
-    {frame && !result.error ? <fieldset className="imaging-frame-state" disabled={!result.frame}><EditSlice key={where} query={query} frame={frame} onNavigate={navigate}
+    {frame ? <fieldset className="imaging-frame-state" disabled={!result.frame}><EditSlice key={where} query={query} frame={frame} onNavigate={navigate}
       history={history} historyError={historyError} neighbor={neighbor} lastSource={source} onLock={setLocked}
       onSaved={(saved,next)=>{setSource(saved);setNeighbor(null);setReload(v=>v+1);if(next)navigate({...location,slice_index:frame.slice_index+1});}}
       onRefresh={()=>setReload(v=>v+1)} onReopen={id=>onOpen({...run,label_version_id:id},{...location,slice_index:frame.slice_index})}/></fieldset>

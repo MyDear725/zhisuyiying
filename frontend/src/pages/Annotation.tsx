@@ -11,7 +11,7 @@ import "./Imaging.css";
 export interface Capabilities {
   assistants:{id:string;name:string;available:boolean;description:string}[];
   engines:{id:string;name:string;configured:boolean;note:string}[];
-  recommendation:string;llm_model:string;
+  recommendation:string;llm_model:string;vision_configured?:boolean;vision_model?:string;
 }
 function LegacyRecords({version}:{version:string|null}) {
   const [params,setParams]=useSearchParams();
