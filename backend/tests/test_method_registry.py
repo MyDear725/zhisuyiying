@@ -98,3 +98,49 @@ def test_bijros_native_only_no_support(setup,monkeypatch):
     card = next(c for c in registry.list_methods(receipt["case_id"],"oasis_local",*setup) if c["method_id"]=="bi_jros_direct")
     assert not card["available"] and "160" in card["reason"]
 
+
+
+def test_multiclass_overlap_and_exclusive_seed_protection():
+    from app.segmentation_methods.seeded import segment
+    image = np.zeros((9,9,3),dtype=np.float32)
+    regions = [{"label_value":v, "box":[2,2,7,7], "foreground_points":[[4,4]]} for v in [2,3]]
+    prompt = {"plane":"axial","slice_index":1,"regions":regions}
+    classes = {"0":"背景","2":"A","3":"B"}
+    result = segment(image,{"labels":classes,"protocol":"overlap"},prompt)
+    assert result["volume"]["2"][4,4,1] and result["volume"]["3"][4,4,1]
+    with pytest.raises(ServiceError,match="共享前景种子"):
+        segment(image,{"labels":classes,"protocol":"exclusive"},prompt)
+
+
+def test_model_dispatch_sees_only_image(setup,monkeypatch):
+    from app import store
+    from app.segmentation_methods import pretrained
+    receipt, _, _ = target(setup)
+    seen = []
+    def predict(case, task, method):
+        assert case.label is None
+        seen.append(method)
+        return np.zeros(case.image.shape,np.uint16),{"test_double":True}
+    monkeypatch.setattr(store,"load_case",lambda *_:pytest.fail("reference-capable reader called"))
+    monkeypatch.setattr(pretrained,"availability",lambda *_:None)
+    monkeypatch.setattr(pretrained,"predict",predict)
+    result = registry.run_method(receipt["case_id"],"msd_task02_heart","nnunet_v1_heart",{},*setup)
+    assert result["coverage"] == {"scope":"volume","plane":"axial","target_ids":[1]}
+    assert seen == ["nnunet_v1_heart"]
+
+
+def test_unsupported_model_class_is_unknown(setup):
+    case, _, _ = target(setup,"amos_ct")
+    card = next(c for c in registry.list_methods(case["case_id"],"amos_ct",*setup) if c["family"]=="supervised")
+    assert card["target_ids"] == list(range(1,15))
+    assert card["missing_target_ids"] == [15]
+
+
+def test_reject_fractional_boxes_and_off_roi_points(setup):
+    case, _, _ = target(setup)
+    prompt={"plane":"axial","slice_index":2,"label_value":1,"box":[1.5,2,6,8]}
+    with pytest.raises(ServiceError):
+        registry.run_method(case["case_id"],"msd_task02_heart","seeded_region_growing",prompt,*setup)
+    prompt.update(box=[1,2,6,8],foreground_points=[[6,2]])
+    with pytest.raises(ServiceError):
+        registry.run_method(case["case_id"],"msd_task02_heart","seeded_region_growing",prompt,*setup)

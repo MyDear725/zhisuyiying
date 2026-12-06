@@ -40,7 +40,6 @@ def nnunet(folder, work):
 
 
 def total(method, folder, work):
-    import os
     import torch
     import nibabel as nib
     from totalsegmentator.config import setup_totalseg, set_config_key
@@ -67,6 +66,46 @@ def total(method, folder, work):
             "weights_directory":folder.name}
 
 
+def nnunet_v2(folder, work, method):
+    import torch
+    from safetensors.torch import load_file
+    from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
+    from nnunetv2.inference.export_prediction import export_prediction_from_logits
+    from nnunetv2.training.nnUNetTrainer.nnUNetTrainer import nnUNetTrainer
+    from nnunetv2.utilities.plans_handling.plans_handler import PlansManager
+    from msd_v2 import RELEASES
+
+    _,_,fold,*_ = RELEASES[method]
+    plans = PlansManager(json.loads((folder/"plans.json").read_text(encoding="utf-8")))
+    config = plans.get_configuration("3d_fullres")
+    ds = json.loads((folder/"dataset.json").read_text(encoding="utf-8"))
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    predictor = nnUNetPredictor(tile_step_size=0.5,use_gaussian=True,use_mirroring=False,
+                                device=device,perform_everything_on_device=False,allow_tqdm=False)
+    network = nnUNetTrainer.build_network_architecture(plans,config,1,plans.get_label_manager(ds).num_segmentation_heads,
+                                                       enable_deep_supervision=False)
+    tensors = load_file(str(folder/f"fold_{fold}"/"checkpoint_final.safetensors"),device="cpu")
+    # The publisher deduplicates shared tensors and records their state-dict aliases in JSON.
+    state = json.loads(tensors.pop("__nnunet_checkpoint_state__").numpy().tobytes())
+    weights = {key:tensors[entry["name"]] for key,entry in state["network_weights"]["items"]}
+    network.load_state_dict(weights,strict=True)
+    network.eval()
+    predictor.manual_initialization(network,plans,config,[weights],ds,"nnUNetTrainer",None)
+    data,_,props = config.preprocessor_class(verbose=False).run_case([str(work/"target.nii")],None,plans,config,ds)
+    with torch.inference_mode():
+        logits = predictor.predict_logits_from_preprocessed_data(torch.from_numpy(np.ascontiguousarray(data)))
+    export_prediction_from_logits(logits,props,config,plans,ds,str(work/"result"),num_threads_torch=3)
+    padded = np.maximum(data.shape[1:],config.patch_size)
+    before = (padded-data.shape[1:])//2
+    return {"framework":"nnunetv2 "+version("nnunetv2"),"device":str(device),"folds":[fold],"tta":False,
+            "trainer":"nnUNetTrainer","patch_size":config.patch_size,"network_shape":list(data.shape[1:]),
+            "network_spacing_mm":config.spacing,"network_axis_order":"reader zyx then plans.transpose_forward",
+            "transpose_forward":plans.transpose_forward,"padding_before":before,"padding_after":padded-data.shape[1:]-before,
+            "crop_bbox":props["bbox_used_for_cropping"],"fusion":"Gaussian sliding windows, step_size=0.5",
+            "inverse_mapping":"official nnU-Net probability resampling, argmax, inverse crop and orientation",
+            "native_labels":ds["labels"]}
+
+
 def jsonable(obj):
     if isinstance(obj,np.ndarray):
         return obj.tolist()
@@ -78,6 +117,11 @@ def jsonable(obj):
 if __name__ == "__main__":
     method, model_dir, work_dir = sys.argv[1:]
     folder,work = Path(model_dir),Path(work_dir)
-    receipt = nnunet(folder,work) if method.startswith("nnunet") else total(method,folder,work)
+    if method.startswith("nnunet_v2"):
+        receipt = nnunet_v2(folder,work,method)
+    elif method.startswith("nnunet_v1"):
+        receipt = nnunet(folder,work)
+    else:
+        receipt = total(method,folder,work)
     (work/"receipt.json").write_text(json.dumps(receipt,default=jsonable),encoding="utf-8")
 

@@ -9,7 +9,8 @@ from .segmentation_methods import pretrained, seeded
 from .services import ServiceError
 
 CATALOG = PROJECT_ROOT / "config" / "datasets" / "review_tasks" / "catalog.json"
-NAMES = {"seeded_region_growing":"带种子的框内区域生长", "bi_jros_direct":"Bi-JROS 全脑直接分割",
+NAMES = {"nnunet_v2_heart":"nnU-Net v2 左心房 MRI", "nnunet_v2_lung":"nnU-Net v2 原发肺肿瘤 CT",
+         "nnunet_v2_hippocampus":"nnU-Net v2 海马亚区 MRI","seeded_region_growing":"带种子的框内区域生长", "bi_jros_direct":"Bi-JROS 全脑直接分割",
          "nnunet_v1_heart":"nnU-Net 左心房 MRI", "nnunet_v1_lung":"nnU-Net 原发肺肿瘤 CT",
          "nnunet_v1_hippocampus":"nnU-Net 海马亚区 MRI", "totalsegmentator_ct":"TotalSegmentator 腹部 CT",
          "totalsegmentator_mri":"TotalSegmentator 腹部 MRI"}

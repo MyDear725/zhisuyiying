@@ -52,9 +52,10 @@
       "1": "左心房"
     },
     "modality": "MRI",
-    "series": "单通道钆增强心脏 MRI",
+    "series": "单通道全心、单心动时相 MRI",
     "methods": [
       "seeded_region_growing",
+      "nnunet_v2_heart",
       "nnunet_v1_heart"
     ],
     "compatible_datasets": [
@@ -80,6 +81,7 @@
     "series": "胸部 CT",
     "methods": [
       "seeded_region_growing",
+      "nnunet_v2_lung",
       "nnunet_v1_lung"
     ],
     "compatible_datasets": [
@@ -106,6 +108,7 @@
     "series": "T1 加权局部海马 MRI",
     "methods": [
       "seeded_region_growing",
+      "nnunet_v2_hippocampus",
       "nnunet_v1_hippocampus"
     ],
     "compatible_datasets": [

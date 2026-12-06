@@ -1,0 +1,48 @@
+# 单影像任务与冻结模型
+
+`catalog.json` 的每个条目指定模态、序列、原生类别、切面和方法。NIfTI 不可靠地标识扫描部位或序列，导入回执将其来源记录为用户选择的任务。每份目标保留原始 NIfTI、SHA256、原始和 RAS 体素仿射以及两者的整数轴变换。无参考的导入不生成 GT 标签。图像进入模型时使用单独的只读影像加载器。
+
+区域生长使用当前切面的半开框和显示像素坐标。显式前景点和背景点优先，省略时分别取框中心和角点。回执保留实际用到的种子。只有该标签对应的框内像素有结果，其他类别、框外及邻片均未运行。互斥类发生重叠时比较归一化外观距离和种子距离，独立通道保留重叠。全监督模型覆盖全卷中自己声明的类别。
+
+## 运行环境和来源
+
+后端环境只需本项目依赖。冻结模型通过单独的 Python 解释器进程执行，模型安装后可离线运行。以下命令中的路径按部署位置替换。真实运行采用 NVIDIA RTX 4060 Laptop 8 GiB、PyTorch 2.7.0 CUDA 12.6、NumPy 1.26.4、Python 3.12。
+
+| 方法 | 运行环境 | 文件与来源 |
+|---|---|---|
+| OASIS Bi-JROS 直接分割 | 现有 `ZSYY_MODEL_PYTHON`、`ZSYY_BIJROS_SOURCE`、`ZSYY_BIJROS_CHECKPOINT` | 沿用已有 160×192×224、RAS、1 mm 本地预处理和 14 类编号。原始编号的结构名按本地提供者登记。 |
+| MSD nnU-Net v2 | `ZSYY_NNUNETV2_PYTHON`、`ZSYY_NNUNETV2_WEIGHTS` | 权重根目录包含 Dataset002_Heart、Dataset006_Lung、Dataset004_Hippocampus。使用官方 PlainConvUNet 的 3d_fullres 配置，单 fold，关闭镜像增强；心和肺所选示例分属该 fold 验证集。[心脏](https://huggingface.co/MIC-DKFZ/nnUNet_msd-heart) · [肺](https://huggingface.co/MIC-DKFZ/nnUNet_msd-lung) · [海马](https://huggingface.co/MIC-DKFZ/nnUNet_msd-hippocampus) |
+| MSD nnU-Net v1 可选 | `ZSYY_NNUNET_PYTHON`（nnunet 1.7.1 与 CUDA）、`ZSYY_NNUNET_WEIGHTS` | 根目录应包含 `3d_fullres/Task002_Heart/nnUNetTrainerV2__nnUNetPlansv2.1/plans.pkl` 及 fold_0 的 `model_final_checkpoint.model`、`model_final_checkpoint.model.pkl`。肺和海马采用发布包中的对应任务目录。此旧版加载器用于部署者预装的发布权重。[官方 v1 档案](https://zenodo.org/records/4003545) |
+| AMOS CT 和 MRI | `ZSYY_TOTALSEG_PYTHON`、`ZSYY_TOTALSEG_WEIGHTS` | TotalSegmentator 2.8.0 的 total / total_mr、fast 3 mm 单 fold。权重根目录包含解压后的 Dataset297 或 Dataset852。CT、MRI 各从官方类表按名称映射为 AMOS 类 1–14。原生 15 是前列腺或子宫的复合协议，记录为未覆盖。派生双肾仅映射 2 与 3。[CT 权重](https://github.com/wasserth/TotalSegmentator/releases/download/v2.0.0-weights/Dataset297_TotalSegmentator_total_3mm_1559subj.zip) · [MRI 权重](https://github.com/wasserth/TotalSegmentator/releases/download/v2.5.0-weights/Dataset852_TotalSegMRI_total_3mm_1088subj.zip) · [模型类表](https://github.com/wasserth/TotalSegmentator/blob/v2.8.0/totalsegmentator/map_to_binary.py) |
+
+### MSD v2 安装
+
+在独立解释器中安装与本机驱动匹配的 PyTorch，随后运行 `python -m pip install nnunetv2==2.8.1 safetensors "numpy<2" SimpleITK==2.5.3`。用 Hugging Face CLI 获取对应 fold 的公开 checkpoint 与计划文件。下面为 PowerShell 示例。
+
+```powershell
+$weightRoot = 'E:/models/msd-v2'
+$trainer = 'nnUNetTrainer__nnUNetPlans__3d_fullres'
+$releases = @(
+  @('heart', 'Dataset002_Heart', 0, 'd4cbdf8c1b3fea2339b2647673994458ca11ffe5'),
+  @('lung', 'Dataset006_Lung', 1, '583a9ce1f8ca59023671a367c09a83595a075b83'),
+  @('hippocampus', 'Dataset004_Hippocampus', 0, '8ae0a40d04264b3f47acb769506a0a6d7ad4b79b')
+)
+foreach ($release in $releases) {
+  $name, $dataset, $fold, $revision = $release
+  $dir = "$dataset/$trainer"
+  hf download "MIC-DKFZ/nnUNet_msd-$name" --revision $revision --local-dir $weightRoot --include "$dir/plans.json" "$dir/dataset.json" "$dir/fold_$fold/checkpoint_final.safetensors"
+}
+$env:ZSYY_NNUNETV2_WEIGHTS = $weightRoot
+$env:ZSYY_NNUNETV2_PYTHON = 'E:/models/msd-runtime/Scripts/python.exe'
+```
+
+方法目录验证权重、计划、标签表的固定 SHA256。执行时按原存储轴顺序读入模型，使用配套预处理与滑窗推理，逆变换回原图，并记录输入输出空间、模型间距、裁剪、补边和耗时。心脏及肺模型每个约 62 MB，海马约 12 MB。
+
+### AMOS 运行环境
+
+在另一个独立解释器中安装 `python -m pip install TotalSegmentator==2.8.0 nnunetv2==2.6.2 "numpy<2" pyarrow==18.1.0 SimpleITK==2.5.3`。将表中 CT 或 MRI 官方压缩包解压至同一个权重根目录，设置上述两个环境变量。模型运行进程使用临时配置，关闭 TotalSegmentator 使用统计。初稿生成前检查本地权重，导入、推理和复核均无需上传体数据。
+
+## 数据与评估范围
+
+MSD 使用 CC BY-SA 4.0，AMOS22 官方发布为 CC BY 4.0。单次导入不推断受试者身份。旧 OASIS 数据以本地衍生协议和提供者权限使用。MSD 心、肺各使用一例公开训练集内对应模型 fold 的验证病例，不能据此给出独立临床性能结论。AMOS 原图、参考、模型均在仓库外。引用样本应按原发布许可署名。[MSD 数据论文](https://doi.org/10.1038/s41467-022-30695-9) · [AMOS22 官方发布](https://zenodo.org/records/7262581)
+

@@ -13,6 +13,7 @@ import numpy as np
 from .. import bi_jros
 from ..model_runtime import _LOCK
 from ..services import ServiceError
+from . import msd_v2
 
 MSD = {"nnunet_v1_heart":"Task002_Heart", "nnunet_v1_lung":"Task006_Lung",
        "nnunet_v1_hippocampus":"Task004_Hippocampus"}
@@ -25,6 +26,9 @@ WORKER = Path(__file__).with_name("worker.py")
 
 
 def _paths(method):
+    if method in msd_v2.RELEASES:
+        folder,files = msd_v2.model_files(os.environ.get("ZSYY_NNUNETV2_WEIGHTS","__missing__"),method)
+        return Path(os.environ.get("ZSYY_NNUNETV2_PYTHON","__missing__")),folder,files
     if method in MSD:
         root = Path(os.environ.get("ZSYY_NNUNET_WEIGHTS","__missing__"))
         folder = root / "3d_fullres" / MSD[method] / "nnUNetTrainerV2__nnUNetPlansv2.1"
@@ -41,8 +45,11 @@ def _paths(method):
 
 @lru_cache(maxsize=8)
 def _probe(executable, method_family, executable_mtime):
-    modules = ("import nnunet.inference.predict, torch; assert torch.cuda.is_available(), 'CUDA unavailable'"
-               if method_family == "nnunet" else "from totalsegmentator.python_api import totalsegmentator")
+    modules = {
+        "nnunet":"import nnunet.inference.predict, torch; assert torch.cuda.is_available(), 'CUDA unavailable'",
+        "nnunetv2":"from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor; import safetensors",
+        "total":"from totalsegmentator.python_api import totalsegmentator"
+    }[method_family]
     try:
         proc = subprocess.run([str(executable),"-c",modules],capture_output=True,timeout=35,
                               creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
@@ -62,14 +69,20 @@ def availability(method, shape, affine):
         return None if bi_jros.status()["configured"] else "尚未配置 Bi-JROS 源码、Python 和权重"
     py,folder,files = _paths(method)
     if not py.is_file():
-        return "尚未配置 " + ("ZSYY_NNUNET_PYTHON" if method in MSD else "ZSYY_TOTALSEG_PYTHON")
+        key = "ZSYY_NNUNETV2_PYTHON" if method in msd_v2.RELEASES else "ZSYY_NNUNET_PYTHON" if method in MSD else "ZSYY_TOTALSEG_PYTHON"
+        return "尚未配置 " + key
     if not all(p.is_file() for p in files):
         return "缺少完整的冻结权重、计划或标签元数据：" + folder.name
-    if method in MSD:
+    if method in MSD or method in msd_v2.RELEASES:
         direction = affine[:3,:3] / nib.affines.voxel_sizes(affine)
         if not np.allclose(direction.T @ direction,np.eye(3),atol=1e-4):
             return "该 SimpleITK 模型需要正交方向余弦，当前 affine 含剪切"
-    return _probe(str(py),"nnunet" if method in MSD else "total",py.stat().st_mtime_ns)
+    if method in msd_v2.RELEASES:
+        for path,expected in zip(files,msd_v2.RELEASES[method][4:]):
+            if _file_digest(path,path.stat().st_size,path.stat().st_mtime_ns) != expected:
+                return "发布文件 SHA256 校验失败：" + path.name
+    family = "nnunetv2" if method in msd_v2.RELEASES else "nnunet" if method in MSD else "total"
+    return _probe(str(py),family,py.stat().st_mtime_ns)
 
 
 def target_ids(method, task):
@@ -78,7 +91,8 @@ def target_ids(method, task):
     return sorted(int(i) for i in task["labels"] if int(i))
 
 
-def _sha(path):
+@lru_cache(maxsize=32)
+def _file_digest(path, size, mtime):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream,"sha256").hexdigest()
 
@@ -127,9 +141,11 @@ def predict(case, task, method):
                     arr = np.isin(arr,task["derived_from"]["1"]).astype(np.uint8)
             if not np.isin(arr,[0,*target_ids(method,task)]).all():
                 raise ServiceError(503,"模型输出包含未声明原生标签")
-            metadata.update(checkpoint_sha256=_sha(files[0]),method_id=method,
-                            weights_source="https://zenodo.org/records/4003545" if method in MSD else
-                            "https://github.com/wasserth/TotalSegmentator/releases",
+            source = (msd_v2.source(method) if method in msd_v2.RELEASES else
+                      "https://zenodo.org/records/4003545" if method in MSD else
+                      "https://github.com/wasserth/TotalSegmentator/releases")
+            metadata.update(checkpoint_sha256=_file_digest(files[0],files[0].stat().st_size,files[0].stat().st_mtime_ns),
+                            method_id=method,weights_source=source,
                             missing_target_ids=sorted(set(map(int,task["labels"]))-{0}-set(target_ids(method,task))))
             return arr,metadata
     finally:
