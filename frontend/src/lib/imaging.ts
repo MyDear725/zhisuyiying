@@ -18,7 +18,7 @@ export interface ImagingRun {
 export interface Catalog { tasks: ImagingTask[]; cases: ImagingCase[]; runs: ImagingRun[] }
 export interface Method {
   method_id: string; name: string; available: boolean; reason?: string; family: string;
-  prompt_requirements?: unknown; coverage?: unknown; target_ids?: number[];
+  prompt_requirements?: string[]; coverage?: {scope:string}; target_ids?: number[]; missing_target_ids?: number[];
 }
 export interface SliceKey { plane: string; slice_index?: number; label_value: number }
 export interface FrameQuery extends SliceKey { case_id: string; task_id: string; label_version_id?: Version }

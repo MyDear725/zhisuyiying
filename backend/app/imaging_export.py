@@ -21,13 +21,16 @@ def export_revision(conn, version, case, task):
     restored_affine = canonical @ nib.orientations.inv_ornt_aff(orientation, case.image.shape)
     if not np.allclose(affine, restored_affine, rtol=0, atol=2e-3):
         ws.fail(422, "无法核对原影像空间变换")
-    manifest = ws.run_record(version) | {
+    run = ws.run_record(version)
+    whole_volume = run["coverage"].get("scope") == "volume"
+    manifest = run | {
         "protocol": task["protocol"],
         "labels": task["labels"],
         "native_affine_mm": affine.tolist(),
         "native_shape": case.meta["orig_shape"],
-        "coverage_coordinates": "Half-open pixel boxes in the canonical display plane",
-        "coverage_note": "ROI 模式仅覆盖列明的片和框，其他位置的零值表示未推理。人工修改见 edits。",
+        "coverage_coordinates": "Complete native voxel grid" if whole_volume else "Half-open pixel boxes in the canonical display plane",
+        "coverage_note": ("已对整卷运行，模型预测的前景类别见 coverage.target_ids。人工修改见 edits。"
+                          if whole_volume else "ROI 模式仅覆盖列明的片和框，其他位置的零值表示未推理。人工修改见 edits。"),
         "edits": ws.history(conn, version["id"]),
         "files": {},
     }

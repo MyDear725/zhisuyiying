@@ -27,7 +27,9 @@
     "series": "OASIS 本地预处理单通道脑 MRI",
     "methods": [
       "seeded_region_growing",
-      "bi_jros_direct"
+      "bi_jros_direct",
+      "brbs_direct",
+      "nnunet_v2_oasis"
     ],
     "source": "https://sites.wustl.edu/oasisbrains/",
     "license": "本地衍生数据，沿用提供者授权及 OASIS 使用条款。",
@@ -90,6 +92,25 @@
     "label_schema_id": "msd_task06_lung_v1"
   },
   {
+    "task_id": "thoracic_lungs_ct",
+    "name": "胸部 CT · 双肺轮廓",
+    "modality": "CT",
+    "series": "含 HU 的胸部 CT",
+    "protocol": "exclusive",
+    "plane": "axial",
+    "labels": {"0": "背景", "1": "双肺"},
+    "methods": ["ct_lung_threshold", "totalsegmentator_ct"],
+    "source_structures": ["lung_upper_lobe_left", "lung_lower_lobe_left", "lung_upper_lobe_right", "lung_middle_lobe_right", "lung_lower_lobe_right"],
+    "compatible_datasets": ["thoracic_lungs_ct", "msd_task06_lung"],
+    "label_schema_id": "thoracic_lungs_ct_v1",
+    "require_task_reference": true,
+    "reference_scope": "评价双肺需要独立的双肺标签。",
+    "coordinate_system": "RAS+ voxel grid (axis reorder/flip only)",
+    "subject_split": "同一受试者归入同组。",
+    "source": "https://pubmed.ncbi.nlm.nih.gov/11437109/",
+    "license": "影像沿用来源数据集的许可。"
+  },
+  {
     "protocol": "exclusive",
     "plane": "sagittal",
     "coordinate_system": "RAS+ voxel grid (axis reorder/flip only)",
@@ -133,7 +154,8 @@
     "modality": "CT",
     "methods": [
       "seeded_region_growing",
-      "totalsegmentator_ct"
+      "totalsegmentator_ct",
+      "monai_spleen_ct"
     ],
     "series": "腹部 CT",
     "compatible_datasets": [

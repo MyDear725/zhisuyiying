@@ -1,6 +1,6 @@
 # 智溯医影
 
-智溯医影是一个在本机运行的 CT 与 MRI 标注工作台。可以导入一份三维 NIfTI，选择任务和初稿方法，在原图框住一处疑问，再逐个决定是否接受助手的修改。日常标注只需要目标影像。参考分割由独立评分模块使用。
+智溯医影是一个在本机运行的 CT 与 MRI 标注工作台。打开一份三维影像，选择适用于该病例的分割方法，一键生成整例初稿。编辑器随后打开，用户可以浏览任意切片，选择需要修正的类别和边界。同一病例可用不同方法分别生成、保存和修改版本。日常标注只需要目标影像。参考分割由独立评分模块使用。
 
 [三分钟演示与实测结果](docs/validation/multiorgan-demo.md)
 
@@ -16,7 +16,7 @@ powershell -ExecutionPolicy Bypass -File .\start.ps1 -ImagingOnly -Port 8076
 
 打开 [标注工作台](http://127.0.0.1:8076/annotation)。选任务，再选已有病例或上传与任务匹配的单序列 `.nii` / `.nii.gz`。项目原有的海马学习题库可用 `start.ps1 -Archive D:\data\Task04_Hippocampus.tar` 初始化。数据库、NIfTI、模型权重和服务密钥都存放在使用者自己的机器上。
 
-1. **生成初稿**。选择可用方法。区域生长在所选切片拖框，可以再点一个确定属于目标的像素。整卷模型按对应发布权重的输入要求运行。
+1. **生成初稿**。在「开始标注」选病例和整例分割方法，点击「一键分割整例」。每个选项列出实际预测的类别，例如同一例腹部 CT 可选择多器官或脾脏专用模型。工作台显示运行状态，成功后自动打开新版本。
 2. **框一次复核**。选修正类别和「补漏标」「去多标」或「修边界」，在原图拖框。逐区检查增删像素、支持和反对依据。可以复用原框换操作、只接受一部分、用画笔微调或全部保留。
 3. **核对并保存**。有同网格、同标签定义的参考时显示本片本类的保存前后 Dice；缺少参考时仍可保存。只推理一个框的版本按已声明范围计分。初稿和各次保存均可复查。
 4. **继续或导出**。可将本片已保存的改动作为相邻切片的定位提示，每片重新计算、单独确认。完成后从「我的标注」重开派生版本或导出。下载 ZIP 含原始轴向排列和空间坐标的 NIfTI、类别映射、覆盖范围和修订记录。
@@ -25,11 +25,12 @@ powershell -ExecutionPolicy Bypass -File .\start.ps1 -ImagingOnly -Port 8076
 
 | 选哪个任务 | 可选初稿及适用范围 |
 | --- | --- |
-| OASIS 衍生脑 MRI | 区域生长；匹配本机已验证 OASIS 网格时可选 Bi-JROS 的直接分割分支。保留本地类号，结构名以本地数据字典的核实结果为准。 |
-| MSD 海马 MRI | 区域生长；配置对应 nnU-Net 权重后可分前、后海马。 |
-| MSD 心脏 MRI | 左心房区域生长或 Task002 Heart 的冻结 nnU-Net。 |
-| MSD 肺部 CT | 原发肺肿瘤区域生长或 Task006 Lung 的冻结 nnU-Net。 |
-| AMOS 腹部 CT、MRI | 15 个原生前景类和派生双肾任务。TotalSegmentator 使用对应模态标签映射，原生复合标签 15 未纳入该模型的目标。 |
+| OASIS 衍生脑 MRI | BRBS 或 Bi-JROS。两者分别调用各自训练好的分割分支，直接为整例生成本地 13 个前景类别。OASIS 专用 nnU-Net v2 也有接入口，需要提供匹配这套标签的权重和发布清单。本机目前可直接使用前两种方法。 |
+| MSD 海马 MRI | nnU-Net v2 海马模型，区分前、后海马。 |
+| MSD 心脏 MRI | nnU-Net v2 左心房模型。 |
+| MSD 肺部 CT | nnU-Net v2 原发肺肿瘤模型。 |
+| 胸部 CT · 双肺轮廓 | 传统 HU 阈值与三维连通域，或 TotalSegmentator 的五肺叶合并。两者均覆盖整例，可复用已导入的 MSD 胸部 CT。该任务评分需要单独的双肺参考标签。 |
+| AMOS 腹部 CT、MRI | TotalSegmentator 输出与 AMOS 对齐的 14 类器官，也支持派生双肾任务。CT 还可选 MONAI 3D U-Net，专门生成整卷的脾脏轮廓。 |
 
 病例保持原始体素尺寸、间距和方向记录，显示前只统一轴顺序。各方法自行处理网络输入并映回原图。新增任务在 [数据任务清单](config/datasets/review_tasks/catalog.json) 登记模态、协议、类别和适用方法。任务被列出与本机已具备可运行权重分别显示。
 
@@ -41,7 +42,7 @@ powershell -ExecutionPolicy Bypass -File .\start.ps1 -ImagingOnly -Port 8076
 
 ## 模型安装与验证
 
-区域生长和本地纠错使用后端依赖。MSD 的整卷推理可调用已冻结的 nnU-Net v2 权重，通过 `ZSYY_NNUNETV2_PYTHON` 和 `ZSYY_NNUNETV2_WEIGHTS` 指定解释器与权重根目录。TotalSegmentator 使用 `ZSYY_TOTALSEG_PYTHON` 和 `ZSYY_TOTALSEG_WEIGHTS`。三项 MSD 发布模型的固定版本、下载命令、SHA256 核验和兼容的 v1 目录见[模型部署手册](config/datasets/review_tasks/README.md)。[配置示例](.env.example)
+传统肺野分割和本地纠错使用后端依赖，其余整卷方法需要与任务匹配的权重和推理环境。MSD 使用 `ZSYY_NNUNETV2_PYTHON` 和 `ZSYY_NNUNETV2_WEIGHTS`，TotalSegmentator 使用 `ZSYY_TOTALSEG_PYTHON` 和 `ZSYY_TOTALSEG_WEIGHTS`。MONAI 脾脏模型使用 `ZSYY_MONAI_PYTHON` 和 `ZSYY_MONAI_SPLEEN_WEIGHTS`。BRBS 使用 `ZSYY_BRBS_SOURCE` 和 `ZSYY_BRBS_CHECKPOINT`，解释器可沿用 `ZSYY_MODEL_PYTHON`。模型不可用时，页面展示原因。[部署手册](config/datasets/review_tasks/README.md) · [配置示例](.env.example)
 
 评分时可将已核实的参考标签置于 `data/evaluation/<task_id>/<case_id>.nii.gz`。独立重叠通道使用 `data/evaluation/<task_id>/<case_id>/<标签值>.nii.gz`。既有配对数据也可作评分参考。若双方均为空则 Dice 无定义，前端可显示缺值；评分数据不进入候选生成和外部视觉请求。模型可用性、实图的覆盖范围、已知局限应分别核对。
 

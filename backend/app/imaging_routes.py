@@ -8,7 +8,7 @@ from typing import Literal
 import numpy as np
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import db, imaging_workspace as ws
 from .imaging import PLANES, decode_mask, encode_mask, n_slices, extract_slice, normalize_intensity
@@ -19,12 +19,18 @@ Plane = Literal["axial", "coronal", "sagittal"]
 _engine_lock = threading.Lock()
 
 
-class Run(BaseModel):
+class WholeVolumeRun(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     case_id: str
     task_id: str
     method_id: str
-    prompt: dict = Field(default_factory=dict)
     request_id: str = Field(min_length=1, max_length=128)
+
+
+class Run(WholeVolumeRun):
+    model_config = ConfigDict(extra="ignore")
+    prompt: dict = Field(default_factory=dict)
 
 
 class Preview(BaseModel):
@@ -169,7 +175,23 @@ def run_status(conn, rid):
     return {"run_id": rid, "status": status, "reason": reason, "detail": reason}
 
 
-def execute(settings, body, sig):
+def validate_whole_volume(result, shape, target_ids):
+    coverage = result["coverage"]
+    if coverage.get("scope") != "volume" or set(coverage.get("target_ids", [])) != set(target_ids):
+        ws.fail(422, "返回结果没有覆盖所选方法声明的整卷范围和类别")
+    volume = result["volume"]
+    channels = {int(k): v for k, v in volume.items()} if isinstance(volume, dict) else {0: volume}
+    if not channels or any(np.shape(arr) != shape for arr in channels.values()):
+        ws.fail(422, "整卷初稿尺寸与原影像不一致")
+    if set(channels) == {0}:
+        labels = channels[0]
+        if labels.dtype.kind not in "biu" or not np.isin(labels, [0, *target_ids]).all():
+            ws.fail(422, "整卷结果包含未声明的标签")
+    elif set(channels) != set(target_ids):
+        ws.fail(422, "整卷结果的独立通道与所选方法不符")
+
+
+def execute(settings, body, sig, whole_volume_targets=None):
     from .method_registry import run_method
 
     conn = db.connect(settings.db_path)
@@ -181,10 +203,13 @@ def execute(settings, body, sig):
                     (time.time(), body.request_id),
                 )
             task = case_task(conn, body.case_id, body.task_id)
-            prompt = body.prompt.copy()
+            prompt = body.prompt.copy() if isinstance(body, Run) else {}
             if prompt.get("seed_xy") and not prompt.get("foreground_points"):
                 prompt["foreground_points"] = [prompt["seed_xy"]]
             result = run_method(body.case_id, body.task_id, body.method_id, prompt, conn, settings)
+            if whole_volume_targets is not None:
+                shape = load_image_case(body.case_id).image.shape
+                validate_whole_volume(result, shape, whole_volume_targets)
             ws.new_run(
                 conn,
                 body.request_id,
@@ -260,41 +285,54 @@ def mount(admin, conn_dep, settings_dep):
         case_task(conn, case_id, task_id)
         return {"methods": list_methods(case_id, task_id, conn, settings)}
 
-    @router.post("/segmentation/runs")
-    def start(
-        body: Run,
-        background_tasks: BackgroundTasks,
-        conn=Depends(conn_dep),
-        settings=Depends(settings_dep),
-    ):
+    def submit(body, background_tasks, conn, settings, *, whole_volume):
         from .method_registry import list_methods
 
-        sig = ws.signature(body.model_dump())
+        payload = body.model_dump()
+        if whole_volume:
+            payload["scope"] = "volume"
+        sig = ws.signature(payload)
         case_task(conn, body.case_id, body.task_id)
+        def existing():
+            row = conn.execute("SELECT signature FROM imaging_jobs WHERE run_id=?", (body.request_id,)).fetchone()
+            if row and row[0] != sig:
+                ws.fail(409, "请求 ID 已用于其他输入")
+            return run_status(conn, body.request_id) if row else None
+
+        prior = existing()
+        if prior:
+            return prior
+        # Model/runtime checks may take seconds on first load. Keep the database writable meanwhile.
+        method = next((m for m in list_methods(body.case_id, body.task_id, conn, settings)
+                       if m["method_id"] == body.method_id), None)
+        if not method or not method["available"]:
+            ws.fail(422, (method or {}).get("reason") or "该方法不适用")
+        if whole_volume and (method["coverage"]["scope"] != "volume" or method["prompt_requirements"]):
+            ws.fail(422, "请选择无需画框或种子即可分割整例的方法")
         with ws.write(conn):
-            job = conn.execute(
-                "SELECT signature FROM imaging_jobs WHERE run_id=?", (body.request_id,)
-            ).fetchone()
-            if job:
-                if job[0] != sig:
-                    ws.fail(409, "请求 ID 已用于其他输入")
-                return run_status(conn, body.request_id)
-            method = next(
-                (
-                    m
-                    for m in list_methods(body.case_id, body.task_id, conn, settings)
-                    if m["method_id"] == body.method_id
-                ),
-                None,
-            )
-            if not method or not method["available"]:
-                ws.fail(422, (method or {}).get("reason") or "该方法不适用")
-            conn.execute(
-                "INSERT INTO imaging_jobs VALUES(?,?,?,?,'')",
+            inserted = conn.execute(
+                "INSERT INTO imaging_jobs VALUES(?,?,?,?,'') ON CONFLICT(run_id) DO NOTHING",
                 (body.request_id, sig, "queued", time.time()),
             )
-        background_tasks.add_task(execute, settings, body, sig)
+            if not inserted.rowcount:
+                return existing()
+        targets = method["target_ids"] if whole_volume else None
+        background_tasks.add_task(execute, settings, body, sig, targets)
         return {"run_id": body.request_id, "status": "queued"}
+
+    @router.post("/segmentation/whole-volume-runs")
+    def start_whole_volume(
+        body: WholeVolumeRun, background_tasks: BackgroundTasks,
+        conn=Depends(conn_dep), settings=Depends(settings_dep),
+    ):
+        return submit(body, background_tasks, conn, settings, whole_volume=True)
+
+    @router.post("/segmentation/runs")
+    def start(
+        body: Run, background_tasks: BackgroundTasks,
+        conn=Depends(conn_dep), settings=Depends(settings_dep),
+    ):
+        return submit(body, background_tasks, conn, settings, whole_volume=False)
 
     @router.get("/segmentation/runs/{run_id}")
     def status(run_id: str, conn=Depends(conn_dep)):
@@ -339,6 +377,7 @@ def mount(admin, conn_dep, settings_dep):
             label_value
             or (resume and resume["label_value"])
             or roi.get("label_value")
+            or next(iter(coverage.get("target_ids", [])), None)
             or next(int(k) for k in task["labels"] if int(k) > 0)
         )
         check_value(task, value)

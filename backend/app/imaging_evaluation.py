@@ -44,6 +44,8 @@ def score(settings, case, task, version, plane, index, value, masks, valid, dige
         source = "独立评价目录配对标签"
     else:
         # Built-in paired datasets store reference labels beside the image.
+        if task.get("require_task_reference"):
+            return result | {"reason": "当前任务需要单独配对的评价标签"}
         if channels:
             return result | {"reason": "此重叠通道缺少独立二值参考标签"}
         labels = load_case(case.case_id).label

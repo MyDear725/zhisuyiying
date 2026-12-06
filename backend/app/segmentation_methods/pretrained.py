@@ -13,7 +13,7 @@ import numpy as np
 from .. import bi_jros
 from ..model_runtime import _LOCK
 from ..services import ServiceError
-from . import msd_v2
+from . import msd_v2, oasis_nnunet
 
 MSD = {"nnunet_v1_heart":"Task002_Heart", "nnunet_v1_lung":"Task006_Lung",
        "nnunet_v1_hippocampus":"Task004_Hippocampus"}
@@ -34,6 +34,9 @@ WORKER = Path(__file__).with_name("worker.py")
 
 
 def _paths(method):
+    if method == oasis_nnunet.METHOD:
+        _,folder,files,_ = oasis_nnunet.read_release()
+        return Path(os.environ.get(oasis_nnunet.RUNTIME_ENV,"__missing__")),folder,files
     if method in msd_v2.RELEASES:
         folder,files = msd_v2.model_files(os.environ.get("ZSYY_NNUNETV2_WEIGHTS","__missing__"),method)
         return Path(os.environ.get("ZSYY_NNUNETV2_PYTHON","__missing__")),folder,files
@@ -70,6 +73,14 @@ def _probe(executable, method_family, executable_mtime):
 
 
 def availability(method, shape, affine):
+    if method == oasis_nnunet.METHOD:
+        return oasis_nnunet.availability(shape,affine)
+    if method == "brbs_direct":
+        from . import brbs
+        return brbs.availability(shape,affine)
+    if method == "monai_spleen_ct":
+        from . import monai_spleen
+        return monai_spleen.availability(shape,affine)
     affine = np.asarray(affine)
     if method == "bi_jros_direct":
         if tuple(shape) != (160,192,224) or not np.allclose(affine[:3,:3],np.eye(3),atol=1e-3):
@@ -94,6 +105,8 @@ def availability(method, shape, affine):
 
 
 def target_ids(method, task):
+    if method == "monai_spleen_ct" or task.get("source_structures"):
+        return [1]
     if method in TOTAL and not task.get("derived_from"):
         return list(AMOS)
     return sorted(int(i) for i in task["labels"] if int(i))
@@ -116,8 +129,29 @@ def remap_amos(arr, source_ids, derived_from=None):
 
 
 def predict(case, task, method):
+    if method == oasis_nnunet.METHOD:
+        if (task.get("task_id") != "oasis_local" or task.get("label_schema_id") != "oasis_local_v1"
+                or {int(v) for v in task["labels"]} != set(oasis_nnunet.NATIVE_IDS)):
+            raise ServiceError(422,"该 nnU-Net 模型仅用于 OASIS 本地 13 类协议")
+        reason = oasis_nnunet.availability(case.image.shape,case.meta["canonical_affine"])
+        if reason:
+            raise ServiceError(409,reason)
+    if method == "brbs_direct":
+        from . import brbs
+        if (task.get("task_id") != "oasis_local" or task.get("label_schema_id") != "oasis_local_v1"
+                or set(map(int, task["labels"])) != set(brbs.LABELS)):
+            raise ServiceError(422, "该 BRBS 权重仅适配 OASIS 本地 13 类协议")
+        return brbs.predict(case)
+    if method == "monai_spleen_ct":
+        from . import monai_spleen
+        return monai_spleen.predict(case)
     if method == "bi_jros_direct":
-        return bi_jros.predict(case.image)
+        volume,meta = bi_jros.predict(case.image)
+        meta["family"] = "few_shot"
+        meta["weight_origin"] = ("作者发布的 Step1 权重" if meta.get("checkpoint_sha256") ==
+                                 "139d6eacdc6b6e6dab1ee3ac5c45b83f0cf2990e3927be825635f8d21f2f3ce7"
+                                 else "本地配置，来源待核验")
+        return volume,meta
     py,folder,files = _paths(method)
     if not _LOCK.acquire(blocking=False):
         raise ServiceError(409, "模型正在处理另一项任务")
@@ -147,11 +181,21 @@ def predict(case, task, method):
                 raise ServiceError(503,"模型结果未回到原图网格")
             arr = np.asanyarray(output.dataobj)
             metadata = json.loads((work/"receipt.json").read_text(encoding="utf-8"))
-            if method in TOTAL:
+            if method == oasis_nnunet.METHOD:
+                try:
+                    arr = oasis_nnunet.remap(arr,metadata["native_by_network"])
+                except ValueError as exc:
+                    raise ServiceError(503,str(exc)) from exc
+            elif task.get("source_structures") and method in TOTAL:
+                names = task["source_structures"]
+                arr = np.isin(arr,[metadata["source_label_ids"][name] for name in names]).astype(np.uint8)
+                metadata["foreground_structures"] = names
+            elif method in TOTAL:
                 arr = remap_amos(arr,metadata["source_label_ids"],task.get("derived_from"))
             if not np.isin(arr,[0,*target_ids(method,task)]).all():
                 raise ServiceError(503,"模型输出包含未声明原生标签")
-            source = (msd_v2.source(method) if method in msd_v2.RELEASES else
+            source = (metadata["model_source"] if method == oasis_nnunet.METHOD else
+                      msd_v2.source(method) if method in msd_v2.RELEASES else
                       "https://zenodo.org/records/4003545" if method in MSD else
                       "https://github.com/wasserth/TotalSegmentator/releases")
             metadata.update(checkpoint_sha256=_file_digest(files[0],files[0].stat().st_size,files[0].stat().st_mtime_ns),

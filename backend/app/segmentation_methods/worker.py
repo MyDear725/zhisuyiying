@@ -143,7 +143,10 @@ def jsonable(obj):
 if __name__ == "__main__":
     method, model_dir, work_dir = sys.argv[1:]
     folder,work = Path(model_dir),Path(work_dir)
-    if method.startswith("nnunet_v2"):
+    if method == "nnunet_v2_oasis":
+        from oasis_nnunet import run_worker
+        receipt = run_worker(folder,work,_predict_file)
+    elif method.startswith("nnunet_v2"):
         receipt = nnunet_v2(folder,work,method)
     elif method.startswith("nnunet_v1"):
         receipt = nnunet(folder,work)

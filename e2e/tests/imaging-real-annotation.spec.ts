@@ -14,7 +14,7 @@ async function drawBox(page:Page,x0:number,y0:number,x1:number,y1:number) {
   await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:8});await page.mouse.up();
 }
 
-async function openHippocampus(page:Page) {
+async function importHippocampus(page:Page) {
   const action=(name:string)=>page.getByRole("button",{name,exact:true});
   await page.goto("/annotation");
   await page.getByLabel("标注任务").selectOption("msd_task04_hippocampus");
@@ -26,21 +26,28 @@ async function openHippocampus(page:Page) {
   expect(imported.ok(),await imported.text()).toBeTruthy();
   const {case_id}=await imported.json();
   await expect(page.getByLabel("选择病例")).toHaveValue(case_id);
-  await page.getByLabel("切面",{exact:true}).selectOption("sagittal");
-  await page.getByLabel("目标类别").selectOption("1");
-  await page.getByRole("radio",{name:/区域生长/}).check();
   return case_id as string;
 }
 
-test("real MSD MRI import, region review, independent neighbor acceptance, restore and export",async({page},info)=>{
+test("historical slice version on a real MSD MRI: region review, independent neighbor acceptance, restore and export",async({page},info)=>{
   test.skip(!existsSync(imagePath),"Set E2E_HIPPOCAMPUS_MRI to MSD hippocampus_001.nii.gz on the isolated test server.");
   test.setTimeout(120_000);
   const errors:string[]=[];page.on("pageerror",err=>errors.push(err.message));
   const action=(name:string)=>page.getByRole("button",{name,exact:true});
-  const case_id=await openHippocampus(page);
-  await drawBox(page,21,8,35,22);
-  const seed=await toClient(page,28,15);await page.mouse.click(seed.x,seed.y);
-  await action("生成分割初稿").click();
+  const case_id=await importHippocampus(page);
+  // Create a legacy ROI initial version through its compatibility endpoint. It only appears in the history UI.
+  const created=await page.request.post("/api/admin/segmentation/runs",{headers:TEACHER,data:{
+    task_id:"msd_task04_hippocampus",case_id,method_id:"seeded_region_growing",request_id:crypto.randomUUID(),
+    prompt:{plane:"sagittal",slice_index:17,label_value:1,box:[21,8,35,22],seed_xy:[28,15]},
+  }});
+  expect(created.ok(),await created.text()).toBeTruthy();
+  let run=await created.json();
+  await expect.poll(async()=>{
+    run=await (await page.request.get("/api/admin/segmentation/runs/"+run.run_id,{headers:TEACHER})).json();
+    return run.status;
+  }).toBe("succeeded");
+  await page.goto("/annotation?"+new URLSearchParams({tab:"records",imaging_version:String(run.label_version_id),
+    case:case_id,task:"msd_task04_hippocampus",method:"seeded_region_growing",plane:"sagittal",slice:"18",label:"1"}));
   await expect(page.getByRole("heading",{name:"单框纠错"})).toBeVisible({timeout:45_000});
   const version=new URL(page.url()).searchParams.get("imaging_version")!;
   const base="/api/admin/imaging/versions/"+version;
@@ -116,54 +123,33 @@ test("real MSD MRI import, region review, independent neighbor acceptance, resto
   expect(errors).toEqual([]);
 });
 
-test("multi-class MRI sends one region and manual seed per class and clears queued prompts on slice changes",async({page},info)=>{
-  test.skip(!existsSync(imagePath),"Requires the registered real hippocampus_001.nii.gz fixture.");
-  const caseId=await openHippocampus(page);
-  const action=(name:string)=>page.getByRole("button",{name,exact:true});
-  const queue=page.getByRole("list",{name:"已加入的类别"});
-  async function mark(label:string,box:[number,number,number,number],x:number,y:number){
-    await page.getByLabel("目标类别").selectOption(label);
-    await action("绘制提示框").click();
-    await drawBox(page,...box);
-    const point=await toClient(page,x,y);await page.mouse.click(point.x,point.y);
-    await action("加入此类选框/种子").click();
-    await expect(action("移除类别 "+label)).toBeVisible();
-  }
-  await mark("1",[17,25,25,33],21,29);
-  await action("下一片").click();
-  await expect(queue).toHaveCount(0);
-  await action("上一片").click();
-  await mark("1",[17,25,25,33],21,29);
-  await mark("2",[27,9,36,17],33,14);
-  await action("移除类别 2").click();
-  await expect(queue.getByRole("listitem")).toHaveCount(1);
-  await mark("2",[27,9,36,17],33,14);
-  const start=page.waitForRequest(req=>req.method()==="POST"&&req.url().endsWith("/segmentation/runs"));
-  await action("生成分割初稿").click();
-  const prompt=(await start).postDataJSON().prompt;
-  expect(prompt).toEqual({plane:"sagittal",slice_index:17,regions:[
-    {label_value:1,box:[17,25,25,33],foreground_points:[[21,29]]},
-    {label_value:2,box:[27,9,36,17],foreground_points:[[33,14]]}]});
-  await expect(page.getByRole("heading",{name:"单框纠错"})).toBeVisible();
+test("real whole-volume inference opens the editable version on its predicted class",async({page},info)=>{
+  test.skip(!process.env.E2E_WHOLE_TASK || !process.env.E2E_WHOLE_METHOD,
+    "Set E2E_WHOLE_TASK and E2E_WHOLE_METHOD (optionally E2E_WHOLE_CASE) on an isolated server with weights.");
+  test.setTimeout(900_000);
+  await page.goto("/annotation");
+  await page.getByLabel("标注任务").selectOption(process.env.E2E_WHOLE_TASK!);
+  const pickCase=page.getByLabel("选择病例");
+  if(process.env.E2E_WHOLE_CASE)await pickCase.selectOption(process.env.E2E_WHOLE_CASE);
+  const caseId=await pickCase.inputValue(), taskId=process.env.E2E_WHOLE_TASK!;
+  const response=await page.request.get("/api/admin/methods",{headers:TEACHER,params:{case_id:caseId,task_id:taskId}});
+  expect(response.ok(),await response.text()).toBeTruthy();
+  const method=(await response.json()).methods.find((m:{method_id:string})=>m.method_id===process.env.E2E_WHOLE_METHOD);
+  expect(method).toMatchObject({available:true,coverage:{scope:"volume"},prompt_requirements:[]});
+  await page.getByRole("radio",{name:new RegExp(method.name)}).check();
+  const start=page.waitForResponse(r=>r.request().method()==="POST" && r.url().endsWith("/segmentation/whole-volume-runs"));
+  await page.getByRole("button",{name:"一键分割整例"}).click();const submitted=await start;
+  expect(submitted.ok(),await submitted.text()).toBeTruthy();
+  const body=submitted.request().postDataJSON();
+  expect(Object.keys(body).sort()).toEqual(["case_id","method_id","request_id","task_id"]);
+  await expect(page.getByRole("heading",{name:"单框纠错"})).toBeVisible({timeout:880_000});
   const version=new URL(page.url()).searchParams.get("imaging_version")!;
-  const counts=[];
-  for(const [label,x,y] of [[1,21,29],[2,33,14]]){
-    const response=await page.request.get("/api/admin/imaging/frame",{headers:TEACHER,params:{
-      case_id:caseId,task_id:"msd_task04_hippocampus",plane:"sagittal",slice_index:17,label_value:label,label_version_id:version}});
-    expect(response.ok()).toBeTruthy();
-    const f=await response.json();
-    const bytes=Buffer.from(f.mask,"base64");
-    expect(bytes[y*f.width+x]).toBe(1);counts.push(bytes.reduce((sum,n)=>sum+n,0));
-    expect(f.coverage.target_ids).toEqual([1,2]);
-  }
-  await page.getByLabel("复核方式").selectOption("vision");
-  const reused=page.waitForRequest(req=>req.method()==="POST"&&req.url().endsWith("/corrections/preview"));
-  await action("用初稿的框复核").click();
-  expect((await reused).postDataJSON()).toMatchObject({box:[27,9,36,17],slice_index:17,label_value:2,mode:"local",consent_external:false});
-  await page.getByLabel("修正类别").selectOption("1");
-  const firstClass=page.waitForRequest(req=>req.method()==="POST"&&req.url().endsWith("/corrections/preview"));
-  await action("用初稿的框复核").click();
-  expect((await firstClass).postDataJSON()).toMatchObject({box:[17,25,25,33],slice_index:17,label_value:1});
-  await action("下一片").click();await expect(action("用初稿的框复核")).toHaveCount(0);
-  writeFileSync(info.outputPath("multiclass.json"),JSON.stringify({case_id:caseId,version,prompt,counts},null,2));
+  const run=await (await page.request.get("/api/admin/segmentation/runs/"+body.request_id,{headers:TEACHER})).json();
+  expect(run).toMatchObject({status:"succeeded",case_id:caseId,task_id:taskId,method_id:method.method_id,coverage:{scope:"volume"}});
+  expect(String(run.label_version_id)).toBe(version);
+  const selected=Number(await page.getByLabel("修正类别").inputValue());
+  expect(method.target_ids).toContain(selected);
+  await expect(page.getByTestId("slice-canvas")).toBeVisible();
+  await page.reload();await expect(page.getByLabel("修正类别")).toHaveValue(String(selected));
+  await info.attach("whole-volume-receipt",{body:JSON.stringify({caseId,taskId,version,method:method.method_id,selected,coverage:run.coverage},null,2),contentType:"application/json"});
 });

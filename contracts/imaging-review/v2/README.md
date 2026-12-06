@@ -6,7 +6,8 @@
 |GET /imaging/tasks|tasks, cases, runs 列表|
 |POST /cases/import-target|multipart image、task_id；单个三维 NIfTI|
 |GET /methods|按 case_id、task_id 获取 methods|
-|POST /segmentation/runs|case_id、task_id、method_id、prompt、request_id。返回 run_id、status、label_version_id|
+|POST /segmentation/whole-volume-runs|工作台初稿入口。仅提交 case_id、task_id、method_id、request_id，所选方法必须能无提示覆盖整卷。提交返回 run_id、status，成功后轮询取得独立的 label_version_id。相同请求编号可安全重试。|
+|POST /segmentation/runs|兼容既有研究流程，允许 prompt，可生成有限范围版本。|
 |GET /segmentation/runs/{run_id}|查看执行回执|
 |GET /imaging/frame|case_id、task_id、plane、slice_index；可附 label_version_id、label_value。返回原图切面、当前/初始二值轮廓、保护区域、方向和修订号|
 |POST /corrections/preview|case_id、task_id、label_version_id、expected_revision、plane、slice_index、label_value、box、intent、mode。外发需 consent_external=true。返回 preview_id、regions、citations、tool_receipts；source_edit_id 可引用本版本同类相邻片修改|

@@ -66,3 +66,5 @@
 .imaging-region-queue ul {padding:0;margin:8px 0 0;list-style:none}
 .imaging-region-queue li {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #dedbd3}
 .imaging-region-queue small {display:block}
+.imaging-start-grid > .imaging-methods { align-self:start }
+@media(max-width:800px){.imaging-start-grid > .imaging-methods{grid-row:1}}
