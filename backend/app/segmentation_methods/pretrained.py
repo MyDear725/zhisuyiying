@@ -19,6 +19,14 @@ MSD = {"nnunet_v1_heart":"Task002_Heart", "nnunet_v1_lung":"Task006_Lung",
        "nnunet_v1_hippocampus":"Task004_Hippocampus"}
 TOTAL = {"totalsegmentator_ct":"Dataset297_TotalSegmentator_total_3mm_1559subj",
          "totalsegmentator_mri":"Dataset852_TotalSegMRI_total_3mm_1088subj"}
+TOTAL_DIGESTS = {
+    "totalsegmentator_ct":("1e38e40356adc2706a662e365405a97f862d62a7da65f6bf81d025aee1b979ac",
+                           "d1cb3c15f53dc36fdb618e0f9082573d1f50b74a9b5fa73094ac8680845839f1",
+                           "e804e08ad8912e3a6f541741c8c78799d75acbd3f4f3f18ff5f211bbd3da961a"),
+    "totalsegmentator_mri":("8357596afa397d8ac128cf7121b5cc882a140f47d6b7d8740b01a9d18c037d8d",
+                            "7aecce88df8c6d25164a7c9995868cc82bbee03942e9be165f6a658def9984c1",
+                            "bffca65d47dba5c992162f1d2d06cb6f6f3e1b5b433162c034f5d5c834fc9e05")
+}
 AMOS = {1:"spleen", 2:"kidney_right", 3:"kidney_left", 4:"gallbladder", 5:"esophagus", 6:"liver", 7:"stomach",
         8:"aorta",9:"inferior_vena_cava",10:"pancreas",11:"adrenal_gland_right",12:"adrenal_gland_left",
         13:"duodenum",14:"urinary_bladder"}
@@ -77,10 +85,10 @@ def availability(method, shape, affine):
         direction = affine[:3,:3] / nib.affines.voxel_sizes(affine)
         if not np.allclose(direction.T @ direction,np.eye(3),atol=1e-4):
             return "该 SimpleITK 模型需要正交方向余弦，当前 affine 含剪切"
-    if method in msd_v2.RELEASES:
-        for path,expected in zip(files,msd_v2.RELEASES[method][4:]):
-            if _file_digest(path,path.stat().st_size,path.stat().st_mtime_ns) != expected:
-                return "发布文件 SHA256 校验失败：" + path.name
+    digests = msd_v2.RELEASES[method][4:] if method in msd_v2.RELEASES else TOTAL_DIGESTS.get(method,())
+    for path,expected in zip(files,digests):
+        if _file_digest(path,path.stat().st_size,path.stat().st_mtime_ns) != expected:
+            return "发布文件 SHA256 校验失败：" + path.name
     family = "nnunetv2" if method in msd_v2.RELEASES else "nnunet" if method in MSD else "total"
     return _probe(str(py),family,py.stat().st_mtime_ns)
 
@@ -95,6 +103,16 @@ def target_ids(method, task):
 def _file_digest(path, size, mtime):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream,"sha256").hexdigest()
+
+
+def remap_amos(arr, source_ids, derived_from=None):
+    if arr.dtype.kind not in "iu" or arr.min() < 0 or arr.max() > max(source_ids.values()):
+        raise ServiceError(503,"模型输出含未定义的 TotalSegmentator 原生类别")
+    remap = np.zeros(max(source_ids.values())+1,dtype=np.uint8)
+    for value,name in AMOS.items():
+        remap[source_ids[name]] = value
+    mapped = remap[arr]
+    return np.isin(mapped,derived_from["1"]).astype(np.uint8) if derived_from else mapped
 
 
 def predict(case, task, method):
@@ -117,12 +135,12 @@ def predict(case, task, method):
                        TOTALSEG_WEIGHTS_PATH=str(folder.parent), nnUNet_compile="false", OMP_NUM_THREADS="4")
             try:
                 proc = subprocess.run([str(py),str(WORKER),method,str(folder),tmp],env=env,
-                                      stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=1800,
+                                      capture_output=True,timeout=1800,
                                       creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
             except (OSError,subprocess.TimeoutExpired) as exc:
                 raise ServiceError(503,"冻结模型执行失败或超时") from exc
             if proc.returncode:
-                detail = proc.stdout.decode("utf-8",errors="replace").strip().splitlines()
+                detail = (proc.stderr or proc.stdout).decode("utf-8",errors="replace").strip().splitlines()
                 raise ServiceError(503,"冻结模型推理失败：" + (detail[-1][-400:] if detail else str(proc.returncode)))
             output = nib.as_closest_canonical(nib.load(work/"result.nii.gz"))
             if output.shape != case.image.shape or not np.allclose(output.affine,affine,atol=2e-3,rtol=0):
@@ -130,15 +148,7 @@ def predict(case, task, method):
             arr = np.asanyarray(output.dataobj)
             metadata = json.loads((work/"receipt.json").read_text(encoding="utf-8"))
             if method in TOTAL:
-                source = metadata["source_label_ids"]
-                remap = np.zeros(int(arr.max())+1,dtype=np.uint8)
-                for value,name in AMOS.items():
-                    old = source[name]
-                    if old < len(remap):
-                        remap[old] = value
-                arr = remap[arr]
-                if task.get("derived_from"):
-                    arr = np.isin(arr,task["derived_from"]["1"]).astype(np.uint8)
+                arr = remap_amos(arr,metadata["source_label_ids"],task.get("derived_from"))
             if not np.isin(arr,[0,*target_ids(method,task)]).all():
                 raise ServiceError(503,"模型输出包含未声明原生标签")
             source = (msd_v2.source(method) if method in msd_v2.RELEASES else

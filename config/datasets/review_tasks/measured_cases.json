@@ -1,0 +1,679 @@
+{
+  "scope": "Single-case engineering replay; scoring reads references only after prediction is frozen. ROI metrics are evaluated exclusively in the declared prompt box. Default geometric boxes do not imply expert localization. Full-volume and ROI Dice have different denominators.",
+  "cases": [
+    {
+      "task_id": "amos_ct",
+      "image": "amos_0001.nii.gz",
+      "image_sha256": "0a47b12e7ffd0cd5b11cd97ab7727c1a0b555e24281763cbc68d851fa6706803",
+      "reference_sha256": "3c0fae3f082bead60d60193042712026a4b12b1de30e017bffedeacac6d6a4af",
+      "method_id": "seeded_region_growing",
+      "shape": [
+        768,
+        768,
+        90
+      ],
+      "spacing_mm": [
+        0.5703125,
+        0.5703125,
+        5.0
+      ],
+      "coverage": {
+        "scope": "roi",
+        "plane": "axial",
+        "slice_indices": [
+          45
+        ],
+        "target_ids": [
+          3
+        ],
+        "regions": [
+          {
+            "slice_index": 45,
+            "label_value": 3,
+            "box": [
+              473,
+              350,
+              602,
+              479
+            ]
+          }
+        ]
+      },
+      "prompt": {
+        "plane": "axial",
+        "slice_index": 45,
+        "label_value": 3,
+        "box": [
+          473,
+          350,
+          602,
+          479
+        ]
+      },
+      "prompt_origin": "fixed geometric smoke test; target localization and accuracy unverified",
+      "device": "cpu",
+      "elapsed_seconds": 0.017,
+      "weights_sha256": null,
+      "prediction_npy_sha256": "a39bf90dee07c2b9c1f429632d7bb7505466073be457e029958285e068f3e71a",
+      "nonzero_in_coverage": 8973,
+      "dice_by_target_in_coverage": {
+        "3": 0.0
+      },
+      "macro_dice_nonempty": 0.0,
+      "double_empty_targets": [],
+      "reference_geometry_matches": true
+    },
+    {
+      "task_id": "amos_ct",
+      "image": "amos_0001.nii.gz",
+      "image_sha256": "0a47b12e7ffd0cd5b11cd97ab7727c1a0b555e24281763cbc68d851fa6706803",
+      "reference_sha256": "3c0fae3f082bead60d60193042712026a4b12b1de30e017bffedeacac6d6a4af",
+      "method_id": "totalsegmentator_ct",
+      "shape": [
+        768,
+        768,
+        90
+      ],
+      "spacing_mm": [
+        0.5703125,
+        0.5703125,
+        5.0
+      ],
+      "coverage": {
+        "scope": "volume",
+        "plane": "axial",
+        "target_ids": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      },
+      "prompt": null,
+      "prompt_origin": null,
+      "device": "gpu",
+      "elapsed_seconds": 33.794,
+      "weights_sha256": "1e38e40356adc2706a662e365405a97f862d62a7da65f6bf81d025aee1b979ac",
+      "prediction_npy_sha256": "6358c27154d8ba05e56042acc9d5347a17d8dd67f9aa05a16cfcfce66111a8cc",
+      "nonzero_in_coverage": 1679254,
+      "dice_by_target_in_coverage": {
+        "1": 0.9368955586386565,
+        "2": 0.9121034026588016,
+        "3": 0.8992800047602991,
+        "4": 0.642974527526705,
+        "5": 0.8041924726060029,
+        "6": 0.9577784958433794,
+        "7": 0.9186400920489223,
+        "8": 0.9126340718228918,
+        "9": 0.7279601937796216,
+        "10": 0.7053932280084312,
+        "11": 0.46075581395348836,
+        "12": 0.6348110465116279,
+        "13": 0.41936978683966636,
+        "14": 0.8061180348130601
+      },
+      "macro_dice_nonempty": 0.767065,
+      "double_empty_targets": [],
+      "reference_geometry_matches": true
+    },
+    {
+      "task_id": "amos_mri",
+      "image": "amos_0507.nii.gz",
+      "image_sha256": "087e923570520535dce0f30b19acb56ac163380a66d9bf6a85026cc4ada09067",
+      "reference_sha256": "617d408e7d798cee2b80dcfb0efb20ffa7ab2c2b2692897e896a619d7f05ac0a",
+      "method_id": "seeded_region_growing",
+      "shape": [
+        320,
+        290,
+        72
+      ],
+      "spacing_mm": [
+        1.1875,
+        1.1875,
+        2.5
+      ],
+      "coverage": {
+        "scope": "roi",
+        "plane": "axial",
+        "slice_indices": [
+          36
+        ],
+        "target_ids": [
+          3
+        ],
+        "regions": [
+          {
+            "slice_index": 36,
+            "label_value": 3,
+            "box": [
+              200,
+              132,
+              249,
+              181
+            ]
+          }
+        ]
+      },
+      "prompt": {
+        "plane": "axial",
+        "slice_index": 36,
+        "label_value": 3,
+        "box": [
+          200,
+          132,
+          249,
+          181
+        ]
+      },
+      "prompt_origin": "fixed geometric smoke test; target localization and accuracy unverified",
+      "device": "cpu",
+      "elapsed_seconds": 0.003,
+      "weights_sha256": null,
+      "prediction_npy_sha256": "58427fac923bd9a930a04f8714bfc92f6e9ce661409066cbbb6121d637d05aa8",
+      "nonzero_in_coverage": 584,
+      "dice_by_target_in_coverage": {
+        "3": 0.0017064846416382253
+      },
+      "macro_dice_nonempty": 0.001706,
+      "double_empty_targets": [],
+      "reference_geometry_matches": true
+    },
+    {
+      "task_id": "amos_mri",
+      "image": "amos_0507.nii.gz",
+      "image_sha256": "087e923570520535dce0f30b19acb56ac163380a66d9bf6a85026cc4ada09067",
+      "reference_sha256": "617d408e7d798cee2b80dcfb0efb20ffa7ab2c2b2692897e896a619d7f05ac0a",
+      "method_id": "totalsegmentator_mri",
+      "shape": [
+        320,
+        290,
+        72
+      ],
+      "spacing_mm": [
+        1.1875,
+        1.1875,
+        2.5
+      ],
+      "coverage": {
+        "scope": "volume",
+        "plane": "axial",
+        "target_ids": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ]
+      },
+      "prompt": null,
+      "prompt_origin": null,
+      "device": "cpu",
+      "elapsed_seconds": 20.829,
+      "weights_sha256": "8357596afa397d8ac128cf7121b5cc882a140f47d6b7d8740b01a9d18c037d8d",
+      "prediction_npy_sha256": "1ac59cdf1f9399aa3ff80b23068acb38f2ad5f95481d6bf20df99baba6521ee7",
+      "nonzero_in_coverage": 548125,
+      "dice_by_target_in_coverage": {
+        "1": 0.9195641454291796,
+        "2": 0.9228935978865719,
+        "3": 0.9238428446098069,
+        "4": 0.7419354838709677,
+        "5": 0.5704453441295546,
+        "6": 0.9346512678646448,
+        "7": 0.8011951766086863,
+        "8": 0.8425324003146868,
+        "9": 0.732094337572003,
+        "10": 0.766296208717585,
+        "11": 0.484304932735426,
+        "12": 0.5886761032472939,
+        "13": 0.3929208592021694,
+        "14": null
+      },
+      "macro_dice_nonempty": 0.740104,
+      "double_empty_targets": [
+        14
+      ],
+      "reference_geometry_matches": true
+    },
+    {
+      "task_id": "msd_task04_hippocampus",
+      "image": "hippocampus_001.nii.gz",
+      "image_sha256": "ab47d6115b412ffaba041cbf48962967127f199f39eb56c777a6bb3746353b4a",
+      "reference_sha256": "31e218cd74ee787c25a17a9cc3a13743ba8ecd11dd76fbad3c0c18c09fd8b396",
+      "method_id": "nnunet_v2_hippocampus",
+      "shape": [
+        35,
+        51,
+        35
+      ],
+      "spacing_mm": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "coverage": {
+        "scope": "volume",
+        "plane": "sagittal",
+        "target_ids": [
+          1,
+          2
+        ]
+      },
+      "prompt": null,
+      "prompt_origin": null,
+      "device": "cuda",
+      "elapsed_seconds": 6.614,
+      "weights_sha256": "b1f277c76d043d5ecd24e1e8f86f42c56799ac97a60f85d497226b522ddd625f",
+      "prediction_npy_sha256": "5773f209d5d4085d6473c2501f591a41f4b6817177a564d03089f135ce5135c8",
+      "nonzero_in_coverage": 2967,
+      "dice_by_target_in_coverage": {
+        "1": 0.9738933030646992,
+        "2": 0.9669926650366748
+      },
+      "macro_dice_nonempty": 0.970443,
+      "double_empty_targets": [],
+      "reference_geometry_matches": true
+    },
+    {
+      "task_id": "msd_task04_hippocampus",
+      "image": "hippocampus_001.nii.gz",
+      "image_sha256": "ab47d6115b412ffaba041cbf48962967127f199f39eb56c777a6bb3746353b4a",
+      "reference_sha256": "31e218cd74ee787c25a17a9cc3a13743ba8ecd11dd76fbad3c0c18c09fd8b396",
+      "method_id": "seeded_region_growing",
+      "shape": [
+        35,
+        51,
+        35
+      ],
+      "spacing_mm": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "coverage": {
+        "scope": "roi",
+        "plane": "sagittal",
+        "slice_indices": [
+          17
+        ],
+        "target_ids": [
+          1
+        ],
+        "regions": [
+          {
+            "slice_index": 17,
+            "label_value": 1,
+            "box": [
+              23,
+              14,
+              28,
+              19
+            ]
+          }
+        ]
+      },
+      "prompt": {
+        "plane": "sagittal",
+        "slice_index": 17,
+        "label_value": 1,
+        "box": [
+          23,
+          14,
+          28,
+          19
+        ]
+      },
+      "prompt_origin": "fixed geometric smoke test; target localization and accuracy unverified",
+      "device": "cpu",
+      "elapsed_seconds": 0.001,
+      "weights_sha256": null,
+      "prediction_npy_sha256": "429c952d798724c6b3958b722fa48b00b74c6a2fe37e6690339a057a92d248da",
+      "nonzero_in_coverage": 9,
+      "dice_by_target_in_coverage": {
+        "1": 0.0
+      },
+      "macro_dice_nonempty": 0.0,
+      "double_empty_targets": [],
+      "reference_geometry_matches": true
+    },
+    {
+      "task_id": "msd_task02_heart",
+      "image": "la_007.nii.gz",
+      "image_sha256": "4ab0c2f2e1697b77a390660b4f647f4cc3b40a02532b55ce355f3736f911eff2",
+      "reference_sha256": "1d70e6ba71e8a06e462d27a4b81b25ee32b81a7d2f6b7839e853a3eceed3fffa",
+      "method_id": "nnunet_v2_heart",
+      "shape": [
+        320,
+        320,
+        130
+      ],
+      "spacing_mm": [
+        1.25,
+        1.25,
+        1.3700000047683716
+      ],
+      "coverage": {
+        "scope": "volume",
+        "plane": "axial",
+        "target_ids": [
+          1
+        ]
+      },
+      "prompt": null,
+      "prompt_origin": null,
+      "device": "cuda",
+      "elapsed_seconds": 12.041,
+      "weights_sha256": "f4edb7933760b06312042e98efdb1cc48595cd88f3795dc9fd49fe8a5edabe1f",
+      "prediction_npy_sha256": "8fb9991cbfd82488a1e4eb99a06fdebb1b6f38ee8c1040d0561093381208b5db",
+      "nonzero_in_coverage": 51890,
+      "dice_by_target_in_coverage": {
+        "1": 0.9312053962397749
+      },
+      "macro_dice_nonempty": 0.931205,
+      "double_empty_targets": [],
+      "reference_geometry_matches": true
+    },
+    {
+      "task_id": "msd_task02_heart",
+      "image": "la_007.nii.gz",
+      "image_sha256": "4ab0c2f2e1697b77a390660b4f647f4cc3b40a02532b55ce355f3736f911eff2",
+      "reference_sha256": "1d70e6ba71e8a06e462d27a4b81b25ee32b81a7d2f6b7839e853a3eceed3fffa",
+      "method_id": "seeded_region_growing",
+      "shape": [
+        320,
+        320,
+        130
+      ],
+      "spacing_mm": [
+        1.25,
+        1.25,
+        1.3700000047683716
+      ],
+      "coverage": {
+        "scope": "roi",
+        "plane": "axial",
+        "slice_indices": [
+          65
+        ],
+        "target_ids": [
+          1
+        ],
+        "regions": [
+          {
+            "slice_index": 65,
+            "label_value": 1,
+            "box": [
+              134,
+              127,
+              187,
+              180
+            ]
+          }
+        ]
+      },
+      "prompt": {
+        "plane": "axial",
+        "slice_index": 65,
+        "label_value": 1,
+        "box": [
+          134,
+          127,
+          187,
+          180
+        ]
+      },
+      "prompt_origin": "fixed geometric smoke test; target localization and accuracy unverified",
+      "device": "cpu",
+      "elapsed_seconds": 0.004,
+      "weights_sha256": null,
+      "prediction_npy_sha256": "15f7c31da22ebe4cf487f31705239960577edcd0083b970515a21777d4c5351e",
+      "nonzero_in_coverage": 175,
+      "dice_by_target_in_coverage": {
+        "1": 0.2564102564102564
+      },
+      "macro_dice_nonempty": 0.25641,
+      "double_empty_targets": [],
+      "reference_geometry_matches": true
+    },
+    {
+      "task_id": "msd_task06_lung",
+      "image": "lung_053.nii.gz",
+      "image_sha256": "8991889909c940538d5bccb062d74ff8b50e8a748f9711aae0560acb624c69dc",
+      "reference_sha256": "df250b6bd0f9ad131fda70c3ff6047ba74af2c1346de2adec9959bb92a13f160",
+      "method_id": "nnunet_v2_lung",
+      "shape": [
+        512,
+        512,
+        252
+      ],
+      "spacing_mm": [
+        0.9375,
+        0.9375,
+        1.245039701461792
+      ],
+      "coverage": {
+        "scope": "volume",
+        "plane": "axial",
+        "target_ids": [
+          1
+        ]
+      },
+      "prompt": null,
+      "prompt_origin": null,
+      "device": "cuda",
+      "elapsed_seconds": 72.809,
+      "weights_sha256": "84d079f924028774d653af0a887a7e5b2f39e48310f8749d0e24ac8be68236fd",
+      "prediction_npy_sha256": "d9376d018ebaa00dcce07ccf5b07ece1d1737351d79ff484a7c0456632533ee9",
+      "nonzero_in_coverage": 133139,
+      "dice_by_target_in_coverage": {
+        "1": 0.5483297781660426
+      },
+      "macro_dice_nonempty": 0.54833,
+      "double_empty_targets": [],
+      "reference_geometry_matches": true
+    },
+    {
+      "task_id": "msd_task06_lung",
+      "image": "lung_053.nii.gz",
+      "image_sha256": "8991889909c940538d5bccb062d74ff8b50e8a748f9711aae0560acb624c69dc",
+      "reference_sha256": "df250b6bd0f9ad131fda70c3ff6047ba74af2c1346de2adec9959bb92a13f160",
+      "method_id": "seeded_region_growing",
+      "shape": [
+        512,
+        512,
+        252
+      ],
+      "spacing_mm": [
+        0.9375,
+        0.9375,
+        1.245039701461792
+      ],
+      "coverage": {
+        "scope": "roi",
+        "plane": "axial",
+        "slice_indices": [
+          126
+        ],
+        "target_ids": [
+          1
+        ],
+        "regions": [
+          {
+            "slice_index": 126,
+            "label_value": 1,
+            "box": [
+              142,
+              203,
+              227,
+              288
+            ]
+          }
+        ]
+      },
+      "prompt": {
+        "plane": "axial",
+        "slice_index": 126,
+        "label_value": 1,
+        "box": [
+          142,
+          203,
+          227,
+          288
+        ]
+      },
+      "prompt_origin": "fixed geometric smoke test; target localization and accuracy unverified",
+      "device": "cpu",
+      "elapsed_seconds": 0.011,
+      "weights_sha256": null,
+      "prediction_npy_sha256": "8f08937d5523c0fc37f9aac1277e4a4f795eb7e930981b9b0c696bb5326f793e",
+      "nonzero_in_coverage": 90,
+      "dice_by_target_in_coverage": {
+        "1": 0.0
+      },
+      "macro_dice_nonempty": 0.0,
+      "double_empty_targets": [],
+      "reference_geometry_matches": true
+    },
+    {
+      "task_id": "oasis_local",
+      "image": "oasis_0067_MR2_1.nii.gz",
+      "image_sha256": "ac632822ab6523d4d2e51a742ed7e63715821932a79fd746a282e095d8218c9e",
+      "reference_sha256": "02e5cc10434611755222fa7bc432ab91b6de169ecc0fb1da9794fe2caa90c7b0",
+      "method_id": "bi_jros_direct",
+      "shape": [
+        160,
+        192,
+        224
+      ],
+      "spacing_mm": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "coverage": {
+        "scope": "volume",
+        "plane": "coronal",
+        "target_ids": [
+          1,
+          11,
+          22,
+          33,
+          44,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          55
+        ]
+      },
+      "prompt": null,
+      "prompt_origin": null,
+      "device": "cuda",
+      "elapsed_seconds": 3.77,
+      "weights_sha256": "139d6eacdc6b6e6dab1ee3ac5c45b83f0cf2990e3927be825635f8d21f2f3ce7",
+      "prediction_npy_sha256": "b40c4f2568bc7b0d5beb2b3f5bbd220e46732453c22cf137473c78350b2c32ed",
+      "nonzero_in_coverage": 1774717,
+      "dice_by_target_in_coverage": {
+        "1": 0.7232163973196689,
+        "11": 0.8673347516142276,
+        "22": 0.7205195237286702,
+        "33": 0.9198943413283611,
+        "44": 0.8263962365503882,
+        "46": 0.8672695669697962,
+        "47": 0.8143899371069182,
+        "48": 0.8546356958507048,
+        "49": 0.7956692495488802,
+        "50": 0.8413690096719549,
+        "51": 0.777331734528961,
+        "52": 0.7787821595311414,
+        "55": 0.8582294660599351
+      },
+      "macro_dice_nonempty": 0.818849,
+      "double_empty_targets": [],
+      "reference_geometry_matches": true
+    },
+    {
+      "task_id": "oasis_local",
+      "image": "oasis_0067_MR2_1.nii.gz",
+      "image_sha256": "ac632822ab6523d4d2e51a742ed7e63715821932a79fd746a282e095d8218c9e",
+      "reference_sha256": "02e5cc10434611755222fa7bc432ab91b6de169ecc0fb1da9794fe2caa90c7b0",
+      "method_id": "seeded_region_growing",
+      "shape": [
+        160,
+        192,
+        224
+      ],
+      "spacing_mm": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "coverage": {
+        "scope": "roi",
+        "plane": "coronal",
+        "slice_indices": [
+          96
+        ],
+        "target_ids": [
+          22
+        ],
+        "regions": [
+          {
+            "slice_index": 96,
+            "label_value": 22,
+            "box": [
+              67,
+              94,
+              94,
+              121
+            ]
+          }
+        ]
+      },
+      "prompt": {
+        "plane": "coronal",
+        "slice_index": 96,
+        "label_value": 22,
+        "box": [
+          67,
+          94,
+          94,
+          121
+        ]
+      },
+      "prompt_origin": "fixed geometric smoke test; target localization and accuracy unverified",
+      "device": "cpu",
+      "elapsed_seconds": 0.001,
+      "weights_sha256": null,
+      "prediction_npy_sha256": "35bff09044625f8da2f0d3bea9e6c005ff8166d8a5af646d868c42263044b924",
+      "nonzero_in_coverage": 205,
+      "dice_by_target_in_coverage": {
+        "22": 0.0
+      },
+      "macro_dice_nonempty": 0.0,
+      "double_empty_targets": [],
+      "reference_geometry_matches": true
+    }
+  ]
+}

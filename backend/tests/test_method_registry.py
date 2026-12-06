@@ -144,3 +144,38 @@ def test_reject_fractional_boxes_and_off_roi_points(setup):
     prompt.update(box=[1,2,6,8],foreground_points=[[6,2]])
     with pytest.raises(ServiceError):
         registry.run_method(case["case_id"],"msd_task02_heart","seeded_region_growing",prompt,*setup)
+
+
+def test_mismatched_frozen_release_does_not_advertise_availability(tmp_path,monkeypatch):
+    import sys
+    from pathlib import Path
+    from app.segmentation_methods import pretrained
+    bad_file = tmp_path/"checkpoint"
+    bad_file.write_bytes(b"incorrect release")
+    monkeypatch.setattr(pretrained,"_paths",lambda method:(Path(sys.executable),tmp_path,[bad_file]*3))
+    monkeypatch.setattr(pretrained,"_probe",lambda *args:pytest.fail("invalid weights reached runtime probe"))
+    for method in ["nnunet_v2_heart","totalsegmentator_ct"]:
+        assert "SHA256" in pretrained.availability(method,(7,11,13),np.eye(4))
+
+
+def test_axis_permutation_beyond_128_does_not_erase_landmark(setup):
+    native = np.zeros((143,11,5),dtype=np.float32)
+    native[132,7,1] = 1234
+    affine = np.array([[0,0,-4,8],[1.1,0,0,-10],[0,2,0,4],[0,0,0,1.]])
+    r = registry.import_target(Upload(native,affine),"msd_task06_lung",*setup)
+    case = load_case(r["case_id"])
+    assert case.image.shape == (5,143,11)
+    point = np.array([132,7,1,1])
+    canonical = np.array(r["native_to_canonical"]) @ point
+    assert case.image[tuple(canonical[:3].astype(int))] == 1234
+    np.testing.assert_array_equal(np.array(r["canonical_to_native"]) @ canonical,point)
+    np.testing.assert_allclose(np.array(r["canonical_affine"]) @ canonical,affine @ point,atol=1e-5)
+
+
+def test_distinct_model_indices_map_to_amos_and_editable_kidney_union():
+    from app.segmentation_methods.pretrained import AMOS, remap_amos
+    source = {name:100+i for i,name in AMOS.items()}
+    source["prostate"] = 115
+    original = np.array([0,102,103,106,115],dtype=np.uint16)
+    np.testing.assert_array_equal(remap_amos(original,source),[0,2,3,6,0])
+    np.testing.assert_array_equal(remap_amos(original,source,{"1":[2,3]}),[0,1,1,0,0])
