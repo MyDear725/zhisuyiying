@@ -100,7 +100,7 @@ export default function App() {
         />
 
         <div className="side-bottom">
-          <div className="local-mode">本地标注模式 · 数据留在本机</div>
+          <div className="local-mode">本地标注工作台</div>
         </div>
       </aside>
 

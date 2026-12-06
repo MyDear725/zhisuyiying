@@ -232,7 +232,7 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished,onVe
 
     {!usesAtlas&&<details className="reference-details"><summary>需要对照时再打开</summary><button className="btn" disabled={busy} onClick={toggleReference}>{showReference?"隐藏数据集参考":"查看数据集参考"}</button><p className="small muted">{item.reference_note}</p></details>}
     <div className="editor-footer-actions">{finished?<button className="btn btn-primary" disabled={busy} onClick={download}>下载标注文件</button>:<><button ref={finishButton} className="btn btn-primary" disabled={busy||!slice} onClick={finish}>完成这次标注</button></>}<p className="small muted">{run.method==="medsam"?"只保存已处理切片。未处理区域不代表正常或无病变。":isBiJros?"逐类修正会单独保存；原始预测仍保留。未修改切片仍是模型候选，需要人工检查。":"请检查轮廓再完成。参考迁移结果可能不准确。"}</p></div>
-    <details className="reference-details"><summary>本次使用了什么</summary><p className="small">{usesAtlas?`Bi-JROS 配准解码器 · 单参考 ${run.reference_name} · 最近邻迁移原始标签编号。`:isBiJros?"初稿来自 Bi-JROS 分割解码器。标签 22 的框选补漏会另外运行配准分支，对照参考标注。":run.method==="medsam"?"MedSAM ViT-B · 本机GPU推理 · 用户框提示":"灰度/HOG相似检索与标签迁移"}</p><p className="small muted">Bi-JROS为实验性接入，权重训练数据范围待核实。本工作台不提供诊断。</p></details>
+    <details className="reference-details"><summary>本次使用了什么</summary><p className="small">{usesAtlas?`Bi-JROS 配准解码器 · 单参考 ${run.reference_name} · 最近邻迁移原始标签编号。`:isBiJros?"此历史初稿来自 Bi-JROS 分割解码器，可逐类查看与编辑。":run.method==="medsam"?"MedSAM ViT-B · 本机GPU推理 · 用户框提示":"灰度/HOG相似检索与标签迁移"}</p><p className="small muted">Bi-JROS为实验性接入，权重训练数据范围待核实。本工作台不提供诊断。</p></details>
    </aside></div>
  </div>;
 }

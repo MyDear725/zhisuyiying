@@ -18,7 +18,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown, isForm = false): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, isForm = false, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = {};
   if (getRole() === "teacher") headers["X-Demo-Role"] = "teacher";
   let payload: BodyInit | undefined;
@@ -31,8 +31,9 @@ async function request<T>(method: string, path: string, body?: unknown, isForm =
   }
   let res: Response;
   try {
-    res = await fetch(path, { method, headers, body: payload });
-  } catch {
+    res = await fetch(path, { method, headers, body: payload, signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
     throw new ApiError(0, "无法连接后端服务，请确认后端已启动");
   }
   const text = await res.text();
@@ -51,7 +52,7 @@ async function request<T>(method: string, path: string, body?: unknown, isForm =
 }
 
 export const api = {
-  get: <T,>(p: string) => request<T>("GET", p),
+  get: <T,>(p: string, signal?: AbortSignal) => request<T>("GET", p, undefined, false, signal),
   post: <T,>(p: string, b?: unknown) => request<T>("POST", p, b ?? {}),
   put: <T,>(p: string, b?: unknown) => request<T>("PUT", p, b ?? {}),
   patch: <T,>(p: string, b?: unknown) => request<T>("PATCH", p, b ?? {}),

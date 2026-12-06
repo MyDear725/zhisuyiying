@@ -1,0 +1,139 @@
+import { api, ApiError, type Orientation } from "./api";
+import { b64ToBytes, bytesToB64 } from "./mask";
+
+export type Box = [number, number, number, number];
+export type Point = [number, number];
+export type Intent = "add" | "remove" | "reshape";
+export type Version = string | number;
+export interface ImagingTask {
+  task_id: string; name: string; modality: string; labels: Record<string, string>; plane: string;
+  coverage?: unknown; protocol?: string; dataset_id?: string; compatible_datasets?: string[]; reference_scope?: string;
+}
+export interface ImagingCase { case_id: string; task_id: string; name: string }
+export interface ImagingRun {
+  run_id: string; case_id: string; task_id: string; method_id: string; label_version_id: Version;
+  completed?: boolean; status?: string; error?: string; reason?:string; detail?:string; plane?:string; resume_slice?: number; resume_class?: number; resume_plane?: string;
+}
+export interface Catalog { tasks: ImagingTask[]; cases: ImagingCase[]; runs: ImagingRun[] }
+export interface Method {
+  method_id: string; name: string; available: boolean; reason?: string; family: string;
+  prompt_requirements?: unknown; coverage?: unknown; target_ids?: number[];
+}
+export interface SliceKey { plane: string; slice_index?: number; label_value: number }
+export interface FrameQuery extends SliceKey { case_id: string; task_id: string; label_version_id?: Version }
+export interface Frame {
+  width: number; height: number; total: number; slice_index: number; image: string; mask?: string;
+  initial_mask?: string; protected_mask?: string; revision: number; plane: string; completed?: boolean;
+  orientation?:Orientation; spacing?:number[]; coverage?: unknown; labels?: Record<string,string>;
+}
+export interface Region {
+  region_id: string; bbox: Box; action: string; reason: string; status: string;
+  add_mask: string; remove_mask: string; conflict_mask: string;
+  evidence_ids?: string[]; prior_ids?: string[]; source_ids?: string[];
+  energy_delta?:unknown; counterevidence?:unknown; vision_review?:unknown; energy?: unknown; energy_terms?: unknown; boundary_shift_mm?: number; with_without_prior_changed?: boolean;
+  [extra: string]: unknown;
+}
+export interface Preview {
+  preview_id: string; base_revision: number; regions: Region[]; citations?: unknown; views_used?: unknown;
+  tool_receipts?: unknown; run_mode: string; reason?: string; [extra: string]: unknown;
+}
+export interface HistoryItem { revision: number; plane: string; slice_index: number; label_value: number; edit_id?: string }
+export interface Score {
+  available: boolean; before?: number | null; after?: number | null; delta?: number | null; cumulative_before?: number | null;
+  mask_digest?: string; reason?: string; evaluated_pixels?:number; counts?:{before?:{both_empty?:boolean};after?:{both_empty?:boolean}};
+}
+
+export const base = "/api/admin";
+export const planes: Record<string,string> = { axial:"轴位", coronal:"冠状位", sagittal:"矢状位" };
+export const intents: Record<Intent,string> = { add:"补漏标", remove:"去多标", reshape:"修边界" };
+export function frameUrl(query: FrameQuery) {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) if (value != null) params.set(name, String(value));
+  return base + "/imaging/frame?" + params;
+}
+export async function fetchFrame(query: FrameQuery, signal?: AbortSignal) {
+  const frame = await api.get<Frame>(frameUrl(query), signal);
+  if (!Number.isInteger(frame.width) || !Number.isInteger(frame.height) || frame.width < 1 || frame.height < 1 ||
+      !Number.isInteger(frame.slice_index) || frame.slice_index < 0 || frame.slice_index >= frame.total)
+    throw new Error("切片几何信息无效，请重新读取影像。");
+  const size = frame.width * frame.height;
+  const pixels = (encoded: string) => {
+    const bytes = b64ToBytes(encoded);
+    if (bytes.length !== size) throw new Error("切片数据与原图尺寸不匹配。");
+    return bytes;
+  };
+  return {
+    ...frame,
+    gray: { case_id: query.case_id, width: frame.width, height: frame.height, data: pixels(frame.image) },
+    saved: frame.mask ? pixels(frame.mask) : new Uint8Array(size),
+    initial: frame.initial_mask ? pixels(frame.initial_mask) : null,
+    protected: frame.protected_mask ? pixels(frame.protected_mask) : null,
+  };
+}
+export type LoadedFrame = Awaited<ReturnType<typeof fetchFrame>>;
+export function message(err: unknown): string {
+  const detail = err instanceof Error ? err.message : String(err);
+  if (err instanceof ApiError && err.status === 409) return "版本已有变更。刷新当前修订后可复用此框。 " + detail;
+  if (err instanceof ApiError && err.status === 410) return "预览已过期，可用当前框重新计算。 " + detail;
+  return detail;
+}
+
+export function describe(value: unknown): string {
+  if (value == null) return "";
+  if (Array.isArray(value)) return value.map(describe).filter(Boolean).join("、");
+  if (typeof value === "object") return Object.entries(value).map(([k,v]) => k + " " + describe(v)).join(" · ");
+  return String(value);
+}
+
+export function integerBox(raw: number[], width: number, height: number): Box {
+  return [Math.max(0,Math.floor(raw[0])), Math.max(0,Math.floor(raw[1])),
+    Math.min(width,Math.ceil(raw[2])), Math.min(height,Math.ceil(raw[3]))];
+}
+
+export function decodeRegion(region: Region, width: number, height: number) {
+  const [x0,y0,x1,y1] = region.bbox;
+  const count = (x1-x0)*(y1-y0);
+  if (!region.bbox.every(Number.isInteger) || x0 < 0 || y0 < 0 || x1 > width || y1 > height || x1 <= x0 || y1 <= y0)
+    throw new Error("建议区域坐标超出当前影像，无法显示。");
+  const add = b64ToBytes(region.add_mask), remove = b64ToBytes(region.remove_mask), conflict = b64ToBytes(region.conflict_mask);
+  if ([add,remove,conflict].some(bytes => bytes.length !== count)) throw new Error("建议区域的掩膜尺寸不一致。");
+  return {...region, add, remove, conflict};
+}
+export type DecodedRegion = ReturnType<typeof decodeRegion>;
+
+// 1 = force foreground, 2 = force background. Each brush operation overrides the previous one at a pixel.
+export function compose(frame: LoadedFrame, regions: DecodedRegion[], selected: string[], brush: Uint8Array) {
+  const mask = frame.saved.slice(), conflicts = new Uint8Array(mask.length);
+  for (const region of regions) {
+    const [x0,y0,x1,y1] = region.bbox;
+    const accepted = selected.includes(region.region_id);
+    let i = 0;
+    for (let y=y0; y<y1; y++) for (let x=x0; x<x1; x++,i++) {
+      const at = y*frame.width+x;
+      if (region.conflict[i]) conflicts[at] = 1;
+      if (!accepted || region.conflict[i]) continue;
+      if (region.add[i]) mask[at] = 1;
+      if (region.remove[i]) mask[at] = 0;
+    }
+  }
+  for (let i=0; i<mask.length; i++) {
+    if (brush[i]) mask[i] = brush[i] === 1 ? 1 : 0;
+    if (frame.protected?.[i]) {
+      if (mask[i] !== frame.saved[i]) conflicts[i] = 1;
+      mask[i] = frame.saved[i];
+    }
+  }
+  return {mask, conflicts};
+}
+
+export function patch(mask: Uint8Array, width: number, value: number) {
+  let x0=width, y0=mask.length/width, x1=0, y1=0;
+  for (let i=0; i<mask.length; i++) if (mask[i] === value) {
+    const x=i%width, y=Math.floor(i/width);
+    x0=Math.min(x0,x); x1=Math.max(x1,x+1); y0=Math.min(y0,y); y1=Math.max(y1,y+1);
+  }
+  if (x0>=x1 || y0>=y1) return null;
+  const bytes = new Uint8Array((x1-x0)*(y1-y0));
+  for (let y=y0; y<y1; y++) for (let x=x0; x<x1; x++) bytes[(y-y0)*(x1-x0)+x-x0] = mask[y*width+x] === value ? 1 : 0;
+  return {bbox:[x0,y0,x1,y1], mask:bytesToB64(bytes)};
+}

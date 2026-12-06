@@ -2,9 +2,9 @@
 // 坐标约定：view = { scale: 每个图像像素占多少 CSS 像素, ox/oy: 图像原点在画布中的 CSS 像素位置 }
 // 屏幕 -> 图像：ix = (clientX - rect.left - ox) / scale；绘制使用同一变换（乘以 devicePixelRatio）
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from "react";
-import type { Orientation, SlicePayload } from "../lib/api";
+import type { Orientation } from "../lib/api";
 import { paintDisk, paintLine } from "../lib/mask";
-import { COLORS, grayCanvas, labelCanvas, strokeContour, type RGBA, type WindowLevel } from "../lib/render";
+import { COLORS, grayCanvas, labelCanvas, strokeContour, type GrayImage, type RGBA, type WindowLevel } from "../lib/render";
 
 export type Tool = "brush" | "eraser" | "pan" | "box" | "point";
 
@@ -20,7 +20,7 @@ export interface SliceViewerHandle {
 }
 
 interface Props {
-  image: SlicePayload | null;
+  image: (GrayImage & { case_id: string }) | null;
   wl: WindowLevel;
   mask: Uint8Array | null;          // 可编辑的学生掩膜（与 image 尺寸一致）
   maskVersion: number;              // 掩膜在外部改变时递增以触发重绘
@@ -40,6 +40,7 @@ interface Props {
   className?: string;
   box?: number[] | null;
   focusBox?: number[] | null;
+  onBoxCancel?: () => void;
   onBoxChange?: (box: number[]) => void;
   onBoxComplete?: (box: number[]) => void;
   onPoint?: (x:number,y:number) => void;
@@ -229,6 +230,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     const g = gesture.current;
     if (pointers.current.size === 2) {
       if (g.mode === "draw") p.onStrokeCancel?.();
+      if (g.mode === "box") p.onBoxCancel?.();
       const [a, b] = [...pointers.current.values()];
       g.mode = "pinch";
       g.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, v0: { ...view.current } };
@@ -309,11 +311,13 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     }
     if (g.mode === "box") {
       if (e.type !== "pointercancel" && g.box && g.box[2]-g.box[0] >= 2 && g.box[3]-g.box[1] >= 2) propsRef.current.onBoxComplete?.(g.box);
+      else propsRef.current.onBoxCancel?.();
       g.mode = "none";
       return;
     }
     if (g.mode === "draw") {
-      propsRef.current.onStrokeEnd?.(!!g.changed);
+      if (e.type === "pointercancel" && propsRef.current.onStrokeCancel) propsRef.current.onStrokeCancel();
+      else propsRef.current.onStrokeEnd?.(!!g.changed);
       g.mode = "none";
     } else if (pointers.current.size === 0) {
       g.mode = "none";
