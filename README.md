@@ -1,10 +1,12 @@
 # 智溯医影
 
-智溯医影是一个在本机运行的 CT 与 MRI 标注工作台。选好三维影像后，可以从空白开始逐片手绘，也可以选择适用于该病例的分割方法，一键生成整例初稿。两种版本都能直接勾画、保存、恢复和导出，也可以按需框选局部交给助手复核。同一病例的不同初稿各自保存。日常标注只需要目标影像。参考分割由独立评分模块使用。
+**智溯医影是面向医学影像教学与科研的本地三维标注工作台。** 打开一份脑、心脏、肺部或腹部的 CT / MRI 后，标注者可以从空白逐片勾画，也可以选择与任务匹配的方法，一键生成整例初稿。例如，同一份 OASIS 脑 MRI 可以分别用 Bi-JROS 和 BRBS 生成两个版本，在同一切片上比较边界，再决定从哪一版开始修改。
 
-[三分钟演示与实测结果](docs/validation/multiorgan-demo.md)
+在编辑器里，画布标明当前切片和类别。边界明确时，可以用画笔、橡皮或闭合轮廓直接修改。想让助手参与时，选择「补漏标」「去多标」或「修边界」，框住疑问区域。本地助手根据当前影像灰度、已有轮廓和可用的邻片信息，用图割提出修改建议，由标注者逐处决定是否接受。有配对参考标签时，还可以在保存前查看本片、本类的 Dice 变化。每次保存都可追溯，完成后可导出原始空间中的 NIfTI 标注。
 
-![左心房 MRI 的单框纠错和逐区复核](docs/screenshots/33_multiorgan_cardiac_review.png)
+![OASIS 脑 MRI 冠状面第 97 片，当前类别 22 的轮廓、手绘工具和助手复核入口](docs/screenshots/34_multiorgan_annotation_workspace.png)
+
+[三分钟多器官演示](docs/validation/multiorgan-demo.md) · [第 97 片的修改记录与局部 Dice 对照](docs/validation/manual-and-bijros.md) · [左心房 MRI 复核示例](docs/screenshots/33_multiorgan_cardiac_review.png)
 
 ## 从哪里开始
 
