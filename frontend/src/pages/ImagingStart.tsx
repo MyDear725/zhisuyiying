@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { AiScanIcon, ArrowRight01Icon, PencilEdit02Icon, Upload03Icon } from "@hugeicons/core-free-icons";
 import { api } from "../lib/api";
 import { base, message, methodTitle, planes, type Catalog, type ImagingCase, type ImagingRun,
   type ImagingTask, type Method, type SliceKey } from "../lib/imaging";
@@ -24,6 +26,13 @@ function MethodPicker({task,item,importing,onBusy,onOpen}:MethodPickerProps) {
   const [loadError,setLoadError]=useState("");
   const [runError,setRunError]=useState("");
   const [status,setStatus]=useState("");
+  const [methodsOpen,setMethodsOpen]=useState(()=>!window.matchMedia("(max-width: 760px)").matches);
+  useEffect(()=>{
+    const compact=window.matchMedia("(max-width: 760px)");
+    const resize=()=>setMethodsOpen(!compact.matches);
+    compact.addEventListener("change",resize);
+    return ()=>compact.removeEventListener("change",resize);
+  },[]);
   const active=useRef(true);
   const locked=useRef(false);
   const pending=useRef<{methodId:string;requestId:string;runId?:string}|null>(null);
@@ -93,31 +102,35 @@ function MethodPicker({task,item,importing,onBusy,onOpen}:MethodPickerProps) {
   }
   const disabled=busy||importing;
   return <div className="imaging-start-grid">
-    <div>{frame ? <ImagingFrame query={query} frame={frame} tool="pan" disabled
-      onSlice={i=>setLocation({...location,slice_index:i})}/> : <div className="imaging-placeholder" role="status">{frameError || "正在读取原始影像…"}</div>}
-      {frameError && <button className="btn" onClick={()=>setReload(v=>v+1)}>重新读取影像</button>}
-      <label className="field">预览切面<select aria-label="预览切面" value={location.plane} onChange={e=>setLocation({...location,plane:e.target.value,slice_index:undefined})}>
+    <div className="imaging-preview"><div className="imaging-preview-heading"><h2>原始影像</h2>
+      <label className="preview-plane">预览切面<select aria-label="预览切面" value={location.plane} onChange={e=>setLocation({...location,plane:e.target.value,slice_index:undefined})}>
         {Object.entries(planes).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label></div>
+      {frame ? <ImagingFrame query={query} frame={frame} tool="pan" disabled
+      onSlice={i=>setLocation({...location,slice_index:i})}/> : <div className="imaging-placeholder" role="status">{frameError || "正在读取原始影像…"}</div>}
+      {frameError && <button className="btn" onClick={()=>setReload(v=>v+1)}>重新读取影像</button>}</div>
     <section className="editor-tools imaging-methods"><h2>开始标注</h2>
-      <div className="imaging-actions">
-        <button className="btn btn-primary start-annotation" disabled={disabled||!selected?.available||!!loadError} onClick={start}>一键分割整例</button>
-        <button className="btn" disabled={disabled} onClick={startManual}>从空白手动勾画</button>
+      <div className="imaging-entry-actions">
+        <button className="btn" disabled={disabled} onClick={startManual}><HugeiconsIcon icon={PencilEdit02Icon} aria-hidden size={20}/>从空白手动勾画</button>
+        <button className="btn btn-primary" disabled={disabled||!selected?.available||!!loadError} onClick={start}><HugeiconsIcon icon={AiScanIcon} aria-hidden size={20}/>一键分割整例</button>
       </div>
       {status && <p role="status">{status}</p>}
-      <fieldset className="imaging-options"><legend>选择整例分割方法</legend>
+      <details className="method-picker" open={methodsOpen} onToggle={e=>setMethodsOpen(e.currentTarget.open)}>
+      <summary>整例分割方法{!methodsOpen && selected && <small>{selected.name || selected.method_id}</small>}</summary>
+      <fieldset className="imaging-options"><legend className="sr-only">选择整例分割方法</legend>
         {methods?.map(m=><label key={m.method_id}><input type="radio" name="seg-method" disabled={disabled||!m.available}
           checked={m.method_id===methodId} onChange={()=>{setMethodId(m.method_id);setRunError("");}}/>
           <span><strong>{m.name || m.method_id}</strong>
-            <small>{{traditional:"传统方法",supervised:"全监督预训练",few_shot:"少样本预训练"}[m.family] || m.family} · {m.available?"就绪":"不可用"}</small>
-            {!!m.target_ids?.length && <small>整卷 · {m.target_ids.length} 个类别 · {m.target_ids.map(id=>task.labels[String(id)] || id).join("、")}</small>}
+            <small>{{traditional:"传统方法",supervised:"全监督预训练",few_shot:"少样本预训练"}[m.family] || m.family}{!!m.target_ids?.length && " · "+m.target_ids.length+" 个类别"} · {m.available?"就绪":"不可用"}</small>
             {!!m.missing_target_ids?.length && <small>需另行标注 · {m.missing_target_ids.map(id=>task.labels[String(id)] || id).join("、")}</small>}
             {m.reason && <small>{m.reason}</small>}</span></label>)}
         {!methods && !loadError && <p role="status">正在检查本病例支持的方法…</p>}
         {methods && !methods.some(m=>m.available) && <p>这个病例暂无可运行的整例分割方法。</p>}
       </fieldset>
+      {!!selected?.target_ids?.length && <details key={selected.method_id} className="method-coverage">
+        <summary>查看所选方法的 {selected.target_ids.length} 个类别</summary><p>{selected.target_ids.map(id=>task.labels[String(id)] || id).join("、")}</p>
+      </details>}</details>
       {loadError && <p role="alert" className="guide-error">{loadError} <button onClick={()=>setReload(v=>v+1)}>重新读取方法</button></p>}
       {runError && <p role="alert" className="guide-error">{runError}</p>}
-      <p className="small muted">手绘从空白轮廓开始。自动初稿和手绘草稿都能从「我的标注」继续编辑。</p>
     </section></div>;
 }
 
@@ -148,14 +161,15 @@ export default function ImagingStart({catalog,requested,onOpen,onCatalog}:{catal
       setCaseId(result.case_id);setFile(null);setFileKey(v=>v+1);
     }catch(e){setError(message(e));}finally{setBusy(false);}
   }
-  return <div className="page guided-page imaging-page"><header className="guided-heading"><span className="eyebrow">智溯医影 · 标注工作区</span>
-    <h1>选择目标影像</h1><p>选择病例后，可直接手动勾画，也可选一种方法生成整例初稿。</p></header>
+  return <div className="page guided-page imaging-page"><header className="guided-heading imaging-title"><div>
+    <h1>影像标注工作台</h1><p>选择病例，从空白勾画或生成整例初稿。</p></div>
+    <Link className="btn" to="/annotation?tab=records">我的标注 <HugeiconsIcon icon={ArrowRight01Icon} size={16} aria-hidden/></Link></header>
     <section className="panel imaging-setup"><div className="imaging-fields">
       <label className="field">标注任务<select aria-label="标注任务" disabled={locked} value={taskId} onChange={e=>{setTaskId(e.target.value);setCaseId("");setFile(null);setFileKey(v=>v+1);setError("");}}>
         {catalog.tasks.map(t=><option value={t.task_id} key={t.task_id}>{t.name} · {t.modality}</option>)}</select></label>
       <label className="field">选择病例<select aria-label="选择病例" disabled={locked||!cases.length} value={item?.case_id ?? ""} onChange={e=>setCaseId(e.target.value)}>
         {!cases.length && <option value="">尚无病例</option>}{cases.map(c=><option key={c.case_id} value={c.case_id}>{c.name || c.case_id}</option>)}</select></label></div>
-      {task && <details className="imaging-import" open={!cases.length || undefined}><summary>导入目标影像</summary><div className="imaging-actions">
+      {task && <details className="imaging-import" open={!cases.length || undefined}><summary><HugeiconsIcon icon={Upload03Icon} size={16} aria-hidden/> 导入目标影像</summary><div className="imaging-actions">
         <label>目标 CT / MRI <input key={fileKey} type="file" disabled={locked} accept=".nii,.nii.gz" onChange={e=>setFile(e.target.files?.[0] ?? null)}/></label>
         <button className="btn" disabled={locked||!file} onClick={importTarget}>{busy?"正在导入…":"导入影像"}</button></div></details>}
       {error && <p role="alert" className="guide-error">{error}</p>}
@@ -166,6 +180,5 @@ export default function ImagingStart({catalog,requested,onOpen,onCatalog}:{catal
         <span>版本 #{r.label_version_id} · {methodTitle(r.method_id)}</span><span>{r.completed?"查看完成版":"继续编辑"} →</span></button>)}
     </section>}
     {!!task && <p className="small muted">任务 {task.task_id}{task.protocol==="exclusive"?" · 互斥标签":task.protocol==="overlap"?" · 允许重叠":""}{task.reference_scope?" · "+task.reference_scope:""}</p>}
-    <nav className="imaging-links"><Link to="/annotation?tab=records">我的标注</Link><Link to="/atlas">数据集浏览</Link><Link to="/assistant">助手与模型设置</Link></nav>
   </div>;
 }

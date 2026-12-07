@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { BrushIcon, EraserIcon, LassoTool01Icon } from "@hugeicons/core-free-icons";
 import { api, ApiError, getRole } from "../lib/api";
 import { b64ToBytes, bytesToB64 } from "../lib/mask";
 import { base, compose, decodeRegion, describe, draftBoxes, intents, message, methodTitle, patch, planes, priorComparison, type Box, type DecodedRegion,
@@ -246,13 +248,13 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
   const sourceMatches=lastSource && lastSource.index===frame.slice_index && lastSource.label===query.label_value && lastSource.plane===query.plane;
   const blocked=!!busy || readonly;
   const canSave=!blocked && !stale && !!scored && changed;
-  return <div className="imaging-edit-grid"><div>
+  return <div className="imaging-edit-grid"><nav className="imaging-jump" aria-label="编辑器区段"><a href="#annotation-image">查看影像</a><a href="#annotation-tools">标注工具</a></nav><div id="annotation-image" tabIndex={-1}>
     <ImagingFrame frame={frame} query={query} onSlice={i=>onNavigate({...query,slice_index:i})} navLocked={mutation.current||dirty}
       tool={comparison==="step"?tool:"pan"} box={box} focus={regions.find(r=>r.region_id===focus)?.bbox}
       disabled={blocked || stale || (tool==="box" && mode==="vision" && !consent)} brushSize={brushSize}
       mask={comparison==="initial"?frame.saved:scratch} showMask={showMask} overlays={overlay}
       onBox={b=>{setBox(b);void propose(b,intent);}} onStrokeEnd={strokeEnd} onStrokeCancel={()=>scratch.set(composed.mask)}>
-      <div className="imaging-legend"><span>◯ 当前类别</span><span>＋ 新增</span><span>− 删除</span><span>◇ 保护冲突</span>{comparison==="prior" && <span>◇ 先验差异 {prior?.count} 像素</span>}</div>
+      <div className="imaging-legend"><span className="legend-current">◯ 当前类别 · {query.label_value}</span><span>＋ 新增</span><span>− 删除</span><span>◇ 保护冲突</span>{comparison==="prior" && <span>◇ 先验差异 {prior?.count} 像素</span>}</div>
     </ImagingFrame>
     <div className="panel imaging-comparison"><label className="field">差异基准<select value={comparison} onChange={e=>setComparison(e.target.value)}>
       <option value="step">已保存 → 当前预览</option><option value="initial" disabled={!frame.initial}>初稿 → 当前保存版</option><option value="prior" disabled={!prior}>开启与关闭先验的差异位置</option></select></label>
@@ -267,15 +269,15 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
         await api.post(versionPath+"/restore",{expected_revision:frame.revision,revision:Number(restore),request_id:requestId("restore/"+frame.revision+"/"+restore)});
         if(mounted.current)onSaved(null,false);
       })}>回退到所选修订</button></details>
-  </div><aside className="editor-tools imaging-controls">
+  </div><aside className="editor-tools imaging-controls" id="annotation-tools" tabIndex={-1}>
     <h2>{readonly?"已完成的标注":direct?"手动勾画":"单框纠错"}</h2>
     <p className="small">修订 r{frame.revision} · {frame.width} × {frame.height} 像素{coverageText && " · "+coverageText}</p>
     {readonly?<button className="btn btn-primary" disabled={!!busy} onClick={()=>action("reopen",async()=>{
       const result=await api.post<{label_version_id:Version}>(versionPath+"/reopen",{request_id:requestId("reopen/"+query.label_version_id)});
       if(mounted.current)onReopen(result.label_version_id);})}>继续修改 · 派生草稿</button>:<>
       <section className="imaging-manual-tools" aria-label="手绘工具">
-        <div className="imaging-actions">{([["brush","画笔"],["eraser","橡皮"],["contour","闭合轮廓"]] as const).map(([v,title])=>
-          <button className="btn" key={v} aria-pressed={direct && tool===v} disabled={blocked||stale} onClick={()=>chooseDirect(v)}>{title}</button>)}</div>
+        <h3>手绘工具</h3><div className="imaging-tool-strip">{([["brush","画笔",BrushIcon],["eraser","橡皮",EraserIcon],["contour","闭合轮廓",LassoTool01Icon]] as const).map(([v,title,icon])=>
+          <button className="btn" key={v} aria-pressed={direct && tool===v} disabled={blocked||stale} onClick={()=>chooseDirect(v)}><HugeiconsIcon icon={icon} size={19} aria-hidden/>{title}</button>)}</div>
         {direct && <>
           <p className="small">{tool==="contour"?"沿器官边缘拖动，松手后闭合并填充。":tool==="eraser"?"拖动擦除当前类别的轮廓。":"在影像上拖动画笔，勾画当前类别。"}</p>
           {(tool==="brush"||tool==="eraser") && <label className="field">笔刷直径 · {brushSize} px<input type="range" min={1} max={30} value={brushSize} onChange={e=>setBrushSize(+e.target.value)}/></label>}
@@ -286,7 +288,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
           {dirty && <button className="btn" disabled={blocked} onClick={()=>{const empty=new Uint8Array(frame.saved.length);cacheBrush(empty);setBrush(empty);setPreviousStroke(null);setNotice("已放弃本片笔迹。");}}>放弃本片笔迹</button>}
         </>}
       </section>
-      <p className="small" aria-label="助手状态">{busy==="preview"?"助手正在复核当前框":preview?"助手已执行 · "+(preview.run_mode==="local"?"本地复核":preview.run_mode):"助手待命 · 尚未执行复核"}</p>
+      <div className="imaging-assistant-head"><h3>助手复核</h3><span className="small" role="status" aria-label="助手状态">{busy==="preview"?"正在复核":preview?"已执行 · "+(preview.run_mode==="local"?"本地复核":preview.run_mode):"待命"}</span></div>
       <fieldset className="imaging-review-actions" disabled={dirty} aria-label="助手复核工具">
       <div className="imaging-actions" aria-label="纠错意图">{Object.entries(intents).map(([v,title])=>
         <button className="btn" key={v} disabled={blocked} aria-pressed={!direct && intent===v} onClick={()=>{chooseReview();const next=v as Intent;setIntent(next);if(box && (mode==="local"||consent))void propose(box,next);}}>{title}</button>)}</div>
@@ -427,13 +429,6 @@ export default function ImagingEditor({task,run,onOpen}:{task:ImagingTask;run:Im
       {Object.entries(planes).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
       <label className="field">修正类别<select aria-label="修正类别" disabled={locked||dirty} value={location.label_value} onChange={e=>navigate({...location,slice_index:frame?.slice_index,label_value:Number(e.target.value)})}>
       {Object.entries(task.labels).filter(([id])=>Number(id)>0).map(([id,n])=><option key={id} value={id}>{id} · {n}</option>)}</select></label></div>
-    {!manualVersion && run.metadata && <details className="panel imaging-history"><summary>查看初稿推理记录</summary>
-      <p>方法 {methodTitle(run.method_id)} · {({fresh:"本次新推理",cached:"缓存结果",simulated:"模拟结果"} as Record<string,string>)[run.metadata.run_mode ?? ""] ?? run.metadata.run_mode ?? "来源未登记"}
-        {typeof run.metadata.elapsed_seconds==="number" && " · "+run.metadata.elapsed_seconds.toFixed(3)+" 秒"}</p>
-      {run.metadata.geometry && <p>原生体积 {(run.metadata.geometry.orig_shape ?? run.metadata.geometry.shape)?.join(" × ")}，
-        标准方向体素间距 {run.metadata.geometry.spacing_mm?.map(v=>Number(v.toFixed(3))).join(" × ")} mm</p>}
-      {run.metadata.checkpoint_sha256 && <p className="small">权重 SHA-256 · {run.metadata.checkpoint_sha256}</p>}
-    </details>}
     {result.error && <div className="guide-error" role="alert">{result.error} <button className="btn" onClick={()=>setReload(v=>v+1)}>重新读取</button></div>}
     {frame ? <fieldset className="imaging-frame-state" disabled={!result.frame}><EditSlice key={where} query={query} frame={frame} onNavigate={navigate}
       history={history} historyError={historyError} neighbor={neighbor?.where===where?neighbor.proposal:null} lastSource={restoredSource ?? source} onLock={setLocked}
@@ -441,5 +436,12 @@ export default function ImagingEditor({task,run,onOpen}:{task:ImagingTask;run:Im
       onSaved={(saved,next)=>{setSource(saved);setNeighbor(null);setReload(v=>v+1);if(next)navigate({...location,slice_index:frame.slice_index+1});}}
       onRefresh={()=>{setSource(null);setHistory([]);setReload(v=>v+1);}} onReopen={id=>onOpen({...run,label_version_id:id},{...location,slice_index:frame.slice_index})}/></fieldset>
       : !result.error && <p role="status">正在读取切片和轮廓…</p>}
+    {!manualVersion && run.metadata && <details className="panel imaging-history"><summary>查看初稿推理记录</summary>
+      <p>方法 {methodTitle(run.method_id)} · {({fresh:"本次新推理",cached:"缓存结果",simulated:"模拟结果"} as Record<string,string>)[run.metadata.run_mode ?? ""] ?? run.metadata.run_mode ?? "来源未登记"}
+        {typeof run.metadata.elapsed_seconds==="number" && " · "+run.metadata.elapsed_seconds.toFixed(3)+" 秒"}</p>
+      {run.metadata.geometry && <p>原生体积 {(run.metadata.geometry.orig_shape ?? run.metadata.geometry.shape)?.join(" × ")}，
+        标准方向体素间距 {run.metadata.geometry.spacing_mm?.map(v=>Number(v.toFixed(3))).join(" × ")} mm</p>}
+      {run.metadata.checkpoint_sha256 && <p className="small">权重 SHA-256 · {run.metadata.checkpoint_sha256}</p>}
+    </details>}
   </div>;
 }

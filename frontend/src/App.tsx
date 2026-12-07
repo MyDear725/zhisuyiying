@@ -60,7 +60,7 @@ export default function App() {
   if (loc.pathname === "/") return <Navigate to="/annotation" replace />;
 
   return (
-    <div className={`app ${drawer ? "drawer-open" : ""}`}>
+    <div className={`app ${loc.pathname==="/annotation"?"app-imaging":""} ${drawer ? "drawer-open" : ""}`}>
       <header className="mobilebar">
         <button className="icon-btn" onClick={() => setDrawer(true)} aria-label="打开目录" aria-expanded={drawer}>
           <HugeiconsIcon icon={Menu01Icon} size={22} />

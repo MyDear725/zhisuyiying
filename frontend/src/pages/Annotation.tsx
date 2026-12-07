@@ -88,11 +88,11 @@ export default function Annotation() {
   }
   const failure=error && <p className="guide-error" role="alert">{error} <button className="btn" onClick={()=>setReload(v=>v+1)}>重新读取任务</button></p>;
   if(!records && catalog && !version)return <ImagingStart catalog={catalog} onCatalog={setCatalog} requested={params.get("dataset")} onOpen={open}/>;
-  return <div className="page guided-page imaging-page"><header className="guided-heading"><span className="eyebrow">智溯医影 · 标注工作区</span>
-    <h1>{records?"我的标注":"选择目标影像"}</h1>{records && <p>重新打开草稿或已完成的版本，接着检查上次的切片。</p>}</header>
+  return <div className="page guided-page imaging-page"><header className="guided-heading imaging-title"><div>
+    <h1>{records?"我的标注":"影像标注工作台"}</h1>{records && <p>按病例和初稿方法找到版本，继续上次的标注。</p>}</div>{records && <Link className="btn" to="/annotation">开始新标注</Link>}</header>
     {failure}{!catalog && !error && <p role="status">正在读取标注任务…</p>}
     {version && catalog && !openTask && <p role="alert">未找到这个版本的任务。</p>}
-    {records && <><section className="panel record-list"><h2>CT / MRI 标注</h2>
+    {records && <><section className="panel record-list imaging-records"><h2>CT / MRI 标注</h2>
       {catalog?.runs.map((r:ImagingRun)=><button key={r.run_id+"/"+r.label_version_id} className="record-card" disabled={r.label_version_id==null} onClick={()=>open(r)}>
         <span><strong>{catalog.cases.find(c=>c.case_id===r.case_id && c.task_id===r.task_id)?.name || r.case_id}</strong>
           <small>{catalog.tasks.find(t=>t.task_id===r.task_id)?.name} · {methodTitle(r.method_id)} · 版本 #{r.label_version_id}</small></span>
