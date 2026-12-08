@@ -8,7 +8,7 @@ function EvidenceDetails({title,value}:{title:string;value:unknown}) {
 
 export function ImagingEvidence({preview,regions,selected,onToggle,onFocus,disabled}:{preview: Preview; regions:DecodedRegion[];
   selected:string[];onToggle:(id:string)=>void;onFocus:(id:string)=>void;disabled:boolean}) {
-  return <section className="imaging-results" aria-label="逐处建议与证据"><h2>逐处建议</h2>
+  return <section className="imaging-results" aria-label="修改建议"><h4>修改建议</h4>
     <p className="small">{preview.run_mode==="model_plan"?"按视觉模型指令生成":preview.run_mode==="vision"?"视觉与本地联合复核":"本地复核"} · {describe(preview.summary ?? preview.reason)}</p>
     {regions.some(r=>r.status==="needs_review") && <p>勾选的区域已显示在预览中，可以取消勾选。</p>}
     {!!preview.degraded_reason && <p role="status">视觉服务未完成复核，显示本地结果。{describe(preview.degraded_reason)}</p>}
@@ -23,16 +23,8 @@ export function ImagingEvidence({preview,regions,selected,onToggle,onFocus,disab
       <EvidenceDetails title="局部证据与能量" value={{影像证据:r.evidence_ids ?? [],先验:r.prior_ids ?? [],来源:r.source_ids ?? [],
         能量变化:r.energy_delta ?? r.energy_terms ?? r.energy ?? {},位置:r.bbox,反证:r.counterevidence,视觉意见:r.vision_review}}/>
     </article>)}
-    {preview.slice_context && <details><summary>框内已有标注</summary>
-      <p>有标注覆盖的像素：{preview.slice_context.roi.covered_pixels}。</p>
-      {Object.entries(preview.slice_context.roi.draft_label_counts).map(([label,count])=>
-        <span key={label}>{label==="0"?"背景":"标签 "+label} · {count} 像素　</span>)}
-      {preview.slice_context.roi.scope==="selected_channel" && <p>此任务按独立通道统计当前类别。</p>}
-    </details>}
     <EvidenceDetails title="影像测量记录" value={preview.evidence}/>
-    <EvidenceDetails title="参与复核的视图" value={preview.views_used}/>
     <EvidenceDetails title="知识来源" value={preview.citations}/>
-    <EvidenceDetails title="工具回执与先验对照" value={preview.tool_receipts}/>
   </section>;
 }
 export function SelectionScore({score,error,loading}:{score:Score|null;error:string;loading:boolean}) {

@@ -227,3 +227,20 @@
   background: transparent;
 }
 .imaging-controls .imaging-finish-section { gap: 12px; }
+
+/* Keep review text and actions on one consistent type scale. */
+.imaging-controls .imaging-finish-section,
+.imaging-controls .imaging-finish-section :is(p,small,.small,label,summary,button,select,details) {
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.imaging-controls .imaging-results > h4 {
+  margin: 0 0 8px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  font-weight: 640;
+  color: var(--ink);
+}
+.imaging-controls .imaging-results > p { margin: 6px 0; }
