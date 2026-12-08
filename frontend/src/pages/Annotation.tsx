@@ -1,33 +1,103 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, setRole } from "../lib/api";
+import { base, message, methodTitle, type Catalog, type ImagingRun } from "../lib/imaging";
 import AnnotationEditor, { type AnnotationCase, type AnnotationRun } from "./AnnotationEditor";
+import ImagingStart, { type OpenVersion } from "./ImagingStart";
+import ImagingEditor from "./ImagingEditor";
 import "./Annotation.css";
-import SliceNavigator from "../components/SliceNavigator";
+import "./Imaging.css";
 
-export interface Capabilities {assistants:{id:string;name:string;available:boolean;description:string}[];engines:{id:string;name:string;configured:boolean;note:string}[];recommendation:string;llm_model:string}
-export default function Annotation(){
- const [params]=useSearchParams();const records=params.get("tab")==="records";
- const [cases,setCases]=useState<AnnotationCase[]>([]);const [dataset,setDataset]=useState("");const [caseId,setCaseId]=useState("");
- const [cap,setCap]=useState<Capabilities|null>(null);const [engine,setEngine]=useState("retrieval_label_transfer_v1");
- const [runs,setRuns]=useState<AnnotationRun[]>([]);const [active,setActive]=useState<AnnotationRun|null>(null);
- const [previewIndex,setPreviewIndex]=useState(0);
- useEffect(()=>{setPreviewIndex(cases.find(c=>c.id===caseId)?.initial_slice??0);},[caseId,cases]);
- const [busy,setBusy]=useState(false);const [error,setError]=useState("");
- const chosen=cases.find(c=>c.id===caseId);const activeCase=cases.find(c=>c.id===active?.case_id);const medsam=!!cap?.engines.find(e=>e.id==="medsam")?.configured;
- const refresh=()=>api.get<AnnotationRun[]>("/api/admin/workflow/runs").then(setRuns);
- useEffect(()=>{setRole("teacher");Promise.all([api.get<AnnotationCase[]>("/api/admin/assistant/cases"),api.get<Capabilities>("/api/admin/assistant/capabilities"),api.get<AnnotationRun[]>("/api/admin/workflow/runs")]).then(([items,c,history])=>{
-  setCases(items);setCap(c);setRuns(history);const first=items.find(x=>x.dataset_id===params.get("dataset"))??items.find(x=>x.dataset_id==="oasis_local")??items[0];setDataset(first?.dataset_id??"");setCaseId(first?.id??"");setEngine(c.engines.find(e=>e.id==="medsam")?.configured?"medsam":"retrieval_label_transfer_v1");
- }).catch(e=>setError(e.message));},[]);
- const start=async()=>{if(!chosen||busy)return;setBusy(true);setError("");try{const r=await api.post<AnnotationRun>("/api/admin/assistant/start",{case_id:caseId,engine,request_id:crypto.randomUUID()});setActive({...r,resume_slice:previewIndex});await refresh();}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
- if(active&&activeCase&&active.label_version_id)return <AnnotationEditor key={active.id} item={activeCase} run={active} medsam={medsam} onBack={()=>{setActive(null);void refresh();}} onFinished={()=>{void refresh();}}/>;
- const groups=[...new Set(cases.map(c=>c.dataset_id))];
- return <div className="page guided-page"><header className="guided-heading"><span className="eyebrow">智溯医影 · 标注工作区</span><h1>{records?"接着上次继续":"今天，想标注哪一例？"}</h1><p>{records?"草稿和已完成的标注都在这里。":"选一例影像，我会打开工具陪你完成。无需安排执行步骤。"}</p></header>{error&&<div className="guide-error" role="alert">{error}</div>}
- {records?<section className="panel record-list">{runs.length?runs.map(r=><button key={r.id} className="record-card" disabled={!r.label_version_id} onClick={()=>setActive(r)}><span><strong>{r.case_id}</strong><small>{r.reviewed_label_id?"已完成":"草稿 · 等你继续"}</small></span><span>{r.reviewed_label_id?"查看结果":"继续标注"} →</span></button>):<p>还没有标注记录。<Link to="/annotation">开始第一例</Link></p>}</section>:<>
- <div className="dataset-picks">{groups.map(id=><button key={id} disabled={busy} className={`dataset-pick ${dataset===id?"selected":""}`} onClick={()=>{setDataset(id);setCaseId(cases.find(c=>c.dataset_id===id)!.id);}}><span className="dataset-icon">{id==="oasis_local"?"◉":"◌"}</span><span><strong>{id==="oasis_local"?"OASIS 全脑影像":"MSD 海马影像"}</strong><small>{cases.filter(c=>c.dataset_id===id).length} 例可标注 · {id==="oasis_local"?"全脑 MRI":"局部 MRI"}</small></span><span>{dataset===id?"✓":""}</span></button>)}</div>
- <div className="guided-start-grid"><section className="case-preview"><div className="preview-label">{chosen?.dataset_id==="oasis_local"?"全脑 MRI · 冠状面":"海马 MRI · 矢状面"}</div>{chosen?<img key={chosen.id} src={`/api/thumbs/${chosen.id}/${previewIndex}.png`} alt="所选病例原始MRI预览，不含参考标签"/>:<p>正在读取影像…</p>}<span className="preview-caption">原始影像 · 第 {previewIndex+1} 张 · 不含答案轮廓</span></section>
- <section className="start-controls"><label className="field">选择病例<select aria-label="选择病例" disabled={busy} value={caseId} onChange={e=>setCaseId(e.target.value)}>{cases.filter(c=>c.dataset_id===dataset).map(c=><option key={c.id} value={c.id}>{c.id}</option>)}</select></label><h2>怎么开始？</h2>
- <div className="engine-choices"><label className={!medsam?"unavailable":""}><input type="radio" name="engine" disabled={busy||!medsam} checked={engine==="medsam"} onChange={()=>setEngine("medsam")}/><span><strong>我框一下，AI 帮我画 {medsam&&<em>推荐</em>}</strong><small>{medsam?"MedSAM 真实模型 · 框选当前切片即可生成轮廓":"MedSAM未配置，可在助手设置查看接入方式"}</small></span></label><label><input type="radio" name="engine" disabled={busy} checked={engine==="retrieval_label_transfer_v1"} onChange={()=>setEngine("retrieval_label_transfer_v1")}/><span><strong>先给我一份参考轮廓</strong><small>传统检索迁移基线 · 生成整例候选后人工修正</small></span></label></div>
- <div className="start-assistant"><span className="assistant-avatar">溯</span><p>{engine==="medsam"?"接下来直接看影像。在目标周围拖出一个框，松手后我来勾画，你再检查和修正。":"我会根据参考影像生成候选轮廓，并直接带你查看结果。"}</p></div><button className="btn btn-primary start-annotation" disabled={busy||!chosen} onClick={start}>{busy?"正在准备影像和轮廓…":"开始标注 →"}</button><p className="small muted">草稿随时可继续。完成后可下载 NIfTI 标注文件。</p><Link className="quiet-link" to="/assistant">助手与模型设置</Link></section></div>{chosen&&<SliceNavigator caseId={chosen.id} total={chosen.n_slices} index={previewIndex} onSelect={setPreviewIndex} disabled={busy}/>}<p className="dataset-footnote">{chosen?.reference_note}</p></>}
- </div>;
+export interface Capabilities {
+  assistants:{id:string;name:string;available:boolean;description:string}[];
+  engines:{id:string;name:string;configured:boolean;note:string}[];
+  recommendation:string;llm_model:string;vision_configured?:boolean;vision_model?:string;
+}
+function LegacyRecords({version}:{version:string|null}) {
+  const [params,setParams]=useSearchParams();
+  const [cases,setCases]=useState<AnnotationCase[]>([]);
+  const [runs,setRuns]=useState<AnnotationRun[]>([]);
+  const [active,setActive]=useState<AnnotationRun|null>(null);
+  const [medsam,setMedsam]=useState(false);
+  const [error,setError]=useState("");
+  const [refresh,setRefresh]=useState(0);
+  const slice=params.get("slice"),label=params.get("label");
+  useEffect(()=>{
+    setRole("teacher");
+    const abort=new AbortController();
+    setError("");setActive(null);
+    Promise.all([api.get<AnnotationCase[]>(base+"/assistant/cases",abort.signal),
+      api.get<AnnotationRun[]>(base+"/workflow/runs",abort.signal)]).then(async([items,rows])=>{
+      setCases(items);setRuns(rows);
+      if(version) {
+        const found=rows.find(r=>[r.label_version_id,r.reviewed_label_id].some(id=>id!=null && String(id)===version))
+          ?? await api.get<AnnotationRun>(base+"/workflow/versions/"+encodeURIComponent(version),abort.signal);
+        if(!abort.signal.aborted)setActive({...found,
+          ...(slice && /^\d+$/.test(slice)?{initial_index:Math.max(0,Number(slice)-1)}:{}),
+          ...(label && /^\d+$/.test(label)?{resume_class:Number(label)}:{})});
+      }
+    }).catch(e=>{if(!abort.signal.aborted)setError(message(e));});
+    api.get<Capabilities>(base+"/assistant/capabilities",abort.signal).then(c=>setMedsam(c.engines.some(e=>e.id==="medsam"&&e.configured))).catch(()=>{});
+    return ()=>abort.abort();
+  },[version,slice,label,refresh]);
+  const item=cases.find(c=>c.id===active?.case_id);
+  if(version && active && item)return <AnnotationEditor key={active.id+"/"+version} item={item} run={active} medsam={medsam}
+    onVersion={(id,i,v)=>setParams({tab:"records",version:String(id),slice:String(i+1),label:String(v)})}
+    onBack={()=>setParams({tab:"records"})} onFinished={()=>{}}/>;
+  return <section className="panel record-list"><h2>历史标注</h2>
+    {error && <p className="guide-error" role="alert">{error} <button onClick={()=>setRefresh(v=>v+1)}>重试</button></p>}
+    {version && !active && !error && <p role="status">正在打开历史版本…</p>}
+    {active && !item && <p role="alert">这个版本的病例尚未载入。</p>}
+    {!version && !runs.length && <p>暂无历史标注。</p>}
+    {runs.map(r=><button key={r.id} className="record-card" disabled={r.label_version_id==null}
+      onClick={()=>setParams({tab:"records",version:String(r.reviewed_label_id??r.label_version_id)})}>
+      <span><strong>{cases.find(c=>c.id===r.case_id)?.display_name??r.case_id}</strong>
+      <small>{r.reviewed_label_id?`复核版 #${r.reviewed_label_id}`:`草稿 #${r.label_version_id??"—"}`}
+        {r.base_version_id?` · 源自 #${r.base_version_id}`:""} · {r.method} {r.created_at && " · "+new Date(r.created_at).toLocaleString("zh-CN")}</small>
+      <small>{r.reviewed_label_id?"已完成":r.status==="failed"?"运行失败":r.saved_count?`已存 ${r.saved_count} 片 · 上次第 ${(r.resume_slice??0)+1} 片`:"待复核"}
+        {r.resume_class?` · 标签 ${r.resume_class}`:""}</small></span><span>{r.reviewed_label_id?"查看或继续修改":"继续标注"} →</span></button>)}
+  </section>;
+}
+export default function Annotation() {
+  const [params,setParams]=useSearchParams();
+  const records=params.get("tab")==="records";
+  const legacy=records?params.get("version"):null;
+  const version=params.get("imaging_version");
+  const [catalog,setCatalog]=useState<Catalog|null>(null);
+  const [error,setError]=useState("");
+  const [reload,setReload]=useState(0);
+  useEffect(()=>{
+    setRole("teacher");
+    const abort=new AbortController();
+    setError("");
+    api.get<Catalog>(base+"/imaging/tasks",abort.signal).then(setCatalog).catch(e=>{if(!abort.signal.aborted)setError(message(e));});
+    return ()=>abort.abort();
+  },[records,reload,version]);
+  const open:OpenVersion=(run,location)=>{
+    setCatalog(c=>c ? {...c,runs:[run,...c.runs.filter(r=>String(r.label_version_id)!==String(run.label_version_id))]}:c);
+    const q:Record<string,string>={tab:"records",imaging_version:String(run.label_version_id),case:run.case_id,task:run.task_id,method:run.method_id};
+    if(location){q.plane=location.plane;q.label=String(location.label_value);if(location.slice_index!=null)q.slice=String(location.slice_index+1);}
+    setParams(q);
+  };
+  if(legacy)return <LegacyRecords version={legacy}/>;
+  const openRun=catalog?.runs.find(r=>String(r.label_version_id)===version) ??
+    (version && params.get("case") && params.get("task") ? {case_id:params.get("case")!,task_id:params.get("task")!,method_id:params.get("method") || "",label_version_id:version,run_id:""} : undefined);
+  const openTask=catalog?.tasks.find(t=>t.task_id===openRun?.task_id);
+  if(version && openRun && openTask) {
+    return <ImagingEditor key={openRun.task_id+"/"+openRun.case_id+"/"+version} task={openTask} run={openRun} onOpen={open}/>;
+  }
+  const failure=error && <p className="guide-error" role="alert">{error} <button className="btn" onClick={()=>setReload(v=>v+1)}>重新读取任务</button></p>;
+  if(!records && catalog && !version)return <ImagingStart catalog={catalog} onCatalog={setCatalog} requested={params.get("dataset")} onOpen={open}/>;
+  return <div className="page guided-page imaging-page"><header className="guided-heading imaging-title"><div>
+    <h1>{records?"我的标注":"影像标注工作台"}</h1>{records && <p>按病例和初稿方法找到版本，继续上次的标注。</p>}</div>{records && <Link className="btn" to="/annotation">开始新标注</Link>}</header>
+    {failure}{!catalog && !error && <p role="status">正在读取标注任务…</p>}
+    {version && catalog && !openTask && <p role="alert">未找到这个版本的任务。</p>}
+    {records && <><section className="panel record-list imaging-records"><h2>CT / MRI 标注</h2>
+      {catalog?.runs.map((r:ImagingRun)=><button key={r.run_id+"/"+r.label_version_id} className="record-card" disabled={r.label_version_id==null} onClick={()=>open(r)}>
+        <span><strong>{catalog.cases.find(c=>c.case_id===r.case_id && c.task_id===r.task_id)?.name || r.case_id}</strong>
+          <small>{catalog.tasks.find(t=>t.task_id===r.task_id)?.name} · {methodTitle(r.method_id)} · 版本 #{r.label_version_id}</small></span>
+          <span>{r.completed?"查看完成版":"继续标注"} →</span></button>)}
+      {catalog?.runs.length===0 && <p>暂无标注版本。<Link to="/annotation">开始新标注</Link></p>}</section>
+      <LegacyRecords version={null}/></>}
+  </div>;
 }

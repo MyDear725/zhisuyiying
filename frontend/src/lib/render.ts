@@ -11,7 +11,9 @@ export function defaultWL(s: Pick<SlicePayload, "p_low" | "p_high">): WindowLeve
 }
 
 /** 生成原始分辨率（w×h）的灰度画布。 */
-export function grayCanvas(s: SlicePayload, wl: WindowLevel): HTMLCanvasElement {
+export type GrayImage = Pick<SlicePayload, "width" | "height"> & {data: ArrayLike<number>};
+
+export function grayCanvas(s: GrayImage, wl: WindowLevel): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = s.width;
   c.height = s.height;

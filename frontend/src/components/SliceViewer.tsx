@@ -1,12 +1,12 @@
 // 交互式切片查看/勾画组件
-// 坐标约定：view = { scale: 每个图像像素占多少 CSS 像素, ox/oy: 图像原点在画布中的 CSS 像素位置 }
-// 屏幕 -> 图像：ix = (clientX - rect.left - ox) / scale；绘制使用同一变换（乘以 devicePixelRatio）
+// view.scale 是每列占用的 CSS 像素。每行占用 scale × (行间距/列间距)。
+// 影像、叠加和指针命中都使用原生体素坐标。
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from "react";
-import type { Orientation, SlicePayload } from "../lib/api";
-import { paintDisk, paintLine } from "../lib/mask";
-import { COLORS, grayCanvas, labelCanvas, strokeContour, type RGBA, type WindowLevel } from "../lib/render";
+import type { Orientation } from "../lib/api";
+import { fillContour, paintDisk, paintLine } from "../lib/mask";
+import { COLORS, grayCanvas, labelCanvas, strokeContour, type GrayImage, type RGBA, type WindowLevel } from "../lib/render";
 
-export type Tool = "brush" | "eraser" | "pan" | "box";
+export type Tool = "brush" | "eraser" | "contour" | "pan" | "box" | "point";
 
 export interface Overlay {
   labels: Uint8Array;               // 类别图
@@ -20,7 +20,8 @@ export interface SliceViewerHandle {
 }
 
 interface Props {
-  image: SlicePayload | null;
+  image: (GrayImage & { case_id: string }) | null;
+  pixelAspect?: number;             // 原生像素的物理高宽比 (dy/dx)，旧数据缺失时默认为 1
   wl: WindowLevel;
   mask: Uint8Array | null;          // 可编辑的学生掩膜（与 image 尺寸一致）
   maskVersion: number;              // 掩膜在外部改变时递增以触发重绘
@@ -32,18 +33,27 @@ interface Props {
   orientation?: Orientation;
   maskFill?: RGBA;
   maskLine?: string;
+  maskUnderOverlays?: boolean;
   onStrokeStart?: () => void;       // 笔画开始前（用于保存撤销快照）
   onStrokeEnd?: (changed: boolean) => void;
   onStrokeCancel?: () => void;      // 双指手势打断笔画时回滚
   onBlockedDraw?: () => void;       // 不可编辑时尝试绘制
   className?: string;
   box?: number[] | null;
+  focusBox?: number[] | null;
+  onBoxCancel?: () => void;
   onBoxChange?: (box: number[]) => void;
   onBoxComplete?: (box: number[]) => void;
+  onPoint?: (x:number,y:number) => void;
   label?: string;
 }
 
 interface View { scale: number; ox: number; oy: number }
+
+function fitView(w:number,h:number,width:number,height:number,aspect:number): View {
+  const scale=Math.min(w/width,h/(height*aspect))*0.94;
+  return {scale,ox:(w-width*scale)/2,oy:(h-height*scale*aspect)/2};
+}
 
 export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceViewer(props, ref) {
   const { image, wl, mask, maskVersion, showMask, editable, tool, overlays, orientation } = props;
@@ -54,13 +64,14 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
   const imgCanvas = useRef<HTMLCanvasElement | null>(null);
   const cssSize = useRef({ w: 0, h: 0 });
   const raf = useRef(0);
+  const contour=useRef<{x:number;y:number}[]>([]);
   const propsRef = useRef(props);
   propsRef.current = props;
 
   // ---------------------------------------------------------------- 绘制
   const draw = useCallback(() => {
     const cv0 = canvasRef.current, img0 = propsRef.current.image;
-    if (cv0 && img0) cv0.dataset.view = JSON.stringify({ ...view.current, w: img0.width, h: img0.height });
+    if (cv0 && img0) cv0.dataset.view = JSON.stringify({ ...view.current, scaleY:view.current.scale*(propsRef.current.pixelAspect ?? 1), w: img0.width, h: img0.height });
     cancelAnimationFrame(raf.current);
     raf.current = requestAnimationFrame(() => {
       const cv = canvasRef.current;
@@ -72,12 +83,29 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, cv.width, cv.height);
       if (!p.image || !imgCanvas.current) return;
-      const { scale, ox, oy } = view.current;
       const w = p.image.width, h = p.image.height;
-      ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
+      const aspect=p.pixelAspect ?? 1;
+      let { scale, ox, oy } = view.current;
+      const bounds = cssSize.current;
+      // A retained pan can place an entire image outside the viewer.
+      if (bounds.w && bounds.h && (ox >= bounds.w || oy >= bounds.h || ox + w * scale <= 0 || oy + h * scale * aspect <= 0)) {
+        view.current = fitView(bounds.w,bounds.h,w,h,aspect);
+        ({scale,ox,oy}=view.current);
+        fitted.current = true;
+        cv.dataset.view = JSON.stringify({ ...view.current, scaleY:scale*aspect, w, h });
+      }
+      const scaleY=scale*aspect;
+      ctx.setTransform(dpr * scale, 0, 0, dpr * scaleY, dpr * ox, dpr * oy);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(imgCanvas.current, 0, 0);
-      const lw = 1.6 / scale;
+      const lw = 1.6 / Math.max(scale,scaleY);
+      const drawMask = () => {
+        if (p.mask && p.showMask && p.mask.length === w * h) {
+          ctx.drawImage(labelCanvas(p.mask, w, h, { 1: p.maskFill ?? COLORS.student }), 0, 0);
+          strokeContour(ctx, p.mask, w, h, p.maskLine ?? COLORS.studentLine, lw);
+        }
+      };
+      if (p.maskUnderOverlays) drawMask();
       for (const o of p.overlays ?? []) {
         ctx.drawImage(labelCanvas(o.labels, w, h, o.palette), 0, 0);
         for (const c of o.contour ?? []) {
@@ -86,19 +114,31 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
           strokeContour(ctx, bin, w, h, c.color, lw);
         }
       }
-      if (p.mask && p.showMask && p.mask.length === w * h) {
-        ctx.drawImage(labelCanvas(p.mask, w, h, { 1: p.maskFill ?? COLORS.student }), 0, 0);
-        strokeContour(ctx, p.mask, w, h, p.maskLine ?? COLORS.studentLine, lw);
+      if (!p.maskUnderOverlays) drawMask();
+      // 边框位置沿用相同变换，线宽和虚线长度以屏幕像素表示。
+      ctx.setTransform(dpr,0,0,dpr,dpr*ox,dpr*oy);
+      if(contour.current.length){
+        ctx.beginPath();
+        for(const [index,point] of contour.current.entries()){
+          if(index===0)ctx.moveTo(point.x*scale,point.y*scaleY);
+          else ctx.lineTo(point.x*scale,point.y*scaleY);
+        }
+        ctx.closePath();ctx.fillStyle="rgba(99,226,179,.22)";ctx.fill("evenodd");
+        ctx.strokeStyle="#88f8d0";ctx.lineWidth=2;ctx.stroke();
       }
-      // 画布边框
       if (p.box) {
         const [x0,y0,x1,y1] = p.box;
-        ctx.strokeStyle = "#8be0db"; ctx.lineWidth = 2 / scale; ctx.setLineDash([5 / scale, 3 / scale]);
-        ctx.strokeRect(x0,y0,x1-x0,y1-y0); ctx.setLineDash([]);
+        ctx.strokeStyle = "#8be0db"; ctx.lineWidth = 2; ctx.setLineDash([5,3]);
+        ctx.strokeRect(x0*scale,y0*scaleY,(x1-x0)*scale,(y1-y0)*scaleY); ctx.setLineDash([]);
+      }
+      if (p.focusBox) {
+        const [x0,y0,x1,y1] = p.focusBox;
+        ctx.strokeStyle = "#ffde65"; ctx.lineWidth = 2;
+        ctx.strokeRect(x0*scale,y0*scaleY,(x1-x0)*scale,(y1-y0)*scaleY);
       }
       ctx.strokeStyle = "rgba(255,255,255,0.25)";
-      ctx.lineWidth = 1 / scale;
-      ctx.strokeRect(0, 0, w, h);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0,0,w*scale,h*scaleY);
     });
   }, []);
 
@@ -106,19 +146,27 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     const p = propsRef.current;
     const { w, h } = cssSize.current;
     if (!p.image || !w || !h) return;
-    const s = Math.min(w / p.image.width, h / p.image.height) * 0.94;
-    view.current = { scale: s, ox: (w - p.image.width * s) / 2, oy: (h - p.image.height * s) / 2 };
+    view.current = fitView(w,h,p.image.width,p.image.height,p.pixelAspect ?? 1);
     fitted.current = true;
     draw();
   }, [draw]);
 
+  const clampZoom = useCallback((requested:number) => {
+    const p=propsRef.current;
+    const {w,h}=cssSize.current;
+    if (!p.image || !w || !h) return requested;
+    const fittedScale=fitView(w,h,p.image.width,p.image.height,p.pixelAspect ?? 1).scale;
+    // On a narrow screen a correctly fitted thick-slice volume may already be below 0.5.
+    return Math.max(Math.min(0.5,fittedScale/4),Math.min(Math.max(120,fittedScale*8),requested));
+  }, []);
+
   const zoomAt = useCallback((f: number, cx: number, cy: number) => {
     const v = view.current;
-    const ns = Math.max(0.5, Math.min(120, v.scale * f));
+    const ns = clampZoom(v.scale * f);
     const k = ns / v.scale;
     view.current = { scale: ns, ox: cx - (cx - v.ox) * k, oy: cy - (cy - v.oy) * k };
     draw();
-  }, [draw]);
+  }, [draw,clampZoom]);
 
   useImperativeHandle(ref, () => ({
     fit,
@@ -135,15 +183,15 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
   const lastDims = useRef("");
   useEffect(() => {
     if (!image) return; // 加载中不重置视图，切换切片时保留缩放/平移
-    const d = `${image.case_id}:${image.width}x${image.height}`;
+    const d = `${image.case_id}:${image.width}x${image.height}:${props.pixelAspect ?? 1}`;
     if (d !== lastDims.current) {
       lastDims.current = d;
       fitted.current = false;
       fit();
     }
-  }, [image, fit]);
+  }, [image, props.pixelAspect, fit]);
 
-  useEffect(() => { draw(); }, [mask, maskVersion, showMask, overlays, props.box, draw]);
+  useEffect(() => { draw(); }, [mask, maskVersion, showMask, overlays, props.box, props.focusBox, draw]);
 
   // 尺寸变化：更新画布像素尺寸，并保持视图中心对应的图像位置不变
   useEffect(() => {
@@ -172,7 +220,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
   // ---------------------------------------------------------------- 指针交互
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{
-    mode: "none" | "draw" | "pan" | "pinch" | "blocked" | "box";
+    mode: "none" | "draw" | "contour" | "pan" | "pinch" | "blocked" | "box" | "point";
     box?: number[];
     last?: { x: number; y: number };     // 屏幕坐标（pan）或图像坐标（draw）
     changed?: boolean;
@@ -194,7 +242,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
   };
   const toImage = (pt: { x: number; y: number }) => {
     const v = view.current;
-    return { x: (pt.x - v.ox) / v.scale, y: (pt.y - v.oy) / v.scale };
+    return {x:(pt.x-v.ox)/v.scale, y:(pt.y-v.oy)/(v.scale*(propsRef.current.pixelAspect ?? 1))};
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -207,6 +255,8 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     const g = gesture.current;
     if (pointers.current.size === 2) {
       if (g.mode === "draw") p.onStrokeCancel?.();
+      if (g.mode === "contour") {contour.current=[];draw();}
+      if (g.mode === "box") p.onBoxCancel?.();
       const [a, b] = [...pointers.current.values()];
       g.mode = "pinch";
       g.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, v0: { ...view.current } };
@@ -224,9 +274,16 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
       p.onBlockedDraw?.();
       return;
     }
+    if (p.tool === "point") {
+      g.mode = "point";
+      return;
+    }
     if (p.tool === "box") {
       g.mode = "box"; g.last = toImage(pt); g.box = undefined;
       return;
+    }
+    if(p.tool==="contour"){
+      g.mode="contour"; contour.current=[toImage(pt)]; p.onStrokeStart?.();draw();return;
     }
     g.mode = "draw";
     p.onStrokeStart?.();
@@ -247,9 +304,9 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
       const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       const { v0, d0, mid0 } = g.pinch;
-      const s = Math.max(0.5, Math.min(120, v0.scale * (d / d0)));
-      const ix = (mid0.x - v0.ox) / v0.scale, iy = (mid0.y - v0.oy) / v0.scale;
-      view.current = { scale: s, ox: mid.x - ix * s, oy: mid.y - iy * s };
+      const s = clampZoom(v0.scale * (d / d0));
+      const zoom=s/v0.scale;
+      view.current = { scale:s, ox:mid.x-(mid0.x-v0.ox)*zoom, oy:mid.y-(mid0.y-v0.oy)*zoom };
       draw();
     } else if (g.mode === "pan" && g.last) {
       view.current = { ...view.current, ox: view.current.ox + pt.x - g.last.x, oy: view.current.oy + pt.y - g.last.y };
@@ -261,6 +318,8 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
       g.box = [clamp(Math.min(g.last.x,ip.x),p.image.width),clamp(Math.min(g.last.y,ip.y),p.image.height),
         clamp(Math.max(g.last.x,ip.x),p.image.width),clamp(Math.max(g.last.y,ip.y),p.image.height)];
       p.onBoxChange?.(g.box);
+    } else if (g.mode === "contour") {
+      contour.current.push(toImage(pt));draw();
     } else if (g.mode === "draw" && g.last && p.mask && p.image) {
       const ip = toImage(pt);
       const ch = paintLine(p.mask, p.image.width, p.image.height, g.last.x, g.last.y, ip.x, ip.y, p.brushSize, p.tool === "eraser" ? 0 : 1);
@@ -274,13 +333,31 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     if (!pointers.current.has(e.pointerId)) return;
     pointers.current.delete(e.pointerId);
     const g = gesture.current;
+    if(g.mode==="contour"){
+      const points=contour.current,p=propsRef.current;
+      contour.current=[];g.mode="none";
+      if(e.type!=="pointercancel" && p.image && p.mask){
+        points.push(toImage(local(e)));
+        p.onStrokeEnd?.(fillContour(p.mask,p.image.width,p.image.height,points));
+      }
+      draw();return;
+    }
+    if (g.mode === "point") {
+      g.mode = "none";
+      const ip = toImage(local(e)), p = propsRef.current;
+      if(e.type !== "pointercancel" && p.editable && p.image && ip.x>=0 && ip.x<p.image.width && ip.y>=0 && ip.y<p.image.height)
+        p.onPoint?.(Math.floor(ip.x), Math.floor(ip.y));
+      return;
+    }
     if (g.mode === "box") {
       if (e.type !== "pointercancel" && g.box && g.box[2]-g.box[0] >= 2 && g.box[3]-g.box[1] >= 2) propsRef.current.onBoxComplete?.(g.box);
+      else propsRef.current.onBoxCancel?.();
       g.mode = "none";
       return;
     }
     if (g.mode === "draw") {
-      propsRef.current.onStrokeEnd?.(!!g.changed);
+      if (e.type === "pointercancel" && propsRef.current.onStrokeCancel) propsRef.current.onStrokeCancel();
+      else propsRef.current.onStrokeEnd?.(!!g.changed);
       g.mode = "none";
     } else if (pointers.current.size === 0) {
       g.mode = "none";

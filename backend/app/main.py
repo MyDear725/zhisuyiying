@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from . import db as dbm
 from . import services as svc
+from . import imaging_routes
 from .config import Settings, get_settings, load_dataset_config
 from .imaging import PLANE_ZH
 
@@ -27,9 +28,10 @@ class BodySizeLimit:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
+        limit = 513 * 1024**2 if scope.get("path") == "/api/admin/cases/import-target" and scope.get("method") == "POST" else self.max_bytes
         for k, v in scope.get("headers", []):
-            if k == b"content-length" and v.isdigit() and int(v) > self.max_bytes:
-                return await self._reject(send, int(v))
+            if k == b"content-length" and v.isdigit() and int(v) > limit:
+                return await self._reject(send, int(v), limit)
         seen = 0
 
         async def limited_receive():
@@ -37,17 +39,17 @@ class BodySizeLimit:
             msg = await receive()
             if msg["type"] == "http.request":
                 seen += len(msg.get("body", b""))
-                if seen > self.max_bytes:
+                if seen > limit:
                     raise _TooLarge()
             return msg
 
         try:
             await self.app(scope, limited_receive, send)
         except _TooLarge:
-            await self._reject(send, seen)
+            await self._reject(send, seen, limit)
 
-    async def _reject(self, send, n: int):
-        body = json.dumps({"detail": f"请求体过大（{n} 字节），上限为 {self.max_bytes} 字节"},
+    async def _reject(self, send, n: int, limit: int):
+        body = json.dumps({"detail": f"请求体过大（{n} 字节），上限为 {limit} 字节"},
                           ensure_ascii=False).encode()
         await send({"type": "http.response.start", "status": 413,
                     "headers": [(b"content-type", b"application/json; charset=utf-8")]})
@@ -127,25 +129,65 @@ class LabelSliceIn(BaseModel):
     mask: str
 
 
+class ClassSliceIn(LabelSliceIn):
+    label_value: int
+    revision: int = Field(ge=0)
+
+
+class CortexBoxIn(BaseModel):
+    box: list[float] = Field(min_length=4, max_length=4)
+    label_value: Literal[22]
+    revision: int = Field(ge=0)
+    height: int = Field(gt=0)
+    width: int = Field(gt=0)
+
+
 class WorkflowIn(BaseModel):
     case_id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_]+$")
     instruction: str = Field(default="生成海马候选标注，人工复核后导出", min_length=1, max_length=1000)
     method: Literal["retrieval_label_transfer_v1", "bi_jros"] = "retrieval_label_transfer_v1"
 
 
-class AssistantStartIn(BaseModel):
-    case_id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_]+$")
-    engine: Literal["medsam", "retrieval_label_transfer_v1"]
+class ReopenIn(BaseModel):
     request_id: str = Field(min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class AssistantStartIn(ReopenIn):
+    case_id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_]+$")
+    engine: Literal["medsam", "retrieval_label_transfer_v1", "bi_jros"]
 
 
 class AssistantMessageIn(BaseModel):
     assistant: Literal["local", "llm", "active"] = "active"
     message: str = Field(min_length=1, max_length=2000)
+    context: dict = Field(default_factory=dict)
 
 
 class ModelBoxIn(BaseModel):
     box: list[float] = Field(min_length=4, max_length=4)
+    label_value: int | None = Field(None, ge=1, le=255)
+    operation: Literal["add", "remove", "reshape"] | None = None
+
+
+class ToolReceiptIn(BaseModel):
+    tool_call: dict
+    result: str = Field(max_length=1000)
+
+
+class PointCorrectionIn(BaseModel):
+    x: int = Field(ge=0)
+    y: int = Field(ge=0)
+    value: int = Field(ge=1, le=255)
+    revision: int = Field(ge=0)
+    operation: Literal["add", "remove"]
+    engine: Literal["multiverseg", "nninteractive"] = "multiverseg"
+
+
+class BoxCorrectionIn(BaseModel):
+    box: list[float] = Field(min_length=4, max_length=4)
+    value: int = Field(ge=1, le=255)
+    revision: int = Field(ge=0)
+    operation: Literal["add", "remove", "reshape"]
 
 
 # ------------------------------------------------------------------ 学生接口
@@ -391,7 +433,8 @@ def a_reject(lv_id: int, body: NoteIn, conn=Depends(conn_dep)):
 @admin.get("/assistant/capabilities")
 def assistant_capabilities(conn=Depends(conn_dep)):
     from .assistant import capabilities
-    return capabilities(conn)
+    from .review_agent.vision import capabilities as visual_capabilities
+    return capabilities(conn) | visual_capabilities(conn)
 
 
 class AssistantProfileIn(BaseModel):
@@ -456,13 +499,105 @@ def assistant_cases(conn=Depends(conn_dep), settings: Settings = Depends(setting
 @admin.post("/assistant/message")
 def assistant_message(body: AssistantMessageIn, conn=Depends(conn_dep)):
     from .assistant import advise
-    return advise(body.message, body.assistant, conn)
+    return advise(body.message, body.assistant, body.context, conn=conn)
+
+
+@admin.get("/labels/{lv_id}/review-queue")
+def review_queue(lv_id: int, conn=Depends(conn_dep)):
+    from .quality_review import queue
+    return queue(conn, lv_id)
+
+
+@admin.get("/labels/{lv_id}/classes/slices/{index}/island-preview/{value}")
+def atlas_island_preview(lv_id: int, index: int, value: int, conn=Depends(conn_dep)):
+    from .quality_review import island_preview
+    return island_preview(conn, lv_id, index, value)
+
+
+@admin.put("/labels/{lv_id}/review-queue/{index}/{value}")
+def mark_review(lv_id: int, index: int, value: int, status: Literal["checked", "needs_review"], conn=Depends(conn_dep)):
+    with dbm.transaction(conn):
+        conn.execute("BEGIN IMMEDIATE")
+        lv = svc.get_label_version(conn, lv_id)
+        if lv["review_status"] != "pending":
+            raise HTTPException(409, "该版本已结束复核")
+        updated = conn.execute("UPDATE review_queue SET status=? WHERE label_version_id=? AND slice_index=? AND label_value=?", (status, lv_id, index, value))
+        if not updated.rowcount:
+            raise HTTPException(404, "未找到复核项")
+    return {"status": status}
+
+
+@admin.get("/labels/{lv_id}/classes/slices/{index}")
+def class_slice(lv_id: int, index: int, conn=Depends(conn_dep)):
+    from . import bi_jros, point_review
+    lv = svc.get_label_version(conn, lv_id)
+    atlas = lv["method"] == bi_jros.ATLAS_METHOD
+    return bi_jros.edit_slice(conn, lv_id, index) | {"point_review": atlas and point_review.configured(),
+            "multiverseg": atlas and point_review.configured("multiverseg")}
+
+
+@admin.post("/labels/{lv_id}/classes/slices/{index}/point-preview")
+def preview_point(lv_id: int, index: int, body: PointCorrectionIn, conn=Depends(conn_dep)):
+    from .point_review import preview
+    return preview(conn, lv_id, index, body)
+
+
+@admin.post("/labels/{lv_id}/classes/slices/{index}/box-preview")
+def preview_box(lv_id: int, index: int, body: BoxCorrectionIn, conn=Depends(conn_dep)):
+    from .point_review import preview
+    return preview(conn, lv_id, index, body, box=body.box)
+
+
+@admin.put("/labels/{lv_id}/classes/slices/{index}")
+def class_save(lv_id: int, index: int, body: ClassSliceIn, conn=Depends(conn_dep)):
+    from .bi_jros import save_class
+    return save_class(conn, lv_id, index, body)
+
+
+@admin.post("/labels/{lv_id}/classes/slices/{index}/preview-dice")
+def class_preview_dice(lv_id: int, index: int, body: ClassSliceIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    from .preview_dice import score_preview
+    return score_preview(conn, settings, lv_id, index, body)
+
+
+@admin.post("/labels/{lv_id}/classes/slices/{index}/knowledge-preview")
+def class_knowledge_preview(lv_id: int, index: int, body: ClassSliceIn, conn=Depends(conn_dep)):
+    from .cortex_review import knowledge_preview
+    return knowledge_preview(conn, lv_id, index, body)
 
 
 @admin.post("/assistant/start")
 def assistant_start(body: AssistantStartIn, conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
     from .assistant import start
     return start(conn, settings, body.case_id, body.engine, body.request_id)
+
+
+@admin.post("/assistant/atlas-transfer")
+def atlas_start():
+    raise HTTPException(410, "样本配准入口已退役，请使用单影像多器官工作台。")
+
+@admin.post("/assistant/observe")
+def assistant_observe(body: ToolReceiptIn, conn=Depends(conn_dep)):
+    from .assistant import observe
+    return observe(body.tool_call, body.result, conn=conn)
+
+
+@admin.get("/labels/{lv_id}/bi-jros/evaluation")
+def bijros_evaluation(lv_id: int, conn=Depends(conn_dep)):
+    from .bi_jros import evaluate
+    return evaluate(conn, lv_id)
+
+
+@admin.get("/labels/{lv_id}/bi-jros/slices/{index}")
+def bijros_raw_slice(lv_id: int, index: int, conn=Depends(conn_dep)):
+    from .bi_jros import raw_output, LABELS
+    from .imaging import n_slices, extract_slice, encode_labels
+    lv = svc.get_label_version(conn, lv_id)
+    raw, metadata = raw_output(conn, lv_id)
+    if not 0 <= index < n_slices(raw.shape, lv["plane"]):
+        raise HTTPException(422, "切片位置超出范围")
+    labels = extract_slice(raw, lv["plane"], index)
+    return {"labels": encode_labels(labels), "height": labels.shape[0], "width": labels.shape[1], "label_values": metadata.get("label_values", LABELS), "metadata": metadata}
 
 
 @admin.get("/labels/{lv_id}/coverage")
@@ -486,15 +621,46 @@ def medsam_slice(lv_id: int, index: int, body: ModelBoxIn, conn=Depends(conn_dep
     result = predict(case.image_slice(lv["plane"], index), body.box)
     provenance = {k: v for k, v in result.items() if k != "mask"}
     provenance.update({"slice_index": index, "state": "preview_generated"})
+    provenance.update(body.model_dump(exclude_none=True, exclude={"box"}))
     with dbm.transaction(conn):
         conn.execute("INSERT INTO model_inferences(label_version_id,slice_index,metadata_json,created_at) VALUES (?,?,?,?)",
                      (lv_id, index, json.dumps(provenance, ensure_ascii=False), dbm.now_iso()))
     return result
 
+
+@admin.get("/labels/{lv_id}/slices/{index}/cortex-review/boxes")
+def cortex_box_history(lv_id: int, index: int, conn=Depends(conn_dep)):
+    from .cortex_review import box_history
+    return box_history(conn, lv_id, index)
+
+
+@admin.post("/labels/{lv_id}/slices/{index}/cortex-review")
+def cortex_review_slice(lv_id: int, index: int, body: ClassSliceIn, conn=Depends(conn_dep)):
+    from .cortex_review import review
+    return review(conn, lv_id, index, body)
+
+
+@admin.post("/labels/{lv_id}/slices/{index}/cortex-review/box")
+def cortex_box_review(lv_id: int, index: int, body: CortexBoxIn, conn=Depends(conn_dep)):
+    from .cortex_review import review
+    return review(conn, lv_id, index, body, box_prompt=True)
+
 @admin.get("/workflow/runs")
 def workflow_runs(conn=Depends(conn_dep)):
     from .workflow import list_runs
     return list_runs(conn)
+
+
+@admin.get("/workflow/versions/{version_id}")
+def annotation_version(version_id: int, conn=Depends(conn_dep)):
+    from .workflow import run_for_version
+    return run_for_version(conn, version_id)
+
+
+@admin.post("/workflow/versions/{version_id}/reopen")
+def reopen_annotation_version(version_id: int, body: ReopenIn, conn=Depends(conn_dep)):
+    from .workflow import reopen_version
+    return reopen_version(conn, version_id, body.request_id)
 
 
 @admin.post("/workflow/plan")
@@ -521,17 +687,18 @@ def label_export(lv_id: int, conn=Depends(conn_dep), settings: Settings = Depend
     return Response(export_label(conn, settings, lv_id), media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="annotation-{lv_id}.zip"'})
 
+imaging_routes.mount(admin, conn_dep, settings_dep)
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title="智溯医影 API", version=APP_VERSION,
                   description="医学影像标注与训练工作台（演示用途，非临床诊断）。" + ROLE_NOTE)
     app.state.settings = settings
-    if settings.db_path.is_file():  # 旧版数据库自动补充多数据集字段（幂等）
-        _c = dbm.connect(settings.db_path)
-        try:
-            dbm.init_schema(_c)
-        finally:
-            _c.close()
+    connection = dbm.connect(settings.db_path)
+    try:
+        dbm.init_schema(connection)
+    finally:
+        connection.close()
 
     @app.exception_handler(svc.ServiceError)
     async def _svc_err(_: Request, exc: svc.ServiceError):
@@ -552,7 +719,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/health")
     def health():
         ok = settings.db_path.is_file() and settings.report_path.is_file()
-        return {"status": "ok" if ok else "data_not_initialized", "db": str(settings.db_path.name)}
+        return {"status": "ok" if ok else "data_not_initialized", "imaging_workspace": "ready",
+                "learning_data_initialized": ok, "db": str(settings.db_path.name)}
 
     app.include_router(api)
     app.include_router(admin)

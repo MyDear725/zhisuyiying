@@ -1,0 +1,304 @@
+[
+  {
+    "protocol": "exclusive",
+    "plane": "coronal",
+    "coordinate_system": "RAS+ voxel grid (axis reorder/flip only)",
+    "subject_split": "同一受试者及重复时相归同组，未提供主体映射时不声明独立留出。",
+    "reference_scope": "仅登记结构及原始标注视野；导入单影像时无参考标注。",
+    "task_id": "oasis_local",
+    "name": "OASIS 本地脑 MRI 原始多类",
+    "labels": {
+      "0": "背景",
+      "1": "原始标签 1",
+      "11": "原始标签 11",
+      "22": "原始标签 22",
+      "33": "原始标签 33",
+      "44": "原始标签 44",
+      "46": "原始标签 46",
+      "47": "原始标签 47",
+      "48": "原始标签 48",
+      "49": "原始标签 49",
+      "50": "原始标签 50",
+      "51": "原始标签 51",
+      "52": "原始标签 52",
+      "55": "原始标签 55"
+    },
+    "modality": "MRI",
+    "series": "OASIS 本地预处理单通道脑 MRI",
+    "methods": [
+      "seeded_region_growing",
+      "bi_jros_direct",
+      "bi_jros_native_scores",
+      "brbs_direct",
+      "nnunet_v2_oasis"
+    ],
+    "source": "https://sites.wustl.edu/oasisbrains/",
+    "license": "本地衍生数据，沿用提供者授权及 OASIS 使用条款。",
+    "compatible_datasets": [
+      "oasis_local",
+      "uploaded_brain"
+    ],
+    "label_schema_id": "oasis_local_v1"
+  },
+  {
+    "protocol": "exclusive",
+    "plane": "axial",
+    "coordinate_system": "RAS+ voxel grid (axis reorder/flip only)",
+    "subject_split": "同一受试者及重复时相归同组，未提供主体映射时不声明独立留出。",
+    "reference_scope": "仅登记结构及原始标注视野；导入单影像时无参考标注。",
+    "source": "https://doi.org/10.1038/s41467-022-30695-9",
+    "license": "CC BY-SA 4.0",
+    "task_id": "msd_task02_heart",
+    "name": "MSD 心脏 MRI · 左心房",
+    "labels": {
+      "0": "背景",
+      "1": "左心房"
+    },
+    "modality": "MRI",
+    "series": "单通道全心、单心动时相 MRI",
+    "methods": [
+      "seeded_region_growing",
+      "nnunet_v2_heart",
+      "nnunet_v1_heart"
+    ],
+    "compatible_datasets": [
+      "msd_task02_heart"
+    ],
+    "label_schema_id": "msd_task02_heart_v1"
+  },
+  {
+    "protocol": "exclusive",
+    "plane": "axial",
+    "coordinate_system": "RAS+ voxel grid (axis reorder/flip only)",
+    "subject_split": "同一受试者及重复时相归同组，未提供主体映射时不声明独立留出。",
+    "reference_scope": "仅登记结构及原始标注视野；导入单影像时无参考标注。",
+    "source": "https://doi.org/10.1038/s41467-022-30695-9",
+    "license": "CC BY-SA 4.0",
+    "task_id": "msd_task06_lung",
+    "name": "MSD 胸部 CT · 原发肺肿瘤",
+    "labels": {
+      "0": "背景",
+      "1": "原发肺肿瘤"
+    },
+    "modality": "CT",
+    "series": "胸部 CT",
+    "methods": [
+      "seeded_region_growing",
+      "nnunet_v2_lung",
+      "nnunet_v1_lung"
+    ],
+    "compatible_datasets": [
+      "msd_task06_lung"
+    ],
+    "label_schema_id": "msd_task06_lung_v1"
+  },
+  {
+    "task_id": "thoracic_lungs_ct",
+    "name": "胸部 CT · 双肺轮廓",
+    "modality": "CT",
+    "series": "含 HU 的胸部 CT",
+    "protocol": "exclusive",
+    "plane": "axial",
+    "labels": {"0": "背景", "1": "双肺"},
+    "methods": ["ct_lung_threshold", "totalsegmentator_ct"],
+    "source_structures": ["lung_upper_lobe_left", "lung_lower_lobe_left", "lung_upper_lobe_right", "lung_middle_lobe_right", "lung_lower_lobe_right"],
+    "compatible_datasets": ["thoracic_lungs_ct", "msd_task06_lung"],
+    "label_schema_id": "thoracic_lungs_ct_v1",
+    "require_task_reference": true,
+    "reference_scope": "评价双肺需要独立的双肺标签。",
+    "coordinate_system": "RAS+ voxel grid (axis reorder/flip only)",
+    "subject_split": "同一受试者归入同组。",
+    "source": "https://pubmed.ncbi.nlm.nih.gov/11437109/",
+    "license": "影像沿用来源数据集的许可。"
+  },
+  {
+    "protocol": "exclusive",
+    "plane": "sagittal",
+    "coordinate_system": "RAS+ voxel grid (axis reorder/flip only)",
+    "subject_split": "同一受试者及重复时相归同组，未提供主体映射时不声明独立留出。",
+    "reference_scope": "仅登记结构及原始标注视野；导入单影像时无参考标注。",
+    "source": "https://doi.org/10.1038/s41467-022-30695-9",
+    "license": "CC BY-SA 4.0",
+    "task_id": "msd_task04_hippocampus",
+    "name": "MSD 海马 MRI · 前后亚区",
+    "labels": {
+      "0": "背景",
+      "1": "前海马",
+      "2": "后海马"
+    },
+    "modality": "MRI",
+    "series": "T1 加权局部海马 MRI",
+    "methods": [
+      "seeded_region_growing",
+      "nnunet_v2_hippocampus",
+      "nnunet_v1_hippocampus"
+    ],
+    "compatible_datasets": [
+      "msd_task04_hippocampus"
+    ],
+    "read_only_unions": {
+      "hippocampus": [
+        1,
+        2
+      ]
+    },
+    "label_schema_id": "msd_task04_hippocampus_v1"
+  },
+  {
+    "protocol": "exclusive",
+    "plane": "axial",
+    "coordinate_system": "RAS+ voxel grid (axis reorder/flip only)",
+    "subject_split": "同一受试者及重复时相归同组，未提供主体映射时不声明独立留出。",
+    "reference_scope": "仅登记结构及原始标注视野；导入单影像时无参考标注。",
+    "source": "https://zenodo.org/records/7262581",
+    "license": "CC BY 4.0 (AMOS22 release)",
+    "modality": "CT",
+    "methods": [
+      "seeded_region_growing",
+      "totalsegmentator_ct",
+      "monai_spleen_ct"
+    ],
+    "series": "腹部 CT",
+    "compatible_datasets": [
+      "amos_ct"
+    ],
+    "task_id": "amos_ct",
+    "name": "AMOS 腹部 CT · 15 个器官",
+    "labels": {
+      "0": "背景",
+      "1": "脾脏",
+      "2": "右肾",
+      "3": "左肾",
+      "4": "胆囊",
+      "5": "食管",
+      "6": "肝脏",
+      "7": "胃",
+      "8": "主动脉",
+      "9": "下腔静脉",
+      "10": "胰腺",
+      "11": "右肾上腺",
+      "12": "左肾上腺",
+      "13": "十二指肠",
+      "14": "膀胱",
+      "15": "前列腺或子宫"
+    },
+    "read_only_unions": {
+      "kidneys": [
+        2,
+        3
+      ]
+    },
+    "label_schema_id": "amos_ct_v1"
+  },
+  {
+    "protocol": "exclusive",
+    "plane": "axial",
+    "coordinate_system": "RAS+ voxel grid (axis reorder/flip only)",
+    "subject_split": "同一受试者及重复时相归同组，未提供主体映射时不声明独立留出。",
+    "reference_scope": "仅登记结构及原始标注视野；导入单影像时无参考标注。",
+    "source": "https://zenodo.org/records/7262581",
+    "license": "CC BY 4.0 (AMOS22 release)",
+    "modality": "CT",
+    "methods": [
+      "seeded_region_growing",
+      "totalsegmentator_ct"
+    ],
+    "series": "腹部 CT",
+    "compatible_datasets": [
+      "amos_ct",
+      "amos_ct_kidneys"
+    ],
+    "task_id": "amos_ct_kidneys",
+    "name": "AMOS CT · 双肾合并",
+    "labels": {
+      "0": "背景",
+      "1": "双肾"
+    },
+    "derived_from": {
+      "1": [
+        2,
+        3
+      ]
+    },
+    "source_task_id": "amos_ct",
+    "label_schema_id": "amos_ct_kidneys_v1"
+  },
+  {
+    "protocol": "exclusive",
+    "plane": "axial",
+    "coordinate_system": "RAS+ voxel grid (axis reorder/flip only)",
+    "subject_split": "同一受试者及重复时相归同组，未提供主体映射时不声明独立留出。",
+    "reference_scope": "仅登记结构及原始标注视野；导入单影像时无参考标注。",
+    "source": "https://zenodo.org/records/7262581",
+    "license": "CC BY 4.0 (AMOS22 release)",
+    "modality": "MRI",
+    "methods": [
+      "seeded_region_growing",
+      "totalsegmentator_mri"
+    ],
+    "series": "AMOS 腹部 T1 加权 MRI",
+    "compatible_datasets": [
+      "amos_mri"
+    ],
+    "task_id": "amos_mri",
+    "name": "AMOS 腹部 MRI · 15 个器官",
+    "labels": {
+      "0": "背景",
+      "1": "脾脏",
+      "2": "右肾",
+      "3": "左肾",
+      "4": "胆囊",
+      "5": "食管",
+      "6": "肝脏",
+      "7": "胃",
+      "8": "主动脉",
+      "9": "下腔静脉",
+      "10": "胰腺",
+      "11": "右肾上腺",
+      "12": "左肾上腺",
+      "13": "十二指肠",
+      "14": "膀胱",
+      "15": "前列腺或子宫"
+    },
+    "read_only_unions": {
+      "kidneys": [
+        2,
+        3
+      ]
+    },
+    "label_schema_id": "amos_mri_v1"
+  },
+  {
+    "protocol": "exclusive",
+    "plane": "axial",
+    "coordinate_system": "RAS+ voxel grid (axis reorder/flip only)",
+    "subject_split": "同一受试者及重复时相归同组，未提供主体映射时不声明独立留出。",
+    "reference_scope": "仅登记结构及原始标注视野；导入单影像时无参考标注。",
+    "source": "https://zenodo.org/records/7262581",
+    "license": "CC BY 4.0 (AMOS22 release)",
+    "modality": "MRI",
+    "methods": [
+      "seeded_region_growing",
+      "totalsegmentator_mri"
+    ],
+    "series": "AMOS 腹部 T1 加权 MRI",
+    "compatible_datasets": [
+      "amos_mri",
+      "amos_mri_kidneys"
+    ],
+    "task_id": "amos_mri_kidneys",
+    "name": "AMOS MRI · 双肾合并",
+    "labels": {
+      "0": "背景",
+      "1": "双肾"
+    },
+    "derived_from": {
+      "1": [
+        2,
+        3
+      ]
+    },
+    "source_task_id": "amos_mri",
+    "label_schema_id": "amos_mri_kidneys_v1"
+  }
+]

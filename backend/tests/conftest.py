@@ -36,7 +36,7 @@ def tmp_db(tmp_path, monkeypatch):
     src.close()
     # 测试从"干净"的学习记录开始（只改临时副本）
     out.execute("PRAGMA foreign_keys = OFF")
-    for t in ("annotation_requests", "annotation_coverage", "model_inferences"):
+    for t in ("annotation_revisions", "annotation_resume", "annotation_requests", "annotation_coverage", "model_inferences", "model_volumes", "multiclass_edits"):
         if out.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (t,)).fetchone():
             out.execute(f"DELETE FROM {t}")
     if out.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='annotation_runs'").fetchone():

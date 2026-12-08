@@ -1,0 +1,255 @@
+[
+  {
+    "source_id": "boykov-jolly-2001",
+    "title": "Boykov & Jolly, Interactive Graph Cuts (ICCV 2001)",
+    "url": "https://cs.uwaterloo.ca/~yboykov/Abstracts/iccv01-abs.html",
+    "section": "Abstract and Section 2, regional and boundary terms",
+    "kind": "method",
+    "tasks": [
+      "*"
+    ],
+    "modalities": [
+      "*"
+    ],
+    "labels": [
+      "*"
+    ],
+    "rule": "局部强度与相邻像素梯度共同决定分割代价。",
+    "requires": [
+      "target/background samples",
+      "native image"
+    ],
+    "missing": "保持原样",
+    "protocol_versions": [
+      "v2",
+      "1",
+      "1.0",
+      "v1"
+    ],
+    "intents": [
+      "add",
+      "remove",
+      "reshape"
+    ]
+  },
+  {
+    "source_id": "msd-heart",
+    "title": "The Medical Segmentation Decathlon",
+    "url": "https://doi.org/10.1038/s41467-022-30695-9",
+    "section": "Methods · Data sets · Heart; Table 1",
+    "kind": "protocol",
+    "tasks": [
+      "msd_task02_heart"
+    ],
+    "modalities": [
+      "MRI"
+    ],
+    "labels": [
+      1
+    ],
+    "rule": "该 MRI 任务仅标注左心房。本项目对远离已有目标的扩张增加有限软代价，每毫米 0.18，前 2 毫米免计，最大 1.08。数值为工程默认值。",
+    "requires": [
+      "matching task",
+      "label 1"
+    ],
+    "missing": "不推断其他心腔",
+    "protocol_versions": [
+      "v2",
+      "1",
+      "1.0",
+      "v1"
+    ],
+    "intents": [
+      "add",
+      "remove",
+      "reshape"
+    ]
+  },
+  {
+    "source_id": "msd-lung",
+    "title": "The Medical Segmentation Decathlon",
+    "url": "https://doi.org/10.1038/s41467-022-30695-9",
+    "section": "Methods · Data sets · Lung; Table 1",
+    "kind": "protocol",
+    "tasks": [
+      "msd_task06_lung"
+    ],
+    "modalities": [
+      "CT"
+    ],
+    "labels": [
+      1
+    ],
+    "rule": "该 CT 任务的目标是指定的原发肺肿瘤。本项目在本片已有目标内部关闭源自邻片未标记的收缩压力，保留本片外观及边缘项，不按连通块尺寸删灶。",
+    "requires": [
+      "matching task",
+      "label 1"
+    ],
+    "missing": "缺乏本片依据时保持原样",
+    "protocol_versions": [
+      "v2",
+      "1",
+      "1.0",
+      "v1"
+    ],
+    "intents": [
+      "add",
+      "remove",
+      "reshape"
+    ]
+  },
+  {
+    "source_id": "msd-hippocampus",
+    "title": "The Medical Segmentation Decathlon",
+    "url": "https://doi.org/10.1038/s41467-022-30695-9",
+    "section": "Methods · Data sets · Hippocampus; Table 1",
+    "kind": "protocol",
+    "tasks": [
+      "msd_task04_hippocampus"
+    ],
+    "modalities": [
+      "MRI"
+    ],
+    "labels": [
+      1,
+      2
+    ],
+    "rule": "分别复核左/右影像裁剪中的海马前、后亚区，保留另一已标亚区的原生编号。",
+    "requires": [
+      "matching task",
+      "native subregion label"
+    ],
+    "missing": "不假定亚区边界",
+    "protocol_versions": [
+      "v2",
+      "1",
+      "1.0",
+      "v1"
+    ],
+    "intents": [
+      "add",
+      "remove",
+      "reshape"
+    ]
+  },
+  {
+    "source_id": "amos-organs",
+    "title": "Ji et al., AMOS: A Large-Scale Abdominal Multi-Organ Benchmark",
+    "url": "https://arxiv.org/abs/2206.08023",
+    "section": "Section 3 · The AMOS dataset · Image annotation",
+    "kind": "protocol",
+    "tasks": [
+      "amos_ct",
+      "amos_mri"
+    ],
+    "modalities": [
+      "CT",
+      "MRI"
+    ],
+    "labels": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "rule": "按 AMOS 原生器官类别复核。已标注的其他互斥器官保持原状。",
+    "requires": [
+      "native label dictionary",
+      "matching modality"
+    ],
+    "missing": "先核对类别映射",
+    "protocol_versions": [
+      "v2",
+      "1",
+      "1.0",
+      "v1"
+    ],
+    "intents": [
+      "add",
+      "remove",
+      "reshape"
+    ]
+  },
+  {
+    "source_id": "amos-kidney-sides",
+    "title": "Ji et al., AMOS: A Large-Scale Abdominal Multi-Organ Benchmark",
+    "url": "https://arxiv.org/abs/2206.08023",
+    "section": "Section 3 · Annotated organs (right/left kidney)",
+    "kind": "soft",
+    "tasks": [
+      "amos_ct",
+      "amos_mri"
+    ],
+    "modalities": [
+      "CT",
+      "MRI"
+    ],
+    "labels": [
+      2,
+      3
+    ],
+    "rule": "左右肾为两个标注目标。两侧已核实且同片可见时，本项目软惩罚靠近对侧可信轮廓的候选。",
+    "requires": [
+      "trusted bilateral masks",
+      "verified orientation",
+      "both kidneys in view"
+    ],
+    "missing": "关闭该空间项",
+    "protocol_versions": [
+      "v2",
+      "1",
+      "1.0",
+      "v1"
+    ],
+    "intents": [
+      "add",
+      "remove",
+      "reshape"
+    ]
+  },
+  {
+    "source_id": "amos-kidney-union",
+    "title": "Ji et al., AMOS: A Large-Scale Abdominal Multi-Organ Benchmark",
+    "url": "https://arxiv.org/abs/2206.08023",
+    "section": "Section 3 · Annotated organs; local derived union of both kidneys",
+    "kind": "protocol",
+    "tasks": [
+      "amos_ct_kidneys",
+      "amos_mri_kidneys"
+    ],
+    "modalities": [
+      "CT",
+      "MRI"
+    ],
+    "labels": [
+      1
+    ],
+    "rule": "此项目把 AMOS 左右肾合并为独立派生目标；同一类别可有两个分离区域。",
+    "requires": [
+      "derived kidney target"
+    ],
+    "missing": "不改动原生器官通道",
+    "protocol_versions": [
+      "v2",
+      "1",
+      "1.0",
+      "v1"
+    ],
+    "intents": [
+      "add",
+      "remove",
+      "reshape"
+    ]
+  }
+]

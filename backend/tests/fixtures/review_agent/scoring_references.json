@@ -1,0 +1,182 @@
+{
+  "la_007": {
+    "task_id": "msd_task02_heart",
+    "root": "assets",
+    "file": "scoring-only/la_007.nii.gz",
+    "sha256": "1d70e6ba71e8a06e462d27a4b81b25ee32b81a7d2f6b7839e853a3eceed3fffa",
+    "source": "MSD Task02_Heart original labelsTr/la_007.nii.gz",
+    "simulate_expert": true,
+    "native_values": [
+      0,
+      1
+    ]
+  },
+  "oasis_0067_MR2_1": {
+    "task_id": "oasis_local",
+    "root": "legacy",
+    "file": "raw/oasis_local/paired/labelsTr/oasis_0067_MR2_1.nii.gz",
+    "sha256": "02e5cc10434611755222fa7bc432ab91b6de169ecc0fb1da9794fe2caa90c7b0",
+    "source": "Local OASIS Testseg derived 13-class reference, training overlap and annotation independence unverified",
+    "native_values": [
+      0,
+      1,
+      11,
+      22,
+      33,
+      44,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      55
+    ]
+  },
+  "hippocampus_001": {
+    "task_id": "msd_task04_hippocampus",
+    "root": "legacy",
+    "file": "raw/extracted/Task04_Hippocampus/labelsTr/hippocampus_001.nii.gz",
+    "sha256": "31e218cd74ee787c25a17a9cc3a13743ba8ecd11dd76fbad3c0c18c09fd8b396",
+    "source": "MSD Task04_Hippocampus original labelsTr/hippocampus_001.nii.gz",
+    "native_values": [
+      0,
+      1,
+      2
+    ]
+  },
+  "lung_053": {
+    "task_id": "msd_task06_lung",
+    "root": "assets",
+    "file": "scoring-only/lung_053.nii.gz",
+    "sha256": "df250b6bd0f9ad131fda70c3ff6047ba74af2c1346de2adec9959bb92a13f160",
+    "source": "MSD Task06_Lung original labelsTr/lung_053.nii.gz",
+    "simulate_expert": true,
+    "native_values": [
+      0,
+      1
+    ]
+  },
+  "amos_0001": {
+    "task_id": "amos_ct",
+    "root": "assets",
+    "file": "scoring-only/amos_0001.nii.gz",
+    "sha256": "3c0fae3f082bead60d60193042712026a4b12b1de30e017bffedeacac6d6a4af",
+    "source": "AMOS22 dataset labelsTr, MedOtter release mirror; individual file and grid checked, full official archive not verified",
+    "native_values": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "simulate_expert": true,
+    "expert_label_value": 3
+  },
+  "amos_0507": {
+    "task_id": "amos_mri",
+    "root": "assets",
+    "file": "scoring-only/amos_0507.nii.gz",
+    "sha256": "617d408e7d798cee2b80dcfb0efb20ffa7ab2c2b2692897e896a619d7f05ac0a",
+    "source": "AMOS22 dataset labelsTr, MedOtter release mirror; individual file and grid checked, full official archive not verified",
+    "native_values": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ]
+  },
+  "oasis_0069_MR1_2": {
+    "task_id": "oasis_local",
+    "root": "legacy",
+    "file": "raw/oasis_local/paired/labelsTr/oasis_0069_MR1_2.nii.gz",
+    "sha256": "a6b9195cf78cbb6fa1a0026adcc2d21f5edea9a2977aef261da7e050955e79aa",
+    "source": "Local OASIS Testseg derived 13-class reference, training overlap and annotation independence unverified",
+    "native_values": [
+      0,
+      1,
+      11,
+      22,
+      33,
+      44,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      55
+    ]
+  },
+  "oasis_0071_MR2_3": {
+    "task_id": "oasis_local",
+    "root": "legacy",
+    "file": "raw/oasis_local/paired/labelsTr/oasis_0071_MR2_3.nii.gz",
+    "sha256": "a5950ba7831fc40f1302892e716379dd4bd4c9317e85be76c7e0c0b09249178a",
+    "source": "Local OASIS Testseg derived 13-class reference, training overlap and annotation independence unverified",
+    "native_values": [
+      0,
+      1,
+      11,
+      22,
+      33,
+      44,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      55
+    ]
+  },
+  "oasis_0075_MR2_2": {
+    "task_id": "oasis_local",
+    "root": "legacy",
+    "file": "raw/oasis_local/paired/labelsTr/oasis_0075_MR2_2.nii.gz",
+    "sha256": "f8e855d987d67a36be78d038fab369a3f0131ca9bf13ac5bc3cf729612231dec",
+    "source": "Local OASIS Testseg derived 13-class reference, training overlap and annotation independence unverified",
+    "native_values": [
+      0,
+      1,
+      11,
+      22,
+      33,
+      44,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      55
+    ]
+  }
+}

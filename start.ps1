@@ -5,6 +5,7 @@
 param(
   [string]$Archive = "",
   [switch]$BuildFrontend,
+  [switch]$ImagingOnly,
   [string]$HostAddr = "127.0.0.1",
   [int]$Port = 8000,
   [string]$Python = ""
@@ -60,7 +61,9 @@ if ($BuildFrontend -or -not (Test-Path $Dist)) {
 
 $Db = Join-Path $Root "data\app.db"
 $Report = Join-Path $Root "data\derived\init_report.json"
-if (-not (Test-Path $Db) -or -not (Test-Path $Report)) {
+if ($ImagingOnly) {
+  Write-Host "[4/4] Starting the annotation workspace with local image import"
+} elseif (-not (Test-Path $Db) -or -not (Test-Path $Report)) {
   Write-Host "[4/4] 初始化数据（下载约 28 MB 并校验、建立题库与检索索引，约 1 分钟）"
   if ($Archive) { & $VenvPy scripts\init_data.py --archive $Archive } else { & $VenvPy scripts\init_data.py }
   if ($LASTEXITCODE -ne 0) { exit 1 }

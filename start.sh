@@ -3,6 +3,7 @@
 #   ./start.sh                     首次运行：创建虚拟环境、安装依赖、下载并初始化数据、启动服务
 #   ARCHIVE=/path/Task04_Hippocampus.tar ./start.sh   使用本地数据包（不下载）
 #   BUILD_FRONTEND=1 ./start.sh    强制从源码重新构建前端（需要 Node.js 18+）
+#   ZSYY_IMAGING_ONLY=1 ./start.sh   直接进入标注工作台，启动时跳过学习题库下载
 #   ZSYY_HOST=127.0.0.1 ZSYY_PORT=8000   服务地址（默认只监听本机；局域网演示用 ZSYY_HOST=0.0.0.0）
 #   注意：不使用 HOST/PORT 变量名，因为部分系统 shell 会预设 HOST=主机名
 set -euo pipefail
@@ -42,7 +43,9 @@ else
   echo "[3/4] 使用已构建的前端 frontend/dist（BUILD_FRONTEND=1 可重新构建）"
 fi
 
-if [ ! -f data/app.db ] || [ ! -f data/derived/init_report.json ]; then
+if [ "${ZSYY_IMAGING_ONLY:-0}" = "1" ]; then
+  echo "[4/4] 启动标注工作台，可在页面导入本地影像"
+elif [ ! -f data/app.db ] || [ ! -f data/derived/init_report.json ]; then
   echo "[4/4] 初始化数据（下载约 28 MB 并校验、建立题库与检索索引，约 1 分钟）"
   if [ -n "${ARCHIVE:-}" ]; then "$VPY" scripts/init_data.py --archive "$ARCHIVE"; else "$VPY" scripts/init_data.py; fi
 else

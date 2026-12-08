@@ -1,0 +1,10 @@
+{
+  "id": "uploaded_brain",
+  "plane": "coronal",
+  "dataset": {
+    "name": "上传的脑 MRI",
+    "modality": "MRI",
+    "gt_note": "本次仅上传目标影像，类别编号来自本次参考标签。"
+  },
+  "training_target": {"name": "参考标签的前景区域"}
+}

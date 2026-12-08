@@ -25,6 +25,7 @@ def connect(db_path: Path) -> sqlite3.Connection:
 
 def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    conn.executescript(SCHEMA_PATH.with_name("imaging_schema.sql").read_text(encoding="utf-8"))
     migrate(conn)
     conn.commit()
 

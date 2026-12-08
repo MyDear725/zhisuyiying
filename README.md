@@ -1,315 +1,106 @@
-<div align="center">
-
 # 智溯医影
 
-### 从影像浏览到辅助勾画，再到人工复核与导出
+**智溯医影是面向医学影像教学与科研的本地三维标注工作台。** 打开一份脑、心脏、肺部或腹部的 CT / MRI 后，标注者可以从空白逐片勾画，也可以选择与任务匹配的方法，一键生成整例初稿。例如，同一份 OASIS 脑 MRI 可以分别用 Bi-JROS 和 BRBS 生成两个版本，在同一切片上比较边界，再决定从哪一版开始修改。
 
-医学影像智能标注工作台 · 单助手引导 · OASIS / 海马 MRI
+在编辑器里，画布标明当前切片和类别。边界明确时，可以用画笔、橡皮或闭合轮廓直接修改。想让助手参与时，选择「补漏标」「去多标」或「修边界」，框住疑问区域。本地助手根据当前影像灰度、已有轮廓和可用的邻片信息，用图割提出修改建议，由标注者逐处决定是否接受。有配对参考标签时，还可以在保存前查看本片、本类的 Dice 变化。每次保存都可追溯，完成后可导出原始空间中的 NIfTI 标注。
 
-**对话驱动工具 · MedSAM 框选分割 · 切片管理 · 可追溯标注**
+![OASIS 脑 MRI 冠状面第 97 片，当前类别 22 的轮廓、手绘工具和助手复核入口](docs/screenshots/34_multiorgan_annotation_workspace.png)
 
-<sub>React 18 / TypeScript / FastAPI / SQLite / 可选独立 PyTorch 推理环境</sub>
+[三分钟多器官演示](docs/validation/multiorgan-demo.md) · [第 97 片的修改记录与局部 Dice 对照](docs/validation/manual-and-bijros.md) · [左心房 MRI 复核示例](docs/screenshots/33_multiorgan_cardiac_review.png)
 
-[界面预览](#界面预览) · [核心功能](#核心功能) · [快速开始](#快速开始) · [模型与助手配置](#模型与助手配置) · [开发与验证](#开发与验证) · [项目文档](#项目文档)
+## 从哪里开始
 
-</div>
+在 Windows 上安装 Python 3.11 或 3.12，然后克隆并启动。仓库包含已构建的前端，首次安装后端依赖需要联网。
 
-## 关于项目
-
-智溯医影将医学影像浏览、模型辅助勾画、人工修正和结果导出串联在一个工作台中。当前版本以 **OASIS 全脑 MRI 与 MSD 海马 MRI** 为演示对象，面向医学影像标注与教学场景，保留原有参考学习、练习和历史记录功能。
-
-打开首页即可进入标注工作区，选择病例和切片后开始。用户无需手动切换教师角色，也不需要逐个点击执行计划：在影像上拖出目标框，松手后调用本机 MedSAM，生成轮廓并保存草稿；检查、修正后再确认完成。
-
-**当前是单助手、明确口令到工具动作的本地流程。** 可选大模型接口提供文字操作建议；它不自主规划任意任务，也不自动批准标注。Bi-JROS 仍处于适配验证阶段，尚未作为可用分割工具上线。
-
-## 界面预览
-
-### OASIS 全脑影像标注工作台
-
-![OASIS 全脑影像标注工作台：切片浏览、轮廓编辑与数据集参考对照](docs/screenshots/30_oasis_annotation_workspace.png)
-
-在同一工作台中浏览 OASIS 切片、使用 AI 框选辅助勾画，并通过画笔、橡皮和参考轮廓对照修正标注。截图展示的是轮廓叠加与参考对照界面，不作为模型精度评测结果。
-
-### 学习参考库
-
-![学习参考库：参考病例卡片、部位筛选与病例缩略图](docs/screenshots/31_reference_library.png)
-
-通过轮换病例卡片、部位筛选和病例编号检索浏览参考影像，进入病例查看切片与参考轮廓。
-
-### 球面数据集浏览
-
-![人体部位导航：球面数据集浏览与接入状态展示](docs/screenshots/32_dataset_atlas.png)
-
-拖动球面浏览不同部位的数据集，点击图块聚焦；已接入的数据集可进入标注，未接入的数据集展示接入说明。
-
-<details>
-<summary>历史界面与旧版学习模块截图</summary>
-
-以下保留原版设计示例。当前首页直接进入标注工作区，旧欢迎页不再是默认入口。
-
-<table>
-  <tr>
-    <th width="50%">沉浸式欢迎页</th>
-    <th width="50%">轻量绘制工具区</th>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/28_welcome_current.jpg" alt="深色全屏旋转影像欢迎页与镜面工作台入口" width="100%" /></td>
-    <td><img src="docs/screenshots/29_tools_current.jpg" alt="暖色 JellyRadio 工具切换与连续排列的三个调整滑条" width="100%" /></td>
-  </tr>
-  <tr>
-    <td align="center">缓慢旋转的影像菜单 · 镜面入口按钮</td>
-    <td align="center">画笔、橡皮、平移 · 笔刷、亮度、对比度</td>
-  </tr>
-</table>
-
-原版欢迎页与训练工具的设计记录；当前标注工作台使用上方展示的界面。
-
-### 旧版结果反馈与学习记录
-
-以下为早期版本的功能截图，布局与配色可能与当前版本不同。
-
-| 结果对照 | 学习记录 |
-| :---: | :---: |
-| ![结果反馈](docs/screenshots/05_result_desktop.png) | ![学习记录](docs/screenshots/07_history_desktop.png) |
-
-</details>
-
-## 核心功能
-
-| 模块 | 当前能力 |
-| --- | --- |
-| 开始标注 | 选择数据集、病例与起始切片，进入同一影像编辑工作台 |
-| 对话助手 | “帮我画”切换框选并定位影像；“修正轮廓”“切换橡皮”切换工具；“保存草稿”实际保存修改 |
-| MedSAM 辅助勾画 | 用户拖框后执行真实单切片推理，成功后自动保存候选并切换画笔 |
-| 轮廓编辑 | 画笔、橡皮、平移、笔刷大小、撤销上一步、轮廓显隐与按需参考对照 |
-| 切片管理 | 缩略图分组浏览、编号跳转、当前片高亮、已保存标记与“只看已保存” |
-| 影像显示 | 窗宽窗位、缩放、平移与适应窗口 |
-| 我的标注 | 继续草稿、查看已完成版本、下载 NIfTI 与来源记录 |
-| 影像资源 | 球面数据集浏览、参考病例轮换卡片、病例档案与相似参考切片查询 |
-| 助手与模型 | 查看模型配置状态、选择本地助手或已配置的大模型文字助手，进入高级管理与旧版学习模块 |
-
-### 一次完整的标注
-
-**浏览影像并选片 → 开始标注 → 框选自动分割 → 人工修正 → 保存并确认 → 下载结果**
-
-1. 选择病例，必要时通过切片缩略图或编号跳转确定起始位置。
-2. 选择“我框一下，AI 帮我画”，点击“开始标注”。也可选择传统参考轮廓迁移基线。
-3. 在“需要助手帮忙？”中输入“帮我画”，点击“询问助手”；或直接选择“AI 框选”。在目标周围拖框，松手后自动分割。
-4. 分割成功后自动切换画笔，可用画笔补画、橡皮修正。一次新框选会替换当前片候选；当前输出为二值区域，不是多器官多类编辑。
-5. 输入“保存草稿”或点击暂存保存修改。切片切换、返回影像列表和完成标注时也会保存当前修改。
-6. 输入“完成标注”会引导到最终确认按钮；检查轮廓后点击“完成这次标注”，再下载文件。
-
-确认完成仍由用户点击执行。未处理过的 MedSAM 空任务不能直接确认。“已保存”只表示有保存记录，不代表已经复核。
-
-### 助手与分割工具的分工
-
-| 能力 | 实现与状态 |
-| --- | --- |
-| 本地助手 | 固定流程引导与明确口令映射，无需大模型密钥；否定句和“怎么保存”等方法问题不触发修改 |
-| 大模型文字助手 | 可配置兼容 Chat Completions 的接口；自由问答使用所选服务，明确操作口令仍通过本地映射执行 |
-| MedSAM ViT-B | 已完成本地 OASIS CUDA 推理联调；需另行配置源码、权重与 PyTorch 环境 |
-| 参考轮廓迁移 | 灰度/HOG 特征与余弦相似检索的传统基线，不是 Bi-JROS 或深度分割模型 |
-| Bi-JROS | 已找到源码与检查点，尚未完成任务适配和精度验证；界面明确显示不可用 |
-
-模型失败会报告错误，不会用传统基线冒充模型结果。模型状态中的“已配置”表示配置路径存在，不保证当前环境一定能成功推理。
-
-### 保留的学习模块
-
-参考影像可从侧栏直接进入。练习、测验、分级提示、评分反馈及历史学习记录保留在 **助手与模型 → 旧版学习模块**；它们不是当前标注主流程。旧版训练分数与当前 MedSAM 标注结果应分别理解。
-
-## 快速开始
-
-仓库包含预构建的 `frontend/dist`，仅运行页面无需安装 Node.js。**数据、模型权重、Python 环境及 `.env` 不随仓库提供**；克隆代码不会自动得到演示机上的 OASIS 与 MedSAM。
-
-| 环境 | 要求 |
-| --- | --- |
-| Web 后端 Python | 3.11 或 3.12，启动脚本创建项目 `.venv` |
-| Node.js | 18+，仅修改或重新构建前端时需要 |
-| 默认数据 | 首次初始化下载约 28 MB 的 MSD 海马数据，或提供已有数据包 |
-| MedSAM | 另配独立 PyTorch 环境、MedSAM 源码和 ViT-B 权重；本次验证使用 NVIDIA CUDA |
-| OASIS | 自行准备符合导入格式的本地配对影像、标签及参考 atlas |
-
-### 1. 获取与启动
-
-```bash
+```powershell
 git clone https://github.com/MyDear725/zhisuyiying.git
 cd zhisuyiying
+powershell -ExecutionPolicy Bypass -File .\start.ps1 -ImagingOnly -Port 8076
 ```
 
-Windows PowerShell，在项目根目录运行：
+打开 [标注工作台](http://127.0.0.1:8076/annotation)。新安装从空病例库开始，选任务后导入匹配的单序列 `.nii` / `.nii.gz` 即可创建手绘草稿。自动分割需要相应方法与权重。Linux / macOS 可在仓库根目录运行 `ZSYY_IMAGING_ONLY=1 ZSYY_PORT=8076 bash start.sh`。数据库、病例、服务密钥和权重保存在运行后端的主机上。
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\start.ps1
-```
+### 保存和切换模型连接
 
-Linux / macOS 提供 Bash 启动入口：
+打开「助手与模型」，点击「大模型助手」，填写备注名称、服务地址、模型名及服务需要的 API Key。历史表格支持测试连接、使用、停用、编辑和删除；不显示额度、IP 或时间字段。刷新或重启后仍保留配置与选择。
 
-```bash
-bash start.sh
-```
+启用的连接同时供历史编辑器的文字工具助手和新版工作台的视觉复核使用。视觉复核需要支持图像输入的模型，并保留每次发送前的明确授权。测试连接只测试文字接口，不代表视觉或工具调用能力已验证。没有启用历史连接时，视觉服务可继续使用下面的环境变量配置；内置操作指引仍可离线使用。
 
-脚本创建环境、安装依赖、初始化默认海马数据与索引并启动服务；后续启动复用已有文件。本次完整演示验证环境为 Windows，其他系统的模型环境需另行验证。
+配置和密钥保存在本机 `data/app.db`，密钥不会回传到历史列表或写入浏览器存储。该数据库含本机凭据，不应打包分享。编辑时密钥留空表示保留，勾选清除可移除已保存密钥。
 
-### 2. 打开页面
+### 给标注助手接入千问视觉 API
 
-| 页面 | 默认地址 |
-| --- | --- |
-| 标注工作区（首页也重定向到这里） | http://127.0.0.1:8000/annotation |
-| 我的标注 | http://127.0.0.1:8000/annotation?tab=records |
-| 助手与模型 | http://127.0.0.1:8000/assistant |
-| 数据集浏览 / 参考影像 | http://127.0.0.1:8000/atlas / http://127.0.0.1:8000/reference |
-| API 文档 | http://127.0.0.1:8000/docs |
-
-启动脚本默认端口是 **8000**；此前本机演示和标注浏览器测试使用 **8003**。需要一致时运行：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\start.ps1 -Port 8003
-```
-
-运行时保持启动窗口打开，按 Ctrl+C 停止。不能双击 `frontend/dist/index.html` 代替启动服务。
-
-<details>
-<summary>指定 Python 与已有海马数据包</summary>
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\start.ps1 -Python "C:/path/to/python.exe" -Archive "D:\data\Task04_Hippocampus.tar"
-```
-
-请替换为本机实际路径。Linux / macOS 可用 `PYTHON=/path/to/python3.12 ARCHIVE=/path/to/Task04_Hippocampus.tar bash start.sh`。
-
-</details>
-
-### 3. 导入本地 OASIS
-
-默认启动不会下载 OASIS。完成默认初始化后，准备以下目录结构：
-
-```text
-OASIS/
-├── Testvol/0067_MR2-1_vol.nii.gz
-└── Testseg/0067_MR2-1_seg.nii.gz
-atlas/
-├── atlas_vol.nii
-└── atlas_seg_14labels.nii
-```
-
-在项目根目录执行（替换为实际数据目录）：
-
-```powershell
-.venv\Scripts\python.exe scripts\import_oasis.py --root "D:/data/OASIS" --atlas "D:/data/atlas"
-```
-
-这是针对本次本地衍生数据布局的导入器，不是任意 OASIS 发布版本的通用导入器。它要求配对文件及标签值符合配置，保留 Testvol 的评估身份，只将单独 atlas 加入参考库。导入后刷新页面。细节见[交付说明](docs/10_guided_oasis_delivery.txt)。
-
-## 模型与助手配置
-
-参考 `.env.example`，在项目根目录创建或编辑 `.env`，保留已有配置，修改后重启后端。
-
-### MedSAM 真实推理
-
-先在独立 Python 环境中准备 MedSAM 所需依赖、源码及 `medsam_vit_b.pth`，再填写实际路径：
+将根目录的 `.env.example` 复制为 `.env`，填写以下三项并重启后端。Base URL 取自密钥所属地域和业务空间。下例使用北京地域，在自己的业务空间开通相应模型。[百炼视觉 API 配置](https://help.aliyun.com/zh/model-studio/qwen-vl-compatible-with-openai)
 
 ```dotenv
-ZSYY_MODEL_PYTHON=D:/your-model-env/python.exe
-ZSYY_MEDSAM_SOURCE=E:/MedSAM-main
-ZSYY_MEDSAM_CHECKPOINT=E:/MedSAM-main/work_dir/MedSAM/medsam_vit_b.pth
+ZSYY_VISION_BASE_URL=https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+ZSYY_VISION_MODEL=qwen3-vl-plus
+ZSYY_VISION_API_KEY=替换为自己的服务密钥
 ```
 
-本次验证环境为 PyTorch 2.7.0+cu126、RTX 4060 Laptop。Web 后端仍使用项目 `.venv`；GPU 依赖不在 Web 依赖清单中。未配置模型时，仍可运行页面、使用传统参考迁移及人工编辑，但 AI 框选不可用。
+在单框纠错页输入问题，勾选「允许本次发送给视觉模型」，再点「发送给视觉模型 API」。浏览器把请求发到同源的 `POST /api/admin/corrections/ask`。后端使用密钥将原话、当前整片及已保存的目标轮廓、框内视图和可用的相邻切片局部图发送给视觉服务。成功后页面显示模型原话，「本次调用回执」可查看视图数量和服务商返回的请求编号。
 
-模型只接收当前切片像素与用户框，不接收目标参考标签。当前预处理为百分位归一化、1024 双线性缩放，推理来源写入导出记录；功能联调不等于复现论文精度。
+例如，框住一个独立错标后输入「把这一整块去掉」。助手可以调用本地工具找出框内属于当前标签的完整连通区域。唯一匹配时立即预览删除，多块匹配时可逐块选择。配对参考可用于比较本片本类 Dice，点击「确认并保存移除」后才写入标注版本。
 
-### 可选大模型文字助手
+### 让同一局域网的队友使用
 
-在“助手与模型”页面点击 **大模型助手** 或 **添加配置**，填写备注名称、服务地址、模型名以及服务需要的 API Key，点击 **保存并使用**。
-
-- 配置历史以表格展示，支持测试连接、使用、停用、编辑和删除。
-- 当前选择保存在后端数据库，刷新页面、重启服务后仍然保留；标注工作台直接使用当前选择。
-- 编辑时 API Key 留空表示保留已有密钥；可勾选清除密钥。读取接口只返回是否已设置密钥，不返回明文。
-- 配置与密钥保存在本机 `data/app.db`，该目录已被 Git 忽略。此数据库含凭据，请勿作为可分享的演示数据分发。
-- 保存配置不会验证连接；点击“测试连接”才会实际调用服务。仅发送文本，不上传 MRI。
-- “内置操作指引”是固定规则，不是本地语言模型。停用大模型后继续使用内置指引。
-
-服务地址填写兼容 Chat Completions 的基础地址（例如 `https://服务地址/v1`）。本机服务允许 HTTP，远程服务要求 HTTPS。原 `.env` 连接仍作为旧接口的兼容配置；新界面以配置历史中的选择为准。
-
-
-## 数据与结果说明
-
-| 数据 | 当前演示范围 | 用途 |
-| --- | --- | --- |
-| MSD Task04_Hippocampus | 默认导入 260 个带标签局部 MRI：156 个参考病例、104 个练习/评估病例 | 海马参考学习、训练及标注演示 |
-| 本地 OASIS 衍生数据 | 本次导入 25 组测试影像/标签和 1 个参考 atlas，体积尺寸 160×192×224 | 全脑影像浏览、框选辅助标注与参考对照 |
-
-这些数量是当前导入结果，不是仓库内附带的数据，也不是整个 OASIS 数据集的规模。OASIS 本地标签值为 `0,1,11,22,33,44,46,47,48,49,50,51,52,55`；结构名与标签生成方式待核实，不能直接称为已验证人工金标准。参考对照与传统基线合并 13 个非零类，MedSAM 则输出用户框选区域的二值轮廓。没有配对标签的 TrainVal 本次未导入；任意无标注病例上传流程尚未实现。
-
-参考库与待标注数据按文件分组；海马受试者映射、OASIS atlas 身份并未充分核实，不宣称严格受试者独立评测。数据出处和许可见[数据说明](docs/07_数据来源引用与许可.md)及[OASIS 导入说明](docs/10_guided_oasis_delivery.txt)；仓库不分发原始数据或模型权重。
-
-### 保存、复核与导出
-
-- 候选草稿与人工复核版本分别保留。按需开启参考对照后才请求对应参考掩膜。
-- 导出 ZIP 包含恢复到输入影像空间的二值 NIfTI 和 `manifest.json`，记录版本、父版本、复核状态、空间、保存覆盖范围及模型调用来源。
-- MedSAM 逐片标注导出为 `scope=partial_slices`。未处理切片填零，**不代表阴性或完整分割**；覆盖索引的坐标系与切面另记在 `coverage_space` 中。
-- 当前不对 MedSAM 用户选区计算整例 Dice/IoU，因为用户选区与数据集全脑合并参考不是同一目标。传统整例候选仍可通过独立评估接口比较参考标签；人工修正后的分数不代表纯模型性能。
-- 本项目用于本地标注与教学演示，不提供诊断。`X-Demo-Role` 是演示角色机制，不是生产级身份鉴权；默认仅监听 `127.0.0.1`。
-
-## 开发与验证
-
-### 代码入口
-
-| 位置 | 内容 |
-| --- | --- |
-| `frontend/src/pages/Annotation.tsx` | 病例选择、起始切片与标注记录 |
-| `frontend/src/pages/AnnotationEditor.tsx` | 对话工具动作、编辑、保存与确认 |
-| `frontend/src/components/SliceNavigator.tsx` / `SliceViewer.tsx` | 切片管理与影像画布 |
-| `frontend/src/pages/AssistantSettings.tsx` | 助手和模型配置状态 |
-| `frontend/src/pages/Atlas.tsx` / `Reference.tsx` | 数据集浏览与参考库 |
-| `backend/app/assistant.py` / `workflow.py` | 口令解析、任务记录与结果导出 |
-| `backend/app/model_runtime.py` / `scripts/medsam_worker.py` | 独立进程模型推理 |
-| `scripts/import_oasis.py` | 本地 OASIS 配对数据导入 |
-| `backend/app/main.py` | API 路由；完整接口见运行服务的 `/docs` |
-| `data/` / `.env` | 本机数据、记录与配置，不提交 Git |
-
-### 前端开发
-
-先启动后端，再运行：
-
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-开发页面默认在 `http://127.0.0.1:5173`，API 默认代理到 `127.0.0.1:8000`。若后端使用 8003，PowerShell 中先设置 `$env:VITE_API_TARGET="http://127.0.0.1:8003"`。完成修改后运行 `npm run build` 更新 `frontend/dist`；Windows 可使用 `npm.cmd`。
-
-### 验证记录与命令
-
-2026-11-29 本地验证：**53 项后端测试、3 项标注浏览器测试通过，前端构建通过**。浏览器覆盖对话切换工具、OASIS 真实 CUDA 分割、修正保存、切片管理、复核下载、移动布局及资源浏览；不是临床有效性或完整算法精度评测。
+在保存病例和密钥的主机上，用 `ipconfig` 查看 Wi-Fi 或以太网的 IPv4 地址。假设地址是 `192.168.1.20`，用下面的命令启动，实际使用时替换成这台主机的地址。
 
 ```powershell
-# 项目根目录：后端测试使用临时数据库副本
-.venv\Scripts\python.exe -m pytest backend/tests -q
-
-# 浏览器测试：先启动用于测试的服务
-cd e2e
-npm.cmd ci
-npx.cmd playwright test -c annotation.config.ts
+powershell -ExecutionPolicy Bypass -File .\start.ps1 -ImagingOnly -HostAddr 192.168.1.20 -Port 8076
 ```
 
-当前标注浏览器测试默认使用已安装的 Edge 与 `http://127.0.0.1:8003`，并依赖已导入的 25 组 OASIS、本机 MedSAM 及 CUDA；这是当前演示环境的集成测试，不是全新克隆即可运行的通用测试。测试会新增标注记录，应使用数据副本启动服务；可通过 `ZSYY_DATA_DIR`、`ZSYY_DB_PATH` 设置后端测试数据位置，通过 `E2E_BASE_URL` 指定浏览器测试地址。
+队友在同一网络的浏览器打开 `http://192.168.1.20:8076/annotation`，即可共享这台主机上的病例和模型配置。若浏览器连不上，检查主机防火墙在专用网络上是否允许来自本地子网的 TCP 8076 连接。当前教师角色用于可信局域网演示，公网部署需要身份认证和 HTTPS。
 
-初始化命令 `python scripts/init_data.py` 用于默认数据，`python scripts/build_index.py` 重建索引。`init_data.py --reset-db` 会清空数据库与记录，普通升级不需要运行。
+### 标注流程
 
-## 项目文档
+1. **选择起点**。点「从空白手动勾画」可直接打开空稿，无需模型或提示框。想要自动初稿，就在同一页选分割方法，点「一键分割整例」。每个方法列出实际覆盖的类别，成功后自动打开新版本。
+2. **勾画或请求复核**。选当前类别，用「画笔」补画、「橡皮」擦除，或沿边缘拖动「闭合轮廓」，松手填充后点「保存本片」。希望助手提出候选时，选择「补漏标」「去多标」或「修边界」并拖框。可逐区检查增删像素，只接受一部分或放弃建议。
+3. **核对并保存**。有同网格、同标签定义的参考时显示本片本类的保存前后 Dice；缺少参考时仍可保存。只推理一个框的版本按已声明范围计分。初稿和各次保存均可复查。
+4. **继续或导出**。可将本片已保存的改动作为相邻切片的定位提示，每片重新计算、单独确认。完成后从「我的标注」重开派生版本或导出。下载 ZIP 含原始轴向排列和空间坐标的 NIfTI、类别映射、覆盖范围和修订记录。
 
-| 文档 | 定位 |
+## 任务与方法
+
+| 选哪个任务 | 可选初稿及适用范围 |
 | --- | --- |
-| [对话工具与影像浏览更新](docs/11_对话工具与影像浏览更新.txt) | 最新交互、口令和切片管理说明 |
-| [OASIS 与 MedSAM 交付说明](docs/10_guided_oasis_delivery.txt) | 数据导入、模型配置与导出边界；对话部分以最新更新为准 |
-| [Bi-JROS 开发规划](docs/08_十二月演示与BiJROS开发提示词.txt) | 后续方案，不表示已全部实现 |
-| [第一版标注工作流记录](docs/09_标注工作流交付记录.txt) | 历史实现记录 |
-| [早期需求](docs/01_开发规划与需求说明.md) / [架构](docs/02_系统架构与数据流.md) / [API](docs/03_API文档.md) | 旧版设计背景，当前接口以代码与 `/docs` 为准 |
-| [历史测试](docs/04_测试报告.md) / [旧版演示指南](docs/05_演示操作指南.md) / [旧版限制](docs/06_已知限制与后续扩展.md) | 对应旧版学习模块，不作为新版完整功能清单 |
-| [数据来源与许可](docs/07_数据来源引用与许可.md) / [界面截图](docs/screenshots/) | 数据说明与展示素材 |
+| OASIS 衍生脑 MRI | BRBS 或 Bi-JROS。两者分别调用各自训练好的分割分支，直接为整例生成本地 13 个前景类别。Bi-JROS 提供原始输出和「原图网格判类」两种选项。OASIS 专用 nnU-Net v2 需要匹配这套标签的权重和发布清单。 |
+| MSD 海马 MRI | nnU-Net v2 海马模型，区分前、后海马。 |
+| MSD 心脏 MRI | nnU-Net v2 左心房模型。 |
+| MSD 肺部 CT | nnU-Net v2 原发肺肿瘤模型。 |
+| 胸部 CT · 双肺轮廓 | 传统 HU 阈值与三维连通域，或 TotalSegmentator 的五肺叶合并。两者均覆盖整例，可复用已导入的 MSD 胸部 CT。该任务评分需要单独的双肺参考标签。 |
+| AMOS 腹部 CT、MRI | TotalSegmentator 输出与 AMOS 对齐的 14 类器官，也支持派生双肾任务。CT 还可选 MONAI 3D U-Net，专门生成整卷的脾脏轮廓。 |
 
-## 版本保留
+病例保持原始体素尺寸、间距和方向记录，显示前只统一轴顺序。各方法自行处理网络输入并映回原图。新增任务在 [数据任务清单](config/datasets/review_tasks/catalog.json) 登记模态、协议、类别和适用方法。任务被列出与本机已具备可运行权重分别显示。
 
-当前功能位于 `main`。合并前的旧版保留在 [backup/main-before-agent-oasis-2026-11-29](https://github.com/MyDear725/zhisuyiying/tree/backup/main-before-agent-oasis-2026-11-29)，新版开发分支 [feat/guided-annotation-oasis](https://github.com/MyDear725/zhisuyiying/tree/feat/guided-annotation-oasis) 也继续保留。Git 分支备份只覆盖代码；切换旧版前应另行备份本机数据和记录。
+## 助手怎样决定改哪里
+
+本地算法对框内前景和背景的影像外观、边缘和已知邻片轮廓打分，求解局部图割。补漏标只提出新增，去多标只提出删除，修边界允许窄带内双向修改。互斥协议保护其他类别，允许重叠的协议使用独立二值通道。按任务、模态、类别、意图检索带来源的条目，并记录可执行的软约束是否改变候选。心脏的距离惩罚、肺部对邻片缺失的处理属于工程假设。逐区数字和来源可在页面展开。
+
+手绘路径直接保存用户的笔迹。编辑器列出初稿方法和当前预览的助手执行状态。对没有整卷预测的手绘空稿，评分范围按该类别实际标记过的像素计算，未画切片可继续打开。[第 97 片逐步核对与 13 例初稿比较](docs/validation/manual-and-bijros.md)
+
+「发送给视觉模型 API」可在还没有候选区域时直接提问。「外部视觉复核」用于检查已有候选，按区域返回支持、反对或不确定的理由。服务须正确读出图像校验码。接口失败时，页面显示失败原因，用户可以继续使用本地工具。
+
+## 模型安装与验证
+
+传统肺野分割和本地纠错使用后端依赖，其余整卷方法需要与任务匹配的权重和推理环境。MSD 使用 `ZSYY_NNUNETV2_PYTHON` 和 `ZSYY_NNUNETV2_WEIGHTS`，TotalSegmentator 使用 `ZSYY_TOTALSEG_PYTHON` 和 `ZSYY_TOTALSEG_WEIGHTS`。MONAI 脾脏模型使用 `ZSYY_MONAI_PYTHON` 和 `ZSYY_MONAI_SPLEEN_WEIGHTS`。BRBS 使用 `ZSYY_BRBS_SOURCE` 和 `ZSYY_BRBS_CHECKPOINT`，解释器可沿用 `ZSYY_MODEL_PYTHON`。模型不可用时，页面展示原因。[部署手册](config/datasets/review_tasks/README.md) · [配置示例](.env.example)
+
+评分时可将已核实的参考标签置于 `data/evaluation/<task_id>/<case_id>.nii.gz`。独立重叠通道使用 `data/evaluation/<task_id>/<case_id>/<标签值>.nii.gz`。既有配对数据也可作评分参考。若双方均为空则 Dice 无定义，前端可显示缺值；评分数据不进入候选生成和外部视觉请求。模型可用性、实图的覆盖范围、已知局限应分别核对。
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest backend/tests -q
+cd frontend
+npm.cmd ci
+npm.cmd run build
+```
+
+[软件设计书](docs/superpowers/specs/2026-12-04-multiorgan-review-design-v2.md) · [开发计划](docs/superpowers/plans/2026-12-04-multiorgan-delivery-v2.md) · [接口契约](contracts/imaging-review/v2/README.md) · [真实病例纠错评估](docs/validation/review-ablation-v2.md) · [数据来源与许可](docs/07_数据来源引用与许可.md)
+
+## 历史标注和学习界面
+
+「我的标注」还提供旧版本记录入口。原有数据集浏览、学习参考库和海马练习保留。下列截图展示已有工作区及学习资源。
+
+![既有 OASIS 标注工作区](docs/screenshots/30_oasis_annotation_workspace.png)
+
+![学习参考库](docs/screenshots/31_reference_library.png)
+
+![人体部位导航](docs/screenshots/32_dataset_atlas.png)

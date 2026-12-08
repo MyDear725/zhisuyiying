@@ -89,3 +89,31 @@ def test_endpoint_normalization_and_optional_key(configured):
     add(client,base_url='http://127.0.0.1:9999/v1/chat/completions/',api_key='')
     p=client.get(ROOT+'/profiles',headers=H).json()['profiles'][0]
     assert p['base_url']=='http://127.0.0.1:9999/v1' and not p['has_key']
+
+
+def test_selected_profile_drives_tools_and_receipts(configured, monkeypatch):
+    client, _ = configured
+    add(client, model='tool-model')
+    seen = []
+    tool = {'id':'call-brush', 'type':'function', 'function':{'name':'select_brush','arguments':'{}'}}
+    def post(url, **kwargs):
+        seen.append((url, kwargs))
+        msg = {'tool_calls':[tool]} if len(seen) == 1 else {'content':'画笔已经打开。'}
+        return httpx.Response(200, json={'choices':[{'message':msg}]}, request=httpx.Request('POST',url))
+    monkeypatch.setattr(assistant_profiles.httpx, 'post', post)
+    reply = client.post(ROOT+'/message', headers=H, json={
+        'assistant':'active', 'message':'请给我一个调整方案', 'context':{'stage':'edit','method':'medsam'}})
+    assert reply.status_code == 200, reply.text
+    assert reply.json()['tool_call'] == tool
+    receipt = client.post(ROOT+'/observe', headers=H, json={'tool_call':tool,'result':'已打开画笔'})
+    assert receipt.json()['reply'] == '画笔已经打开。'
+    assert len(seen) == 2
+    for url, kwargs in seen:
+        assert url == 'https://example.test/v1/chat/completions'
+        assert kwargs['json']['model'] == 'tool-model'
+        assert kwargs['headers']['Authorization'] == 'Bearer test-secret-not-real'
+        assert kwargs['follow_redirects'] is False
+    assert seen[1][1]['json']['messages'][-1]['content'] == '已打开画笔'
+    client.post(ROOT+'/selection',headers=H,json={'mode':'local'})
+    assert client.post(ROOT+'/observe',headers=H,json={'tool_call':tool,'result':'已打开画笔'}).json()['reply']=='已打开画笔'
+    assert len(seen)==2

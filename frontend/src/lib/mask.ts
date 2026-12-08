@@ -59,3 +59,23 @@ export function countOnes(m: Uint8Array): number {
   for (let i = 0; i < m.length; i++) n += m[i];
   return n;
 }
+
+/** Fill pixels whose centres lie inside a closed hand-drawn contour (even–odd winding). */
+export function fillContour(mask:Uint8Array,width:number,height:number,points:{x:number;y:number}[]):boolean {
+  if(points.length<3)return false;
+  let minY=height,maxY=0,changed=false;
+  for(const point of points){minY=Math.min(minY,point.y);maxY=Math.max(maxY,point.y);}
+  for(let y=Math.max(0,Math.ceil(minY-.5));y<height && y+.5<maxY;y++){
+    const cy=y+.5,crossings:number[]=[];
+    for(let i=0,j=points.length-1;i<points.length;j=i++){
+      const a=points[j],b=points[i];
+      if((a.y>cy)!==(b.y>cy))crossings.push(a.x+(cy-a.y)*(b.x-a.x)/(b.y-a.y));
+    }
+    crossings.sort((a,b)=>a-b);
+    for(let k=0;k+1<crossings.length;k+=2){
+      const left=Math.max(0,Math.ceil(crossings[k]-.5)),right=Math.min(width,Math.ceil(crossings[k+1]-.5));
+      for(let x=left;x<right;x++){const i=y*width+x;if(!mask[i]){mask[i]=1;changed=true;}}
+    }
+  }
+  return changed;
+}
