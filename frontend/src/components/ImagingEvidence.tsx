@@ -9,7 +9,7 @@ function EvidenceDetails({title,value}:{title:string;value:unknown}) {
 export function ImagingEvidence({preview,regions,selected,onToggle,onFocus,disabled}:{preview: Preview; regions:DecodedRegion[];
   selected:string[];onToggle:(id:string)=>void;onFocus:(id:string)=>void;disabled:boolean}) {
   return <section className="imaging-results" aria-label="逐处建议与证据"><h2>逐处建议</h2>
-    <p className="small">{preview.run_mode==="vision"?"视觉与本地联合复核":"本地复核"} · {describe(preview.summary ?? preview.reason)}</p>
+    <p className="small">{preview.run_mode==="model_plan"?"按视觉模型指令生成":preview.run_mode==="vision"?"视觉与本地联合复核":"本地复核"} · {describe(preview.summary ?? preview.reason)}</p>
     {regions.some(r=>r.status==="needs_review") && <p>勾选的区域已显示在预览中，可以取消勾选。</p>}
     {!!preview.degraded_reason && <p role="status">视觉服务未完成复核，显示本地结果。{describe(preview.degraded_reason)}</p>}
     {!regions.length && <p>此框内没有可接受的区域。可以保留原样或手动画笔修正。</p>}

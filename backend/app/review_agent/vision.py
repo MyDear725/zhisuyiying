@@ -147,7 +147,7 @@ def _localization_view(image, target, box, catalog):
     return _png(canvas)
 
 
-def ask_about_slice(message, context, image, target, box, neighbors, regions, config=None):
+def ask_about_slice(message, context, image, target, box, neighbors, regions, config=None, previous_advice=None):
     """One multimodal turn. Only a validated preview action can be suggested."""
     from ..services import ServiceError
 
@@ -173,22 +173,31 @@ def ask_about_slice(message, context, image, target, box, neighbors, regions, co
         "只返回 JSON 对象，字段 view_check 是从 roi_zoom 图像顶部读到的四位数字字符串，"
         "reply 是给标注者的中文回复，action 是 add/remove/remove_component/reshape/widen/none 之一。"
         "还必须返回 edit_plan：不修改时为 null，修改时为一个结构化对象，不能仅用自然语言描述修改。"
-        "edit_plan 字段：operation、bbox、component_ids、region_ids、radius_px、direction、reason。"
+        "edit_plan 字段：operation、bbox、component_ids、region_ids、radius_px、direction、reason、add_polygons、remove_polygons。"
         "bbox 是原始切片像素坐标 [x,y,x_end,y_end]，右下端不包含；必须完全在用户 box_xyxy 内。"
         "localization_map 的数字是原始像素坐标，x 向右、y 向下；不能使用放大后图片的坐标。无用户选框时返回 none，请用户框选。"
-        "operation 只能是 refine/expand/shrink/delete_component/apply_regions。"
-        "refine 按局部影像边缘生成候选，action 为 add/remove/reshape，不能保证精确增减几层。"
+        "operation 只能是 paint/expand/shrink/delete_component/apply_regions。没有 refine，也没有本地图割或边缘检测兜底。"
+        "你必须根据专家的当前指令和所见影像决定修改哪里。reply 与 edit_plan 必须表达同一项修改。"
+        "paint 直接使用你指定的多边形，action 为 add/remove/reshape。add_polygons 是要新增区域的多边形列表，"
+        "remove_polygons 是要删除区域的多边形列表。每个多边形为3到64个按边界顺序排列的原图整数像素坐标 [x,y]，"
+        "不重复首点、不能自交，坐标必须在 bbox 内（x<bbox[2]、y<bbox[3]），两种多边形不可重叠。"
+        "多边形表示要改变的区域，不是含糊的位置提示；删除只作用于其中已有标注，补画只作用于其中未标注像素。"
+        "paint 的 component_ids 通常为 []；仅擦除时可以指定 C 编号，进一步限制只删除这些块中与多边形相交的部分。"
+        "修边时分别画出实际应新增和删除的部分，不交给本地算法重新拟合。坐标会直接栅格化，不会再吸附灰度边缘。"
         "expand 确定性向外加宽，action 必须为 widen；shrink 确定性收窄，action 必须为 remove。"
         "这两项必须给出 radius_px 整数1到3（用户未指定时以一层试预览），direction 为 all/left/right/top/bottom；"
         "方向指图上的边界，例如只收窄右边用 right。component_ids 可限定为图上已给出的 C 编号，空列表表示框内当前类别。"
         "delete_component 整块删除，action 为 remove_component，必须明确指定 component_ids，且整块必须包含在 bbox 内。"
         "apply_regions 精确使用已有候选，必须选择 region_ids，action 必须匹配候选的增删方向。"
         "非边界操作的 radius_px 为 null、direction 为 all；未使用的编号列表为 []。"
-        "reason 简述执行目的。不要混合相矛盾的操作，不自动把局部擦除转换成整块删除。"
+        "非 paint 操作的 add_polygons 和 remove_polygons 都为 []。reason 简述执行目的。"
+        "previous_advice 是同一工作流的上一次文字建议，结合新选框继续理解；仍应以当前专家指令和当前切片为准，不能把旧位置照搬。"
+        "不要混合相矛盾的操作，不自动把局部擦除转换成整块删除。"
         "多步骤、位置不明确、超过三像素或无法由这些工具准确表达时，返回 none 并要求澄清或分步操作。"
         "示例：只将框内右侧边缘收窄一像素，action=remove，edit_plan={operation:shrink,bbox:用户框,"
         "component_ids:[],region_ids:[],radius_px:1,direction:right,reason:只收窄右侧边缘一层}。实际回复必须是合法JSON。")
     facts = {"slice_context": context, "box_xyxy": box, "mask_source": "saved_draft",
+             "previous_advice":previous_advice,
              "native_image_size":{"width":image.shape[1],"height":image.shape[0]},
              "components":catalog,
              "candidate_regions": [{k:r[k] for k in ("region_id","action","bbox","reason")} for r in regions]}

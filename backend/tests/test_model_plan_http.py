@@ -96,3 +96,48 @@ def test_concurrent_revision_during_model_call_discards_plan(workbench, monkeypa
     assert api.post('/api/admin/corrections/ask',json=question).status_code==409
     with sqlite3.connect(path) as conn:
         assert conn.execute('SELECT COUNT(*) FROM imaging_previews').fetchone()[0]==0
+
+
+def test_model_geometry_endpoint_never_calls_local_solver(workbench, monkeypatch):
+    from app import review_agent
+    api,question,query,_ = workbench
+    monkeypatch.setattr(review_agent,'propose',lambda *a,**k:pytest.fail('Local rules ran'))
+    question = question | {'previous_advice':'只删除框内指定小块，其他部分不变。'}
+    def remote(payload,config):
+        assert question['previous_advice'] in str(payload)
+        return response(question,edit_plan=dict(operation='paint',bbox=question['box'],
+            component_ids=[],region_ids=[],radius_px=None,direction='all',reason='模型指定小块',
+            remove_polygons=[[[12,13],[14,13],[14,15],[12,15]]],add_polygons=[])),'synthetic-request'
+    monkeypatch.setattr(vision,'_completion',remote)
+    before = api.get('/api/admin/imaging/frame',params=query).json()
+    answer = api.post('/api/admin/corrections/ask',json=question)
+    assert answer.status_code==200,answer.text
+    answer = answer.json()
+    assert answer['execution']['operation']=='paint' and answer['execution']['removed_pixels']==9
+    assert answer['execution']['image_segmentation_used'] is False
+    assert api.get('/api/admin/imaging/frame',params=query).json()['mask']==before['mask']
+
+
+def test_old_refine_instruction_cannot_fall_back_to_graph_cut(workbench,monkeypatch):
+    from app import review_agent
+    api,question,_,_ = workbench
+    monkeypatch.setattr(review_agent,'propose',lambda *a,**k:pytest.fail('Local rules ran'))
+    payload = response(question)
+    payload['edit_plan'].update(operation='refine',radius_px=None,direction='all')
+    monkeypatch.setattr(vision,'_completion',lambda *a:(payload,'synthetic-request'))
+    answer = api.post('/api/admin/corrections/ask',json=question).json()
+    assert 'preview' not in answer and answer['execution']['status']=='needs_clarification'
+
+
+def test_model_can_paint_explicit_polygon_on_empty_manual_draft(workbench,monkeypatch):
+    api,question,_,_ = workbench
+    draft = api.post('/api/admin/imaging/manual-drafts',json={
+        'case_id':question['case_id'],'task_id':question['task_id'],'request_id':'empty-model-paint'}).json()
+    question = question | {'label_version_id':draft['label_version_id'],'message':'请按模型轮廓补画'}
+    payload = response(question,action='add',edit_plan=dict(operation='paint',bbox=question['box'],
+        component_ids=[],region_ids=[],radius_px=None,direction='all',reason='模型明确指定补画位置',
+        add_polygons=[[[12,13],[14,13],[14,15],[12,15]]],remove_polygons=[]))
+    monkeypatch.setattr(vision,'_completion',lambda *a:(payload,'synthetic-request'))
+    r = api.post('/api/admin/corrections/ask',json=question)
+    assert r.status_code==200,r.text
+    assert r.json()['execution']['added_pixels']==9

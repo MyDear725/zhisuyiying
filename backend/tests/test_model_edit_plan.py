@@ -92,9 +92,10 @@ def test_apply_existing_candidate_is_exact_not_recomputed():
     (None,'remove'), (plan('delete_component'),'remove_component'),
     (plan('delete_component',component_ids=['C99']),'remove_component'),
     (plan('shrink',radius_px=1),'add'), (plan('shrink',radius_px=4),'remove'),
-    (plan('shrink',radius_px=True),'remove'), (plan('refine',bbox=[0,0,29,22]),'remove'),
-    (plan('refine',bbox=[2.0,2,29,22]),'remove'), (plan('refine',radius_px=1),'remove'),
-    (plan('refine',invented_parameter=True),'remove'), (plan('refine'),'none'),
+    (plan('shrink',radius_px=True),'remove'), (plan('shrink',radius_px=1,bbox=[0,0,29,22]),'remove'),
+    (plan('shrink',radius_px=1,bbox=[2.0,2,29,22]),'remove'), (plan('paint',radius_px=1),'remove'),
+    (plan('shrink',radius_px=1,invented_parameter=True),'remove'), (plan('refine'),'none'),
+    (plan('refine'),'remove'),
     (plan('apply_regions',region_ids=['unknown']),'remove')])
 def test_invalid_or_ambiguous_plans_are_not_reinterpreted(raw, action):
     ctx, images = specimen()
@@ -124,3 +125,59 @@ def test_model_reply_survives_missing_plan_but_cannot_trigger_edit(monkeypatch):
                                       ctx['box'],[],[],config=('unused','test',''))
     assert response['reply'] == '只擦除右侧一层。'
     assert response['edit_plan'] is None and response['execution']['status']=='needs_clarification'
+
+
+def test_model_polygon_removes_exact_pixels_independent_of_gray_values(monkeypatch):
+    from app import review_agent
+    monkeypatch.setattr(review_agent, 'propose', lambda *a, **k: pytest.fail('Must not run local segmentation'))
+    ctx, images = specimen()
+    outline = [[8,8],[11,8],[11,10],[8,10]]
+    raw = plan('paint', remove_polygons=[outline])
+    expected = images['target_mask'].copy()
+    expected[8:11,8:12] = False
+    for pixels in (np.zeros_like(images['image']),np.random.default_rng(42).normal(size=images['image'].shape)):
+        after,result = run(raw,'remove',ctx,images|{'image':pixels})
+        np.testing.assert_array_equal(after, expected)
+        assert result['execution']['removed_pixels']==12
+        assert result['execution']['image_segmentation_used'] is False
+
+
+def test_model_polygon_adds_only_explicit_outline_and_protects_other_labels():
+    ctx,images = specimen()
+    images['protected_mask'][3,3] = True
+    raw = plan('paint',add_polygons=[[[2,2],[5,2],[5,5],[2,5]]])
+    after,result = run(raw,'add',ctx,images)
+    expected = images['target_mask'].copy()
+    expected[2:6,2:6] = True
+    expected[3,3] = False
+    np.testing.assert_array_equal(after,expected)
+    assert result['execution']['added_pixels']==15 and result['execution']['blocked_pixels']==1
+
+
+@pytest.mark.parametrize('polygon',[
+    [[7,7],[10,10],[7,10],[10,7]],  # crossed
+    [[7,7],[8,8],[9,9]],  # zero area
+    [[1,1],[5,1],[5,5]],  # outside the expert's box
+    [[7,7],[9,7],[9,9],[7,7]],  # repeated endpoint
+    [[7,7],[9,7]],
+    [[7,7],[9.5,7],[9,9]],
+])
+def test_invalid_model_outlines_are_rejected_without_repair(polygon):
+    ctx,images = specimen()
+    with pytest.raises(ValueError):
+        run(plan('paint',remove_polygons=[polygon]),'remove',ctx,images)
+
+
+def test_model_cannot_add_and_remove_same_polygon():
+    ctx,images = specimen()
+    p = [[7,7],[9,7],[9,9],[7,9]]
+    with pytest.raises(ValueError,match='同时'):
+        run(plan('paint',add_polygons=[p],remove_polygons=[p]),'reshape',ctx,images)
+
+
+def test_polygon_can_explicitly_limit_removal_to_named_component():
+    ctx,images = specimen()
+    raw = plan('paint',component_ids=['C1'],remove_polygons=[[[2,2],[28,2],[28,21],[2,21]]])
+    after,result = run(raw,'remove',ctx,images)
+    assert not after[7:17,7:17].any() and after[8:12,23:27].all()
+    assert result['execution']['removed_pixels']==100

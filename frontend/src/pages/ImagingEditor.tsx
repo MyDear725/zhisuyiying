@@ -10,19 +10,19 @@ import { base, compose, decodeRegion, draftBoxes, intents, message, methodTitle,
 import { ImagingFrame, useFrame } from "../components/ImagingFrame";
 import { ImagingEvidence, SelectionScore } from "../components/ImagingEvidence";
 import type { Overlay, Tool } from "../components/SliceViewer";
-import { reviewCommand, widenFeedback, type ReviewAction } from "../lib/reviewCommand";
+import type { ReviewAction } from "../lib/reviewCommand";
 import type { OpenVersion } from "./ImagingStart";
 
-interface Neighbor {source:string;box:Box;intent:ReviewAction}
+interface Neighbor {source:string;box:Box;intent:ReviewAction;instruction?:string;advice?:string}
 interface ModelAnswer {
   reply:string; action:ReviewAction|"none"; model:string; request_id:string|null; base_revision:number; views:string[];
   edit_plan?:{operation:string;bbox:Box;radius_px:number|null;direction:string;reason:string;component_ids:string[];region_ids:string[]}|null;
   execution?:{status:string;reason?:string;added_pixels?:number;removed_pixels?:number;blocked_pixels?:number};
   preview?:Preview;
 }
-const planTitles:Record<string,string>={refine:"框内边界候选",expand:"按指定幅度加宽",shrink:"按指定幅度收窄",delete_component:"删除指定标注块",apply_regions:"应用指定候选"};
+const planTitles:Record<string,string>={paint:"按模型指定轮廓修改",expand:"按指定幅度加宽",shrink:"按指定幅度收窄",delete_component:"删除指定标注块",apply_regions:"应用指定候选"};
 const directionTitles:Record<string,string>={all:"各方向",left:"图上左侧",right:"图上右侧",top:"图上上侧",bottom:"图上下侧"};
-interface SavedSource {id:string;box:Box;intent:ReviewAction;index:number;plane:string;label:number}
+interface SavedSource {id:string;box:Box;intent:ReviewAction;index:number;plane:string;label:number;instruction?:string;advice?:string}
 const rules={1:[72,220,164,150],2:[228,92,154,150],3:[255,165,55,175],4:[176,129,255,170]} as Overlay["palette"];
 const outlines=[{value:1,color:"#7dffd2"},{value:2,color:"#ff9ac6"},{value:3,color:"#ffb73d"},{value:4,color:"#c9a7ff"}];
 
@@ -37,11 +37,10 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
   const initialBoxes=useMemo(()=>draftBoxes(frame,query),[frame,query.label_value]);
   const [boxIndex,setBoxIndex]=useState(0);
   const [intent,setIntent]=useState<ReviewAction>(neighbor?.intent ?? "add");
-  const [mode,setMode]=useState<"local"|"vision">("local");
-  const [instruction,setInstruction]=useState("");
+  const [instruction,setInstruction]=useState(neighbor?.instruction??"");
   const [assistantReply,setAssistantReply]=useState("");
   const [modelAnswer,setModelAnswer]=useState<(ModelAnswer & {question:string})|null>(null);
-  const [replyRegion,setReplyRegion]=useState("");
+  const modelRequestPending=useRef(false);
   const [tool,setTool]=useState<Tool>(direct?"brush":"box");
   const [brushSize,setBrushSize]=useState(5);
   const [preview,setPreview]=useState<Preview|null>(null);
@@ -111,53 +110,19 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
   },[selectionKey,scoreRetry,stale]);
   function discard(nextTool:Tool=direct?"brush":"box") {
     setModelAnswer(null);
-    setAssistantReply("");setReplyRegion("");
+    setAssistantReply("");
     generation.current++;setBusy("");setPreview(null);setRegions([]);setSelected([]);setFocus("");setComparison("step");setBrush(new Uint8Array(frame.saved.length));
     setEvaluation({key:""});setStale(false);setTool(nextTool);setRestore("");setPreviousStroke(null);
   }
-  // A navigation or a new box invalidates all outstanding preview and score results.
-  async function propose(roi:Box,action:ReviewAction,source?:string,reviewMode=mode,fromModel=false) {
-    if(dirty){setNotice("本片还有未保存的笔迹。请先保存本片或放弃笔迹，再进行复核。");return;}
-    if(!fromModel)setModelAnswer(null);
-    onDirect(false);setTool("box");
-    const whole=action==="remove_component";
-    if(whole)reviewMode="local";
-    // The user explicitly requests external review through the selected mode and action.
-    const approved=reviewMode==="vision";
-    const id=++generation.current;
-    setAssistantReply("正在检查当前框…");setReplyRegion("");
-    setError("");setNotice("");setBusy("preview");setPreview(null);setSelected([]);setRegions([]);setFocus("");
-    setBrush(new Uint8Array(frame.saved.length));setEvaluation({key:""});setComparison("step");setStale(false);
-    try {
-      const response=await api.post<Preview>(base+"/corrections/preview",{...query,slice_index:frame.slice_index,
-        expected_revision:frame.revision,box:roi,intent:action==="widen"?"add":whole?"remove":action,mode:reviewMode,consent_external:approved,
-        ...(action==="widen"||whole?{edit_goal:action}:{}),
-        ...(source && !whole ? {source_edit_id:source}: {})});
-      if(!mounted.current || generation.current!==id)return;
-      if(response.base_revision!==frame.revision)throw new Error("预览对应的修订已变化，请刷新当前修订。");
-      const candidates=response.regions.map(r=>decodeRegion(r,frame.width,frame.height));
-      setPreview(response);setRegions(candidates);
-      const defaults=candidates.filter(r=>r.status==="suggested" && (r.add.some(Boolean)||r.remove.some(Boolean)));
-      setSelected(action==="widen"?[]:defaults.map(r=>r.region_id));
-      const target="第 "+(frame.slice_index+1)+" 片 · "+(frame.slice_context?.target_name ?? "标签 "+query.label_value);
-      if(whole){
-        setShowMask(true);
-        if(candidates.length===1){
-          const island=candidates[0];
-          setSelected([island.region_id]);setFocus(island.region_id);
-        }
-        setAssistantReply(response.reason ?? "请核对框内标注。");
-      }else if(action==="widen"){
-        const feedback=widenFeedback(response,candidates,roi,frame.spacing ?? [1,1],target);
-        setAssistantReply(feedback.text);setReplyRegion(feedback.id);setFocus(feedback.id);
-      }else{
-        const editCount=candidates.filter(r=>r.add.some(Boolean)||r.remove.some(Boolean)).length;
-        setAssistantReply(target+"："+(editCount?"有 "+editCount+" 处可修改候选，默认选中 "+defaults.length+" 处。可在下方逐处定位和预览。"
-          :response.reason ?? "当前框没有可修改的候选。"));
-      }
-      setNotice(response.degraded_reason || response.run_mode.includes("fallback")?"视觉复核已降级，请查看实际工具回执。":"预览已生成，可以逐区选择或用画笔调整。");
-    } catch(e) {if(mounted.current && generation.current===id) {setAssistantReply("本次复核未完成，当前框已保留。");setError(message(e));if(e instanceof ApiError && e.status===409)setStale(true);}}
-    finally {if(mounted.current && generation.current===id)setBusy("");}
+  // Every box/retry/neighbor request goes through the visual model; no local segmentation endpoint.
+  async function requestModelForBox(roi:Box,requested:ReviewAction,explicitChoice=false) {
+    const defaults:Record<ReviewAction,string>={add:"请根据影像判断框内当前类别的漏标区域，并给出明确补画轮廓。",
+      remove:"请根据影像判断框内当前类别的多余标注，并给出明确擦除轮廓。",
+      reshape:"请根据影像和当前标注判断框内边界需要如何修正，明确给出需要新增和删除的轮廓。",
+      widen:"请判断并将框内指定轮廓加宽一像素，明确位置。",
+      remove_component:"请判断并移除框内需要删除的独立标注块，明确选择编号，保留其他标注。"};
+    const text=explicitChoice?defaults[requested]:instruction.trim()||neighbor?.instruction||defaults[requested];
+    await askModel(roi,text,modelAnswer?.reply??neighbor?.advice);
   }
   useEffect(()=>{
     discard();setError("");
@@ -185,7 +150,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
     }catch{/* Optional local recovery; the server version remains readable. */}
   },[frame]);
   useEffect(()=>{
-    const timer=setTimeout(()=>{if(neighbor && !readonly)void propose(neighbor.box,neighbor.intent,neighbor.source);},0);
+    const timer=setTimeout(()=>{if(neighbor && !readonly)void requestModelForBox(neighbor.box,neighbor.intent);},0);
     return ()=>clearTimeout(timer);
   },[]);
   function strokeEnd(changed:boolean) {
@@ -212,27 +177,31 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
     if(dirty)return false;
     onDirect(false);setTool("box");setComparison("step");return true;
   }
-  async function askModel(){
-    if(dirty||busy||stale||!instruction.trim())return;
+  async function askModel(roi:Box|null=box,expertText=instruction,previousAdvice=modelAnswer?.reply){
+    if(dirty||busy||stale||modelRequestPending.current||!expertText.trim())return;
+    if(brush.some(Boolean)){setNotice("请先保存或放弃当前笔迹，再发送新的修改指令。");return;}
+    const sourcePreview=JSON.stringify(roi)===JSON.stringify(box)?preview?.preview_id:undefined;
+    modelRequestPending.current=true;
     const id=++generation.current;
-    const question=instruction;
-    setBusy("ask");setModelAnswer(null);setAssistantReply("");setReplyRegion("");setError("");setNotice("");
+    const question=expertText.trim();
+    setBox(roi);setPreview(null);setRegions([]);setSelected([]);setFocus("");setEvaluation({key:""});
+    setBusy("ask");setModelAnswer(null);setAssistantReply("");setError("");setNotice("");
     try{
       const answer=await api.post<ModelAnswer>(base+"/corrections/ask",{...query,slice_index:frame.slice_index,
-        expected_revision:frame.revision,box,preview_id:preview?.preview_id,message:question,consent_external:true});
+        expected_revision:frame.revision,box:roi,preview_id:sourcePreview,message:question,previous_advice:previousAdvice?.slice(0,2000),consent_external:true});
       if(!mounted.current||id!==generation.current)return;
       if(answer.base_revision!==frame.revision)throw new Error("回复对应的标注修订已变化，请刷新后再问。");
       setModelAnswer({...answer,question});
       if(answer.execution)setAssistantReply(answer.execution.reason ?? "");
       // The server preview is the executed model plan. Never reinterpret prose or rerun a different local rule.
       if(!answer.preview || !answer.edit_plan || answer.action==="none"){
-        if(preview)setNotice("本次没有生成新修改，画面仍保留此前的预览。");
+        setNotice("本次未生成修改，当前显示已保存标注；不会改用本地算法。");
         return;
       }
       const response=answer.preview;
       if(response.base_revision!==frame.revision)throw new Error("模型预览对应的修订已变化，请刷新后再问。");
       const candidates=response.regions.map(r=>decodeRegion(r,frame.width,frame.height));
-      onDirect(false);setTool("box");setMode("local");setIntent(answer.action);
+      onDirect(false);setTool("box");setIntent(answer.action);
       setBox(answer.edit_plan.bbox);setPreview(response);setRegions(candidates);
       setSelected(candidates.filter(r=>r.add.some(Boolean)||r.remove.some(Boolean)).map(r=>r.region_id));
       setFocus(candidates[0]?.region_id??"");setShowMask(true);setComparison("step");
@@ -240,10 +209,10 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       setNotice(candidates.length?"模型指定的修改已显示为预览，确认后才会保存。":"本次没有修改像素，请查看执行说明。");
     }catch(e){
       if(mounted.current&&id===generation.current){
-        setAssistantReply("模型 API 调用未完成。"+message(e));
+        setAssistantReply("模型 API 调用未完成，本次未生成修改，也没有改用本地算法。"+message(e));
         if(e instanceof ApiError && (e.status===409||e.status===410))setStale(true);
       }
-    }finally{if(mounted.current&&id===generation.current)setBusy("");}
+    }finally{modelRequestPending.current=false;if(mounted.current&&id===generation.current)setBusy("");}
   }
   function requestId(key:string) {
     if(retry.current?.key!==key) retry.current={key,id:newRequestId()};
@@ -279,14 +248,14 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       const result=await api.post<{edit_id?:string;revision:number;mask_digest?:string}>(base+"/corrections/accept",{...body,request_id:requestId(JSON.stringify(body))});
       if(!mounted.current)return;
       const id=result.edit_id;
-      onSaved(id?{id,box,intent,index:frame.slice_index,plane:query.plane,label:query.label_value}:null,next);
+      onSaved(id?{id,box,intent,index:frame.slice_index,plane:query.plane,label:query.label_value,instruction:modelAnswer?.question??instruction,advice:modelAnswer?.reply}:null,next);
       if(result.mask_digest && scored.mask_digest && result.mask_digest!==scored.mask_digest) throw new Error("保存回执与评分摘要不一致，请核查修订历史。");
       setNotice("切片修改已保存。");
     });
   }
   function propagate(delta:number) {
     if(!lastSource)return;
-    onNavigate({...query,slice_index:frame.slice_index+delta},{source:lastSource.id,box:lastSource.box,intent:lastSource.intent==="remove_component"?"remove":lastSource.intent});
+    onNavigate({...query,slice_index:frame.slice_index+delta},{source:lastSource.id,box:lastSource.box,intent:lastSource.intent==="remove_component"?"remove":lastSource.intent,instruction:lastSource.instruction,advice:lastSource.advice});
   }
   const sourceMatches=lastSource && lastSource.index===frame.slice_index && lastSource.label===query.label_value && lastSource.plane===query.plane;
   const blocked=!!busy || readonly;
@@ -297,7 +266,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       tool={comparison==="step"?tool:"pan"} box={box} focus={regions.find(r=>r.region_id===focus)?.bbox}
       disabled={blocked || stale} brushSize={brushSize}
       mask={comparison==="initial"?frame.saved:scratch} showMask={showMask} overlays={overlay}
-      onBox={b=>{setBox(b);void propose(b,intent);}} onStrokeEnd={strokeEnd} onStrokeCancel={()=>scratch.set(composed.mask)}>
+      onBox={b=>{setBox(b);void requestModelForBox(b,intent);}} onStrokeEnd={strokeEnd} onStrokeCancel={()=>scratch.set(composed.mask)}>
       <div className="imaging-legend"><span className="legend-current">◯ 当前类别 · {query.label_value}</span><span>＋ 新增</span><span>− 删除</span><span>◇ 保护冲突</span>{comparison==="prior" && <span>◇ 先验差异 {prior?.count} 像素</span>}</div>
     </ImagingFrame>
     <div className="panel imaging-comparison"><label className="field">差异基准<select value={comparison} onChange={e=>setComparison(e.target.value)}>
@@ -335,7 +304,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       <h3>助手复核</h3>
       <fieldset className="imaging-review-actions" disabled={dirty} aria-label="助手复核工具">
       <div className="imaging-actions" aria-label="纠错意图">{Object.entries(intents).map(([v,title])=>
-        <button className="btn" key={v} disabled={blocked} aria-pressed={!direct && (intent==="widen"?"add":intent==="remove_component"?"remove":intent)===v} onClick={()=>{chooseReview();const next=v as Intent;setIntent(next);if(box)void propose(box,next);}}>{title}</button>)}</div>
+        <button className="btn" key={v} disabled={blocked} aria-pressed={!direct && (intent==="widen"?"add":intent==="remove_component"?"remove":intent)===v} onClick={()=>{chooseReview();const next=v as Intent;setIntent(next);if(box)void requestModelForBox(box,next,true);}}>{title}</button>)}</div>
       <form className="imaging-command" onSubmit={e=>{e.preventDefault();void askModel();}}>
         <label className="field">用自己的话说明意图<input value={instruction} maxLength={240} placeholder="例如：这块少了一块" disabled={blocked||stale} onChange={e=>setInstruction(e.target.value)}/></label>
         <div className="imaging-actions"><button className="btn btn-primary" type="submit" disabled={blocked||stale||!instruction.trim()}>发送给视觉模型 API</button>
@@ -353,9 +322,9 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
             {modelAnswer.request_id && <p>请求编号：{modelAnswer.request_id}</p>}</details>
         </div>}
         {assistantReply && <p role="status">{assistantReply}</p>}
-        {box && !wholePreview && (intent==="remove" || intent==="remove_component" || reviewCommand(instruction)==="remove_component") &&
+        {box && !wholePreview && (intent==="remove" || intent==="remove_component") &&
           <button className="btn" type="button" disabled={blocked||stale||brush.some(Boolean)} onClick={()=>{
-            chooseReview();setIntent("remove_component");void propose(box,"remove_component",undefined,"local");
+            chooseReview();setIntent("remove_component");void requestModelForBox(box,"remove_component",true);
           }}>预览移除框内独立标注</button>}
         {wholePreview && regions.length>0 && <div aria-label="整块移除预览">
           <p>粉色标出将移除的部分。当前预览移除 {composed.mask.reduce((n,v,i)=>n+Number(!!frame.saved[i]&&!v),0)} 个像素。</p>
@@ -364,12 +333,6 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
             onClick={()=>save(false)}>确认并保存移除</button><button className="btn" type="button" disabled={blocked}
             onClick={()=>discard()}>取消本次移除</button></div>
         </div>}
-        {replyRegion && preview && <button className="btn" type="button" disabled={blocked||stale} onClick={()=>{
-          if(brush.some(Boolean) && !window.confirm("只预览这一处会清除本次未保存的画笔微调。继续吗？"))return;
-          setBrush(new Uint8Array(frame.saved.length));setSelected([replyRegion]);setFocus(replyRegion);
-          setShowMask(true);setComparison("step");}}>只预览这一处</button>}
-        {replyRegion && selected.length===1 && selected[0]===replyRegion && scored?.available &&
-          <p>本片当前类别 Dice：{scored.before?.toFixed(5) ?? "—"} → {scored.after?.toFixed(5) ?? "—"}（对照配对参考）。</p>}
       </form>
       </fieldset>
       </section>
@@ -378,18 +341,16 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       <h3>复核与导出</h3>
       {!readonly&&<>
       <fieldset className="imaging-review-actions" disabled={dirty} aria-label="复核操作">
-      <label className="field">复核方式<select aria-label="复核方式" disabled={blocked} value={mode} onChange={e=>{discard();setMode(e.target.value as typeof mode);}}>
-        <option value="local">本地图割与知识复核</option><option value="vision">外部视觉复核</option></select></label>
       {initialBoxes.length>0 && <div className="imaging-actions">
         {initialBoxes.length>1 && <label className="field">初稿提示框<select value={boxIndex} onChange={e=>setBoxIndex(Number(e.target.value))}>
           {initialBoxes.map((b,i)=><option key={i} value={i}>{i+1} · [{b.join(", ")})</option>)}</select></label>}
         <button className="btn" disabled={blocked || stale} onClick={()=>{
           const roi=initialBoxes[boxIndex] ?? initialBoxes[0];
-          setBox(roi);setTool("box");void propose(roi,intent);
-        }}>用初稿的框复核</button></div>}
+          setBox(roi);setTool("box");void requestModelForBox(roi,intent);
+        }}>让模型复核初稿选框</button></div>}
       <div className="imaging-actions"><button className="btn" disabled={blocked} aria-pressed={tool==="box"} onClick={chooseReview}>框选区域</button>
         <button className="btn" disabled={blocked} aria-pressed={tool==="pan"} onClick={()=>setTool("pan")}>平移</button>
-        {box && <button className="btn" disabled={blocked||stale} onClick={()=>propose(box,intent,neighbor?.source)}>复用此框重新预览</button>}</div>
+        {box && <button className="btn" disabled={blocked||stale} onClick={()=>requestModelForBox(box,intent)}>让模型重新判断此框</button>}</div>
       {preview && <><ImagingEvidence preview={preview} regions={regions} selected={selected} disabled={blocked||stale}
         onToggle={id=>setSelected(ids=>ids.includes(id)?ids.filter(i=>i!==id):[...ids,id])} onFocus={setFocus}/>
         <div className="imaging-actions"><button className="btn" disabled={blocked||stale} onClick={()=>{setSelected([]);setBrush(new Uint8Array(frame.saved.length));}}>全部保持原样</button>
@@ -403,8 +364,8 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
         <div className="imaging-actions"><button className="btn btn-primary" disabled={!canSave} onClick={()=>save(false)}>接受并保存本片修改</button>
           <button className="btn" disabled={!canSave||frame.slice_index>=frame.total-1} onClick={()=>save(true)}>保存并继续下一片</button>
           <button className="btn" disabled={blocked} onClick={()=>{discard();setNotice("已丢弃本次预览，原框已保留。");}}>丢弃预览</button></div></>}
-      {sourceMatches && <div className="imaging-actions"><button className="btn" disabled={blocked||frame.slice_index===0} onClick={()=>propagate(-1)}>预览前一邻片</button>
-        <button className="btn" disabled={blocked||frame.slice_index===frame.total-1} onClick={()=>propagate(1)}>预览后一邻片</button></div>}
+      {sourceMatches && <div className="imaging-actions"><button className="btn" disabled={blocked||frame.slice_index===0} onClick={()=>propagate(-1)}>让模型复核前一片</button>
+        <button className="btn" disabled={blocked||frame.slice_index===frame.total-1} onClick={()=>propagate(1)}>让模型复核后一片</button></div>}
       </fieldset>
       <button className="btn" disabled={blocked||changed} onClick={()=>action("finish",async()=>{
         await api.post(versionPath+"/finish",{expected_revision:frame.revision});if(mounted.current)onRefresh();
