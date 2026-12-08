@@ -291,6 +291,11 @@ def save_edit(conn, edit, observed=None):
         }
         if ctx.get("edit_goal"):
             delta["edit_goal"] = ctx["edit_goal"]
+        if ctx.get("model_plan"):
+            delta["model_plan"] = ctx["model_plan"]
+            delta["model_preview_execution"] = ctx.get("model_execution")
+            delta["saved_pixels"] = {"added":int(np.count_nonzero(after & ~before)),
+                                     "removed":int(np.count_nonzero(before & ~after))}
         if observed is not None:
             delta["source"] = "manual_drawing"
             delta["observed_mask"] = encode_mask(observed[y:b, x:r])
@@ -316,6 +321,9 @@ def history(conn, vid):
         if entry["action"] == "restore":
             restored = True
         change = json.loads(raw) if raw else None
+        if change and change.get("model_plan"):
+            entry.update(model_plan=change["model_plan"], model_preview_execution=change.get("model_preview_execution"),
+                         saved_pixels=change.get("saved_pixels"))
         if change and change.get("source"):
             entry.update(source=change["source"], box=change["bbox"])
         if change and key not in seen and not restored and not completed:

@@ -121,6 +121,32 @@ def _remote(payload, config):
     return _completion(payload, config)[0]
 
 
+def _localization_view(image, target, box, catalog):
+    """Explicit native pixel coordinates and server-generated component IDs."""
+    scale = min(4, 600 / max(image.shape))
+    margin = 28
+    gray = _gray(image)
+    from scipy.ndimage import binary_erosion
+    gray.paste("white", mask=Image.fromarray(target & ~binary_erosion(target)))
+    gray = gray.resize((max(1, round(gray.width*scale)), max(1, round(gray.height*scale))))
+    canvas = Image.new("RGB", (gray.width+margin, gray.height+margin), "#202020")
+    canvas.paste(gray, (margin, margin))
+    draw = ImageDraw.Draw(canvas)
+    font = ImageFont.load_default(size=14)
+    for x in sorted(set([0, image.shape[1]-1] + list(range(0, image.shape[1], max(1, image.shape[1]//4))))):
+        draw.text((margin+x*scale, 4), str(x), fill="white", font=font, anchor="mt")
+    for y in sorted(set([0, image.shape[0]-1] + list(range(0, image.shape[0], max(1, image.shape[0]//4))))):
+        draw.text((2, margin+y*scale), str(y), fill="white", font=font)
+    if box:
+        x,y,u,v = box
+        draw.rectangle((margin+x*scale,margin+y*scale,margin+(u-1)*scale,margin+(v-1)*scale),outline="#ffd54a",width=2)
+    for item in catalog:
+        x,y,u,v = item["bbox"]
+        draw.text((margin+(x+u-1)*scale/2,margin+(y+v-1)*scale/2),item["component_id"],
+                  fill="#00ffaf",stroke_width=2,stroke_fill="black",font=font,anchor="mm")
+    return _png(canvas)
+
+
 def ask_about_slice(message, context, image, target, box, neighbors, regions, config=None):
     """One multimodal turn. Only a validated preview action can be suggested."""
     from ..services import ServiceError
@@ -131,6 +157,9 @@ def ask_about_slice(message, context, image, target, box, neighbors, regions, co
     marker = str(1000 + secrets.randbelow(9000))
     field = box or [0, 0, image.shape[1], image.shape[0]]
     views = _views(image, target, regions, field, neighbors, marker)
+    from .edit_plan import components, validate_plan
+    _, catalog = components(target, field)
+    views.append(("localization_map", _localization_view(image, target, box, catalog)))
     instructions = (
         "你是医学影像标注工作台的复核助手。直接用中文简短回答用户原话，结合切片位置、选定类别和图像说明依据。"
         "白线为已保存的目标轮廓，黄框为关注范围。box_xyxy 为空时没有选框。区域叠加的绿色、红色和琥珀色分别为"
@@ -142,8 +171,26 @@ def ask_about_slice(message, context, image, target, box, neighbors, regions, co
         "已有图割候选为空也可以请求这个工具。仅要求缩小或局部擦除时用 remove。"
         "提问、否定、含糊或依据不足用 none，并回答问题或指出需要确认的位置。"
         "只返回 JSON 对象，字段 view_check 是从 roi_zoom 图像顶部读到的四位数字字符串，"
-        "reply 是给标注者的中文回复，action 是 add/remove/remove_component/reshape/widen/none 之一。")
+        "reply 是给标注者的中文回复，action 是 add/remove/remove_component/reshape/widen/none 之一。"
+        "还必须返回 edit_plan：不修改时为 null，修改时为一个结构化对象，不能仅用自然语言描述修改。"
+        "edit_plan 字段：operation、bbox、component_ids、region_ids、radius_px、direction、reason。"
+        "bbox 是原始切片像素坐标 [x,y,x_end,y_end]，右下端不包含；必须完全在用户 box_xyxy 内。"
+        "localization_map 的数字是原始像素坐标，x 向右、y 向下；不能使用放大后图片的坐标。无用户选框时返回 none，请用户框选。"
+        "operation 只能是 refine/expand/shrink/delete_component/apply_regions。"
+        "refine 按局部影像边缘生成候选，action 为 add/remove/reshape，不能保证精确增减几层。"
+        "expand 确定性向外加宽，action 必须为 widen；shrink 确定性收窄，action 必须为 remove。"
+        "这两项必须给出 radius_px 整数1到3（用户未指定时以一层试预览），direction 为 all/left/right/top/bottom；"
+        "方向指图上的边界，例如只收窄右边用 right。component_ids 可限定为图上已给出的 C 编号，空列表表示框内当前类别。"
+        "delete_component 整块删除，action 为 remove_component，必须明确指定 component_ids，且整块必须包含在 bbox 内。"
+        "apply_regions 精确使用已有候选，必须选择 region_ids，action 必须匹配候选的增删方向。"
+        "非边界操作的 radius_px 为 null、direction 为 all；未使用的编号列表为 []。"
+        "reason 简述执行目的。不要混合相矛盾的操作，不自动把局部擦除转换成整块删除。"
+        "多步骤、位置不明确、超过三像素或无法由这些工具准确表达时，返回 none 并要求澄清或分步操作。"
+        "示例：只将框内右侧边缘收窄一像素，action=remove，edit_plan={operation:shrink,bbox:用户框,"
+        "component_ids:[],region_ids:[],radius_px:1,direction:right,reason:只收窄右侧边缘一层}。实际回复必须是合法JSON。")
     facts = {"slice_context": context, "box_xyxy": box, "mask_source": "saved_draft",
+             "native_image_size":{"width":image.shape[1],"height":image.shape[0]},
+             "components":catalog,
              "candidate_regions": [{k:r[k] for k in ("region_id","action","bbox","reason")} for r in regions]}
     content = [{"type":"text","text":message}, {"type":"text","text":json.dumps(facts, ensure_ascii=False)}]
     for name, data in views:
@@ -163,8 +210,13 @@ def ask_about_slice(message, context, image, target, box, neighbors, regions, co
         raise ServiceError(502, "未能连接视觉模型 API，尚未执行纠错。") from exc
     except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
         raise ServiceError(502, "模型回复或图像回执未通过校验，尚未执行纠错。") from exc
-    return {"reply":answer["reply"].strip(), "action":answer["action"], "model":config[1],
-            "request_id":request_id, "views":[name for name,_ in views]}
+    result = {"reply":answer["reply"].strip(), "action":answer["action"], "model":config[1],
+              "request_id":request_id, "views":[name for name,_ in views]}
+    try:
+        result["edit_plan"] = validate_plan(answer.get("edit_plan"), answer["action"], box, image.shape, catalog, regions)
+    except ValueError as exc:
+        result.update(edit_plan=None, execution={"status":"needs_clarification","reason":str(exc)})
+    return result
 
 
 def review_vision(out, context, image, old, neighbors, provider, config=None):

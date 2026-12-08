@@ -190,3 +190,40 @@
   .imaging-page .imaging-strip-actions input { width: 4.2em; }
 }
 @media(prefers-reduced-motion:reduce) { .imaging-page .btn { transition:none; } }
+
+/* Center each action group as a whole within the annotation workspace. */
+.imaging-edit-grid .imaging-actions,
+.imaging-edit-grid .imaging-assistant-head,
+.imaging-edit-grid .imaging-strip-actions,
+.imaging-edit-grid .imaging-legend { justify-content: center; }
+.imaging-edit-grid .imaging-controls { text-align: center; }
+.imaging-edit-grid .imaging-controls .btn { justify-content: center; text-align: center; }
+.imaging-edit-grid .imaging-command .btn { justify-self: center; }
+.imaging-edit-grid .imaging-controls .field input,
+.imaging-edit-grid .imaging-controls .field select { text-align: center; }
+.imaging-edit-grid .image-stage-top { flex-direction: column; justify-content: center; }
+.imaging-edit-grid .image-stage-top > div { display: flex; justify-content: center; flex-wrap: wrap; }
+.imaging-edit-grid .imaging-history { text-align: center; }
+
+/* Three distinct, centered functional sections in the annotation sidebar. */
+.imaging-controls .imaging-control-section {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.imaging-controls .imaging-control-section > h3 {
+  text-align: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.imaging-controls .imaging-assistant-section { background: var(--panel-2); }
+.imaging-assistant-section .imaging-command {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.imaging-controls .imaging-finish-section { gap: 12px; }

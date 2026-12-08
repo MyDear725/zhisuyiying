@@ -473,6 +473,7 @@ def mount(admin, conn_dep, settings_dep):
     @router.post("/corrections/ask")
     def ask(body: SliceQuestion, conn=Depends(conn_dep)):
         from .review_agent.vision import ask_about_slice, resolve_config
+        from .review_agent.edit_plan import execute_plan
 
         if not body.consent_external:
             ws.fail(403, "发送本次文字和影像前需要勾选同意。")
@@ -480,7 +481,9 @@ def mount(admin, conn_dep, settings_dep):
             ws.fail(422, "请输入要问模型的问题。")
         task, v, case, im, arrays = review_frame(body, conn)
         pl, i, val = body.plane, body.slice_index, body.label_value
-        _, mask, _ = ws.planes(arrays, pl, i, val)
+        labels, mask, protected = ws.planes(arrays, pl, i, val)
+        if body.box is not None:
+            ws.rect(body.box, im.shape)
         context = slice_context(case, v, task, pl, i, val)
         regions = []
         if body.preview_id:
@@ -495,6 +498,36 @@ def mount(admin, conn_dep, settings_dep):
         neighbors = [{"offset":k-i, "image":case.image_slice(pl,k)} for k in (i-1, i+1)
                      if 0 <= k < n_slices(case.image.shape, pl)]
         result = ask_about_slice(body.message, context, im, mask, body.box, neighbors, regions, config=resolve_config(conn))
+        # A provider call can outlive a concurrent save; never apply a plan to a newer draft.
+        ws.writable(ws.version(conn, body.label_version_id), body.expected_revision)
+        plan = result.get("edit_plan")
+        if plan:
+            coverage = json.loads(v["coverage"])
+            known = scope_mask(coverage, case, pl, i, val)
+            if not known.all():
+                known |= manual_drawing.observed_slice(conn, v, case.image.shape, pl, i, val, manual_only=False)
+            for neighbor in neighbors:
+                k = i + neighbor["offset"]
+                _, target, _ = ws.planes(arrays, pl, k, val)
+                valid = scope_mask(coverage, case, pl, k, val)
+                valid |= manual_drawing.observed_slice(conn, v, case.image.shape, pl, k, val, manual_only=False)
+                neighbor.update(target_mask=target, valid_mask=valid)
+            intent = "add" if result["action"] == "widen" else "remove" if result["action"] == "remove_component" else result["action"]
+            execution_context = body.model_dump() | {"box":plan["bbox"], "intent":intent,
+                "mode":"local", "task":task, "slice_context":context,
+                "modality":task["modality"], "protocol":task["protocol"], "model_plan":plan}
+            if result["action"] in ("widen", "remove_component"):
+                execution_context["edit_goal"] = result["action"]
+            images = dict(image=im, labels=labels, target_mask=mask, protected_mask=protected,
+                          neighbors=neighbors, spacing=case.spacing2d(pl), label_coverage=known)
+            try:
+                proposed = execute_plan(plan, result["action"], execution_context, images, regions)
+            except ValueError as exc:
+                result["execution"] = {"status":"blocked", "reason":str(exc)}
+            else:
+                execution_context["model_execution"] = proposed["execution"]
+                result["preview"] = ws.remember(conn, execution_context, proposed)
+                result["execution"] = proposed["execution"] | {"reason":proposed["reason"]}
         return result | {"base_revision":v["revision"]}
 
     @router.post("/corrections/preview")
