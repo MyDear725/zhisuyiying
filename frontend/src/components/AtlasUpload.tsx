@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "../lib/api";
+import { api, newRequestId } from "../lib/api";
 import type { AnnotationCase, AnnotationRun } from "../pages/AnnotationEditor";
 import AnnotationAssistant from "./AnnotationAssistant";
 
@@ -17,7 +17,7 @@ export default function AtlasUpload({ cases, configured, onReady }: Props) {
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const requestId = useRef(crypto.randomUUID());
+  const requestId = useRef(newRequestId());
   const submitting = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -52,7 +52,7 @@ export default function AtlasUpload({ cases, configured, onReady }: Props) {
   }
 
   return <section className="panel atlas-upload"><form onSubmit={e => { e.preventDefault(); void submit().catch(() => {}); }}
-    onChange={() => { requestId.current = crypto.randomUUID(); setError(""); }}>
+    onChange={() => { requestId.current = newRequestId(); setError(""); }}>
     <h2>用一例标注分割新影像</h2>
     <p>选一份画过的脑 MRI 和配套标签，再选另一例 MRI。助手会把参考标签配准到新影像，打开逐类复核工作台。</p>
     <fieldset disabled={busy}>

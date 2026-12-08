@@ -1,6 +1,16 @@
 // 后端 API 客户端与类型定义
 export type Role = "student" | "teacher";
 
+export function newRequestId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  // getRandomValues is also available on an HTTP LAN origin.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
 const ROLE_KEY = "zsyy.role";
 export function getRole(): Role {
   return (localStorage.getItem(ROLE_KEY) as Role) === "teacher" ? "teacher" : "student";

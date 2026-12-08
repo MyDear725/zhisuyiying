@@ -22,10 +22,15 @@ export interface Method {
 }
 export interface SliceKey { plane: string; slice_index?: number; label_value: number }
 export interface FrameQuery extends SliceKey { case_id: string; task_id: string; label_version_id?: Version }
+interface SliceContext {
+  task_name:string; modality:string; plane:string; slice_number:number; slice_count:number;
+  label_value:number; target_name:string|null; name_source:"task_catalog"|"local_training_dictionary"|"unmapped";
+}
 export interface Frame {
+  last_review_box?:Box|null;
   width: number; height: number; total: number; slice_index: number; image: string; mask?: string;
   initial_mask?: string; protected_mask?: string; revision: number; plane: string; completed?: boolean;
-  orientation?:Orientation; spacing?:number[]; coverage?: unknown; labels?: Record<string,string>;
+  orientation?:Orientation; spacing?:number[]; coverage?: unknown; labels?: Record<string,string>; slice_context?:SliceContext;
 }
 export interface Region {
   region_id: string; bbox: Box; action: string; reason: string; status: string;
@@ -35,10 +40,12 @@ export interface Region {
   [extra: string]: unknown;
 }
 export interface Preview {
+  evidence?:{region_id:string;neighbor_support_pixels:number;neighbor_measured_pixels:number}[];
+  slice_context?:SliceContext & {roi:{covered_pixels:number;draft_label_counts:Record<string,number>;scope:string;edit_goal?:string}};
   preview_id: string; base_revision: number; regions: Region[]; citations?: unknown; views_used?: unknown;
   tool_receipts?: unknown; run_mode: string; reason?: string; [extra: string]: unknown;
 }
-export interface HistoryItem { revision: number; plane: string; slice_index: number; label_value: number; edit_id?: string; box?:Box; intent?:Intent; propagatable?:boolean }
+export interface HistoryItem { revision: number; plane: string; slice_index: number; label_value: number; edit_id?: string; box?:Box; intent?:Intent; edit_goal?:"widen"|"remove_component"; propagatable?:boolean }
 export interface Score {
   available: boolean; before?: number | null; after?: number | null; delta?: number | null; cumulative_before?: number | null;
   mask_digest?: string; reason?: string; evaluated_pixels?:number; counts?:{before?:{both_empty?:boolean};after?:{both_empty?:boolean}};

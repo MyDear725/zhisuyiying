@@ -289,6 +289,8 @@ def save_edit(conn, edit, observed=None):
             "add_mask": encode_mask((after & ~before)[y:b, x:r]),
             "remove_mask": encode_mask((before & ~after)[y:b, x:r]),
         }
+        if ctx.get("edit_goal"):
+            delta["edit_goal"] = ctx["edit_goal"]
         if observed is not None:
             delta["source"] = "manual_drawing"
             delta["observed_mask"] = encode_mask(observed[y:b, x:r])
@@ -327,6 +329,8 @@ def history(conn, vid):
                 minus = any(base64.b64decode(change["remove_mask"]))
                 intent = "reshape" if plus and minus else "add" if plus else "remove"
             entry.update(box=change["bbox"], intent=intent, propagatable=True)
+            if change.get("edit_goal"):
+                entry["edit_goal"] = change["edit_goal"]
         output.append(entry)
     return output
 

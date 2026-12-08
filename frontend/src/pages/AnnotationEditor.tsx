@@ -3,7 +3,7 @@ import CorrectionStudio from "../components/CorrectionStudio";
 import type { CorrectionMode } from "../lib/correction";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SliceViewer, type SliceViewerHandle, type Tool, type Overlay } from "../components/SliceViewer";
-import { api, type SlicePayload } from "../lib/api";
+import { api, newRequestId, type SlicePayload } from "../lib/api";
 import { b64ToBytes, bytesToB64 } from "../lib/mask";
 import AnnotationAssistant from "../components/AnnotationAssistant";
 import SliceNavigator from "../components/SliceNavigator";
@@ -89,7 +89,7 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished,onVe
  const finish=()=>void action(async()=>{if(dirty)await save();const result=await api.post<{id:number}>(`/api/admin/labels/${labelId}/approve`,{note:"用户在引导工作台确认；仅对已处理切片负责。"});setFinished(true);setLabelId(result.id);setNotice("复核版已保存。可以下载，也可以从这个版本继续修改。");onFinished();});
  const reopenRequest=useRef("");
  const reopen=()=>void action(async()=>{
-  reopenRequest.current ||= crypto.randomUUID();
+  reopenRequest.current ||= newRequestId();
   const next=await api.post<AnnotationRun>(`/api/admin/workflow/versions/${labelId}/reopen`,{request_id:reopenRequest.current});
   onVersion(next.label_version_id!,index,selectedClass);
  });

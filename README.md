@@ -10,13 +10,41 @@
 
 ## 从哪里开始
 
-Windows 上解压源码包，在项目目录运行以下命令。包内已有前端构建产物，需要 Python 3.11 或 3.12。首次安装 Python 依赖需要网络。
+在 Windows 上安装 Python 3.11 或 3.12，然后克隆并启动。仓库包含已构建的前端，首次安装后端依赖需要联网。
 
 ```powershell
+git clone https://github.com/MyDear725/zhisuyiying.git
+cd zhisuyiying
 powershell -ExecutionPolicy Bypass -File .\start.ps1 -ImagingOnly -Port 8076
 ```
 
-打开 [标注工作台](http://127.0.0.1:8076/annotation)。选任务，再选已有病例或上传与任务匹配的单序列 `.nii` / `.nii.gz`。项目原有的海马学习题库可用 `start.ps1 -Archive D:\data\Task04_Hippocampus.tar` 初始化。数据库、NIfTI、模型权重和服务密钥都存放在使用者自己的机器上。
+打开 [标注工作台](http://127.0.0.1:8076/annotation)。新安装从空病例库开始，选任务后导入匹配的单序列 `.nii` / `.nii.gz` 即可创建手绘草稿。自动分割需要相应方法与权重。Linux / macOS 可在仓库根目录运行 `ZSYY_IMAGING_ONLY=1 ZSYY_PORT=8076 bash start.sh`。数据库、病例、服务密钥和权重保存在运行后端的主机上。
+
+### 给标注助手接入千问视觉 API
+
+将根目录的 `.env.example` 复制为 `.env`，填写以下三项并重启后端。Base URL 取自密钥所属地域和业务空间。下例使用北京地域，在自己的业务空间开通相应模型。[百炼视觉 API 配置](https://help.aliyun.com/zh/model-studio/qwen-vl-compatible-with-openai)
+
+```dotenv
+ZSYY_VISION_BASE_URL=https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+ZSYY_VISION_MODEL=qwen3-vl-plus
+ZSYY_VISION_API_KEY=替换为自己的服务密钥
+```
+
+在单框纠错页输入问题，勾选「允许本次发送给视觉模型」，再点「发送给视觉模型 API」。浏览器把请求发到同源的 `POST /api/admin/corrections/ask`。后端使用密钥将原话、当前整片及已保存的目标轮廓、框内视图和可用的相邻切片局部图发送给视觉服务。成功后页面显示模型原话，「本次调用回执」可查看视图数量和服务商返回的请求编号。
+
+例如，框住一个独立错标后输入「把这一整块去掉」。助手可以调用本地工具找出框内属于当前标签的完整连通区域。唯一匹配时立即预览删除，多块匹配时可逐块选择。配对参考可用于比较本片本类 Dice，点击「确认并保存移除」后才写入标注版本。
+
+### 让同一局域网的队友使用
+
+在保存病例和密钥的主机上，用 `ipconfig` 查看 Wi-Fi 或以太网的 IPv4 地址。假设地址是 `192.168.1.20`，用下面的命令启动，实际使用时替换成这台主机的地址。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start.ps1 -ImagingOnly -HostAddr 192.168.1.20 -Port 8076
+```
+
+队友在同一网络的浏览器打开 `http://192.168.1.20:8076/annotation`，即可共享这台主机上的病例和模型配置。若浏览器连不上，检查主机防火墙在专用网络上是否允许来自本地子网的 TCP 8076 连接。当前教师角色用于可信局域网演示，公网部署需要身份认证和 HTTPS。
+
+### 标注流程
 
 1. **选择起点**。点「从空白手动勾画」可直接打开空稿，无需模型或提示框。想要自动初稿，就在同一页选分割方法，点「一键分割整例」。每个方法列出实际覆盖的类别，成功后自动打开新版本。
 2. **勾画或请求复核**。选当前类别，用「画笔」补画、「橡皮」擦除，或沿边缘拖动「闭合轮廓」，松手填充后点「保存本片」。希望助手提出候选时，选择「补漏标」「去多标」或「修边界」并拖框。可逐区检查增删像素，只接受一部分或放弃建议。
@@ -42,7 +70,7 @@ powershell -ExecutionPolicy Bypass -File .\start.ps1 -ImagingOnly -Port 8076
 
 手绘路径直接保存用户的笔迹。编辑器列出初稿方法和当前预览的助手执行状态。对没有整卷预测的手绘空稿，评分范围按该类别实际标记过的像素计算，未画切片可继续打开。[第 97 片逐步核对与 13 例初稿比较](docs/validation/manual-and-bijros.md)
 
-可选视觉复核将用户此次允许发送的局部视图、候选标号与证据提交至兼容视觉服务。服务须返回可核对的图像挑战和合法区域引用。失败时显示原因并继续使用本地结果。在项目根目录的 `.env` 配置 `ZSYY_VISION_BASE_URL`、`ZSYY_VISION_MODEL` 和 `ZSYY_VISION_API_KEY`。视觉端点和密钥可沿用已设的 `ZSYY_AGENT_*` 对应值，模型须支持图像输入。本机以 `qwen3-vl-plus` 在合成视图上完成过真实调用。
+「发送给视觉模型 API」可在还没有候选区域时直接提问。「外部视觉复核」用于检查已有候选，按区域返回支持、反对或不确定的理由。服务须正确读出图像校验码。接口失败时，页面显示失败原因，用户可以继续使用本地工具。
 
 ## 模型安装与验证
 

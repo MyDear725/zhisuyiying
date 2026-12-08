@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 test("select a whole-volume method, follow its job, and reopen both independent versions",async({page})=>{
+  // A teammate opening the workbench over plain LAN HTTP has getRandomValues only.
+  await page.addInitScript(()=>Object.defineProperty(crypto,"randomUUID",{value:undefined}));
   const brain={task_id:"oasis_local",modality:"MRI",name:"OASIS 脑 MRI",plane:"coronal",labels:{1:"脑室",22:"皮层"}};
   const heart={...brain,task_id:"heart",name:"心脏 MRI"};
   const cases=[{case_id:"b001",name:"脑 MRI 001",task_id:brain.task_id},{case_id:"h001",name:"心脏 001",task_id:heart.task_id}];
@@ -57,6 +59,7 @@ test("select a whole-volume method, follow its job, and reopen both independent 
     await expect(page.getByRole("heading",{name:"单框纠错"})).toBeVisible();
     await expect(page.getByLabel("修正类别")).toHaveValue(String(m.target_ids[0]));
     const input=submissions[index];
+    expect(input.request_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
     expect(Object.keys(input).sort()).toEqual(["case_id","method_id","request_id","task_id"]);
     expect(input).toMatchObject({case_id:"b001",method_id:m.method_id,task_id:brain.task_id});
     await page.goto("/annotation");

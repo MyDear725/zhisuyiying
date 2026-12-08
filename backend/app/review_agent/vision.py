@@ -73,7 +73,10 @@ def _views(image, old, regions, box, neighbors, marker):
     marked = Image.new("RGB",(max(zoom.width,128),zoom.height+52),"#202020")
     marked.paste(zoom,(0,52))
     ImageDraw.Draw(marked).text((5,3),marker,fill="white",font=ImageFont.load_default(size=38))
-    views = [("roi_image",raw),("region_overlay",overlay),("roi_zoom",marked)]
+    whole = _gray(image)
+    whole.paste("#f5ead5", mask=Image.fromarray(old & ~binary_erosion(old)))
+    ImageDraw.Draw(whole).rectangle((x,y,u-1,v-1),outline="#ffd54a")
+    views = [("current_slice",whole),("roi_image",raw),("region_overlay",overlay),("roi_zoom",marked)]
     views.extend((f"neighbor_{n['offset']:+d}",_gray(n["image"][area])) for n in neighbors)
     return [(name,_png(view)) for name,view in views]
 
@@ -90,17 +93,68 @@ def capabilities():
     return {"vision_configured":bool(url and model),"vision_model":model}
 
 
-def _remote(payload, config):
+def _completion(payload, config):
     url,model,key = config
     headers = {"Authorization":"Bearer "+key} if key else {}
     response = httpx.post(url.rstrip("/")+"/chat/completions",headers=headers,
                           json={"model":model,"messages":payload["messages"],"temperature":0},
                           timeout=httpx.Timeout(30.0,connect=8.0))
     response.raise_for_status()
-    content = response.json()["choices"][0]["message"]["content"]
+    body = response.json()
+    content = body["choices"][0]["message"]["content"]
     if content.strip().startswith("```"):
         content = "\n".join(content.strip().splitlines()[1:-1])
-    return json.loads(content)
+    return json.loads(content), response.headers.get("x-request-id") or body.get("id")
+
+
+def _remote(payload, config):
+    return _completion(payload, config)[0]
+
+
+def ask_about_slice(message, context, image, target, box, neighbors, regions):
+    """One multimodal turn. Only a validated preview action can be suggested."""
+    from ..services import ServiceError
+
+    config = _config()
+    if not (config[0] and config[1]):
+        raise ServiceError(503, "尚未配置视觉模型 API。")
+    marker = str(1000 + secrets.randbelow(9000))
+    field = box or [0, 0, image.shape[1], image.shape[0]]
+    views = _views(image, target, regions, field, neighbors, marker)
+    instructions = (
+        "你是医学影像标注工作台的复核助手。直接用中文简短回答用户原话，结合切片位置、选定类别和图像说明依据。"
+        "白线为已保存的目标轮廓，黄框为关注范围。box_xyxy 为空时没有选框。区域叠加的绿色、红色和琥珀色分别为"
+        "候选增加、删除和受保护像素。不同视图可使用不同灰度窗。区分看到的现象和不确定的推测。"
+        "只讨论标注，不做诊断。未提供测量的宽度或像素数不可报成实测值。不能宣称解剖正确、"
+        "给出未测量的 Dice 或声称已修改；你只可建议下一步预览。"
+        "只有用户明确要求修改时才给出 action：add 补漏，remove 去多标，reshape 修边，widen 加宽一层。"
+        "明确要求把框内一整块已有标注去掉时，返回 remove_component 让本地工具从已保存轮廓生成待确认版本。"
+        "已有图割候选为空也可以请求这个工具。仅要求缩小或局部擦除时用 remove。"
+        "提问、否定、含糊或依据不足用 none，并回答问题或指出需要确认的位置。"
+        "只返回 JSON 对象，字段 view_check 是从 roi_zoom 图像顶部读到的四位数字字符串，"
+        "reply 是给标注者的中文回复，action 是 add/remove/remove_component/reshape/widen/none 之一。")
+    facts = {"slice_context": context, "box_xyxy": box, "mask_source": "saved_draft",
+             "candidate_regions": [{k:r[k] for k in ("region_id","action","bbox","reason")} for r in regions]}
+    content = [{"type":"text","text":message}, {"type":"text","text":json.dumps(facts, ensure_ascii=False)}]
+    for name, data in views:
+        content.extend([{"type":"text","text":name},{"type":"image_url","image_url":{"url":data}}])
+    try:
+        answer, request_id = _completion({"messages":[{"role":"system","content":instructions},
+                                                       {"role":"user","content":content}]}, config)
+        if (not isinstance(answer, dict) or answer.get("view_check") != marker
+                or answer.get("action") not in ("add","remove","remove_component","reshape","widen","none")
+                or not isinstance(answer.get("reply"), str) or not answer["reply"].strip()):
+            raise ValueError("invalid visual answer")
+    except httpx.TimeoutException as exc:
+        raise ServiceError(504, "视觉模型 API 超时，尚未执行纠错。") from exc
+    except httpx.HTTPStatusError as exc:
+        raise ServiceError(502, f"视觉模型 API 返回 HTTP {exc.response.status_code}，尚未执行纠错。") from exc
+    except httpx.RequestError as exc:
+        raise ServiceError(502, "未能连接视觉模型 API，尚未执行纠错。") from exc
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+        raise ServiceError(502, "模型回复或图像回执未通过校验，尚未执行纠错。") from exc
+    return {"reply":answer["reply"].strip(), "action":answer["action"], "model":config[1],
+            "request_id":request_id, "views":[name for name,_ in views]}
 
 
 def review_vision(out, context, image, old, neighbors, provider):
@@ -130,7 +184,12 @@ def review_vision(out, context, image, old, neighbors, provider):
              for reg in selected]
     knowledge = [{k:entry[k] for k in ("source_id","section","rule")} for entry in out["citations"]]
     instruction = (
-        "Review only the supplied case-free ROI images and numbered segmentation candidates. "
+        "Use the selected target, modality, plane and slice number in slice_context to review the numbered candidates. "
+        "current_slice shows the whole slice, the selected draft outline and a yellow ROI. "
+        "The ROI label counts describe the covered draft, not verified anatomy. "
+        "The target is one selected structure on a potentially multi-organ slice. "
+        "When roi.edit_goal is widen, assess whether the proposed local outward step is supported at the indicated connection. "
+        "If target_name is null, refer to the label by number only. A local_training_dictionary name applies only to this protocol. "
         "This is annotation review, not diagnosis. A white outline is the draft; green = add, "
         "red = remove, amber = protected. Inspect each region. Return one JSON object, with "
         "view_check equal to the four-digit text string printed in the header of roi_zoom, "
@@ -140,7 +199,8 @@ def review_vision(out, context, image, old, neighbors, provider):
         "and visual_cue (supports: visible_edge_aligned; disagrees: visible_edge_misaligned or protected_overlap; "
         "uncertain: boundary_unclear or neighbor_inconclusive). Return "
         "no additional fields or text. When observations disagree, use uncertain or disagrees.")
-    content = [{"type":"text","text":json.dumps({"regions":facts,"sources":knowledge},ensure_ascii=False)}]
+    content = [{"type":"text","text":json.dumps({"slice_context":out["slice_context"],
+                                                "regions":facts,"sources":knowledge},ensure_ascii=False)}]
     for name,data in views:
         content.extend([{"type":"text","text":name},{"type":"image_url","image_url":{"url":data}}])
     payload = {"messages":[{"role":"system","content":instruction},{"role":"user","content":content}]}

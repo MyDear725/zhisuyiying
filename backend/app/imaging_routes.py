@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import db, imaging_workspace as ws, manual_drawing
 from .imaging import PLANES, encode_mask, n_slices, extract_slice, normalize_intensity
 from .services import ServiceError
+from .review_agent.slice_context import describe_slice
 from .store import load_image_case
 
 Plane = Literal["axial", "coronal", "sagittal"]
@@ -53,7 +54,7 @@ class Run(WholeVolumeRun):
     prompt: dict = Field(default_factory=dict)
 
 
-class Preview(BaseModel):
+class ReviewFrame(BaseModel):
     case_id: str
     task_id: str
     label_version_id: int
@@ -61,10 +62,20 @@ class Preview(BaseModel):
     plane: Plane
     slice_index: int = Field(ge=0)
     label_value: int = Field(gt=0)
+    consent_external: bool = False
+
+
+class SliceQuestion(ReviewFrame):
+    message: str = Field(min_length=1, max_length=240)
+    box: list[int] | None = Field(default=None, min_length=4, max_length=4)
+    preview_id: str | None = None
+
+
+class Preview(ReviewFrame):
     box: list[int] = Field(min_length=4, max_length=4)
     intent: Literal["add", "remove", "reshape"]
+    edit_goal: Literal["widen", "remove_component"] | None = None
     mode: Literal["local", "vision"] = "local"
-    consent_external: bool = False
     source_edit_id: str | None = None
 
 
@@ -90,6 +101,11 @@ def case_task(conn, case_id, task_id):
 def check_value(task, value):
     if int(value) <= 0 or str(value) not in {str(k) for k in task["labels"]}:
         ws.fail(422, "类别不属于当前任务")
+
+
+def slice_context(case, version, task, plane, index, value):
+    return describe_slice(task, value, plane, index, n_slices(case.image.shape, plane),
+                          dataset_id=case.meta.get("dataset_id"), method_id=version["method_id"] if version else None)
 
 
 def scope_mask(coverage, case, plane, index, value):
@@ -401,7 +417,14 @@ def mount(admin, conn_dep, settings_dep):
         gray = np.rint(normalize_intensity(sl, float(lo), float(hi)) * 255).astype(np.uint8)
         mask = np.zeros(sl.shape, bool)
         protected = initial = mask
+        last_box = None
         if v:
+            last_box = conn.execute(
+                """SELECT json_extract(context,'$.box') FROM imaging_previews
+                   WHERE version_id=? AND revision=? AND json_extract(context,'$.plane')=?
+                     AND json_extract(context,'$.slice_index')=? AND json_extract(context,'$.label_value')=?
+                   ORDER BY rowid DESC LIMIT 1""", (v["id"], v["revision"], plane, index, value)
+            ).fetchone()
             arrays = ws.volume(conn, v["id"], v["revision"])
             _, mask, protected = ws.planes(arrays, plane, index, value)
             initial = (
@@ -418,6 +441,8 @@ def mount(admin, conn_dep, settings_dep):
             "manual_coverage_mask": encode_mask(manual_drawing.observed_slice(conn, v, case.image.shape,
                 plane, index, value) if v else np.zeros(sl.shape, bool)),
             "initial_mask": encode_mask(initial),
+            "last_review_box": json.loads(last_box[0]) if last_box else None,
+            "slice_context": slice_context(case, v, task, plane, index, value),
             "labels": task["labels"],
             "label_value": value,
             "plane": plane,
@@ -430,10 +455,7 @@ def mount(admin, conn_dep, settings_dep):
             "spacing": case.spacing2d(plane),
         }
 
-    @router.post("/corrections/preview")
-    def preview(body: Preview, conn=Depends(conn_dep)):
-        from .review_agent import propose
-
+    def review_frame(body, conn):
         task = case_task(conn, body.case_id, body.task_id)
         check_value(task, body.label_value)
         v = ws.version(conn, body.label_version_id)
@@ -443,8 +465,48 @@ def mount(admin, conn_dep, settings_dep):
         case = load_image_case(body.case_id)
         pl, i, val = body.plane, body.slice_index, body.label_value
         im = case.image_slice(pl, i)
-        ws.rect(body.box, im.shape)
+        if body.box is not None:
+            ws.rect(body.box, im.shape)
         arrays = ws.volume(conn, v["id"], v["revision"])
+        return task, v, case, im, arrays
+
+    @router.post("/corrections/ask")
+    def ask(body: SliceQuestion, conn=Depends(conn_dep)):
+        from .review_agent.vision import ask_about_slice
+
+        if not body.consent_external:
+            ws.fail(403, "发送本次文字和影像前需要勾选同意。")
+        if not body.message.strip():
+            ws.fail(422, "请输入要问模型的问题。")
+        task, v, case, im, arrays = review_frame(body, conn)
+        pl, i, val = body.plane, body.slice_index, body.label_value
+        _, mask, _ = ws.planes(arrays, pl, i, val)
+        context = slice_context(case, v, task, pl, i, val)
+        regions = []
+        if body.preview_id:
+            p = conn.execute("SELECT * FROM imaging_previews WHERE id=? AND version_id=? AND revision=?",
+                             (body.preview_id, v["id"], v["revision"])).fetchone()
+            if not p or p["expires"] < time.time():
+                ws.fail(410, "候选预览已过期，请更新后再询问。")
+            ctx = json.loads(p["context"])
+            if (ctx["plane"], ctx["slice_index"], ctx["label_value"], ctx["box"]) != (pl, i, val, body.box):
+                ws.fail(409, "候选预览与当前框、切片或类别不匹配。")
+            regions = json.loads(p["result"])["regions"][:12]
+        neighbors = [{"offset":k-i, "image":case.image_slice(pl,k)} for k in (i-1, i+1)
+                     if 0 <= k < n_slices(case.image.shape, pl)]
+        result = ask_about_slice(body.message, context, im, mask, body.box, neighbors, regions)
+        return result | {"base_revision":v["revision"]}
+
+    @router.post("/corrections/preview")
+    def preview(body: Preview, conn=Depends(conn_dep)):
+        from .review_agent import propose
+
+        if body.edit_goal == "widen" and body.intent != "add":
+            ws.fail(422, "加宽当前轮廓必须使用补入操作")
+        if body.edit_goal == "remove_component" and (body.intent != "remove" or body.mode != "local" or body.source_edit_id):
+            ws.fail(422, "整块移除仅用于当前切片的本地删除预览")
+        task, v, case, im, arrays = review_frame(body, conn)
+        pl, i, val = body.plane, body.slice_index, body.label_value
         coverage = json.loads(v["coverage"])
         labels, mask, protected = ws.planes(arrays, pl, i, val)
 
@@ -470,6 +532,7 @@ def mount(admin, conn_dep, settings_dep):
         ctx = body.model_dump()
         ctx.update(
             task=task,
+            slice_context=slice_context(case, v, task, pl, i, val),
             modality=task["modality"],
             protocol=task["protocol"],
             consent=body.consent_external,

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { BrushIcon, EraserIcon, LassoTool01Icon } from "@hugeicons/core-free-icons";
-import { api, ApiError, getRole } from "../lib/api";
+import { api, ApiError, getRole, newRequestId } from "../lib/api";
 import { b64ToBytes, bytesToB64 } from "../lib/mask";
 import { base, compose, decodeRegion, describe, draftBoxes, intents, message, methodTitle, patch, planes, priorComparison, type Box, type DecodedRegion,
   type FrameQuery, type HistoryItem, type ImagingRun, type ImagingTask, type Intent, type LoadedFrame, type Preview,
@@ -10,11 +10,12 @@ import { base, compose, decodeRegion, describe, draftBoxes, intents, message, me
 import { ImagingFrame, useFrame } from "../components/ImagingFrame";
 import { ImagingEvidence, SelectionScore } from "../components/ImagingEvidence";
 import type { Overlay, Tool } from "../components/SliceViewer";
-import { reviewCommand } from "../lib/reviewCommand";
+import { reviewCommand, widenFeedback, type ReviewAction } from "../lib/reviewCommand";
 import type { OpenVersion } from "./ImagingStart";
 
-interface Neighbor {source:string;box:Box;intent:Intent}
-interface SavedSource {id:string;box:Box;intent:Intent;index:number;plane:string;label:number}
+interface Neighbor {source:string;box:Box;intent:ReviewAction}
+interface ModelAnswer {reply:string;action:ReviewAction|"none";model:string;request_id:string|null;base_revision:number;views:string[]}
+interface SavedSource {id:string;box:Box;intent:ReviewAction;index:number;plane:string;label:number}
 const rules={1:[72,220,164,150],2:[228,92,154,150],3:[255,165,55,175],4:[176,129,255,170]} as Overlay["palette"];
 const outlines=[{value:1,color:"#7dffd2"},{value:2,color:"#ff9ac6"},{value:3,color:"#ffb73d"},{value:4,color:"#c9a7ff"}];
 
@@ -25,16 +26,18 @@ interface EditProps {
   manualVersion:boolean; direct:boolean; onDirect:(value:boolean)=>void; onDirty:(value:boolean)=>void;
 }
 function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh,history,historyError,onReopen,onLock,manualVersion,direct,onDirect,onDirty}:EditProps) {
-  const [box,setBox]=useState<Box|null>(neighbor?.box ?? null);
+  const [box,setBox]=useState<Box|null>(neighbor?.box ?? frame.last_review_box ?? null);
   const initialBoxes=useMemo(()=>draftBoxes(frame,query),[frame,query.label_value]);
   const scope=typeof frame.coverage==="object" && frame.coverage && "scope" in frame.coverage ? frame.coverage.scope : null;
   const coverageText=manualVersion?"从空白建立":scope==="volume"?"整卷推理":scope==="roi" ?
     (initialBoxes.length?`本片本类有 ${initialBoxes.length} 个初稿选框`:"本片本类尚无初稿覆盖"):"";
   const [boxIndex,setBoxIndex]=useState(0);
-  const [intent,setIntent]=useState<Intent>(neighbor?.intent ?? "add");
+  const [intent,setIntent]=useState<ReviewAction>(neighbor?.intent ?? "add");
   const [mode,setMode]=useState<"local"|"vision">("local");
   const [instruction,setInstruction]=useState("");
   const [assistantReply,setAssistantReply]=useState("");
+  const [modelAnswer,setModelAnswer]=useState<(ModelAnswer & {question:string})|null>(null);
+  const [replyRegion,setReplyRegion]=useState("");
   const [consent,setConsent]=useState(false);
   const [tool,setTool]=useState<Tool>(direct?"brush":"box");
   const [brushSize,setBrushSize]=useState(5);
@@ -104,30 +107,54 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
     return ()=>{current=false;clearTimeout(timer);};
   },[selectionKey,scoreRetry,stale]);
   function discard(nextTool:Tool=direct?"brush":"box") {
+    setModelAnswer(null);
+    setAssistantReply("");setReplyRegion("");
     generation.current++;setBusy("");setPreview(null);setRegions([]);setSelected([]);setFocus("");setComparison("step");setBrush(new Uint8Array(frame.saved.length));
     setEvaluation({key:""});setStale(false);setTool(nextTool);setRestore("");setPreviousStroke(null);
   }
   // A navigation or a new box invalidates all outstanding preview and score results.
-  async function propose(roi:Box,action:Intent,source?:string,reviewMode=mode) {
+  async function propose(roi:Box,action:ReviewAction,source?:string,reviewMode=mode,fromModel=false) {
     if(dirty){setNotice("本片还有未保存的笔迹。请先保存本片或放弃笔迹，再进行复核。");return;}
+    if(!fromModel)setModelAnswer(null);
     onDirect(false);setTool("box");
+    const whole=action==="remove_component";
+    if(whole)reviewMode="local";
     const approved=reviewMode==="vision" && consent;
-    if(reviewMode==="vision" && !approved){setNotice("请先勾选本次发送同意。");return;}
+    if(reviewMode==="vision" && !approved){setAssistantReply("请先勾选本次视觉复核的发送同意，再用原框预览。");setReplyRegion("");return;}
     if(approved)setConsent(false);
     const id=++generation.current;
+    setAssistantReply("正在检查当前框…");setReplyRegion("");
     setError("");setNotice("");setBusy("preview");setPreview(null);setSelected([]);setRegions([]);setFocus("");
     setBrush(new Uint8Array(frame.saved.length));setEvaluation({key:""});setComparison("step");setStale(false);
     try {
       const response=await api.post<Preview>(base+"/corrections/preview",{...query,slice_index:frame.slice_index,
-        expected_revision:frame.revision,box:roi,intent:action,mode:reviewMode,consent_external:approved,
-        ...(source ? {source_edit_id:source}: {})});
+        expected_revision:frame.revision,box:roi,intent:action==="widen"?"add":whole?"remove":action,mode:reviewMode,consent_external:approved,
+        ...(action==="widen"||whole?{edit_goal:action}:{}),
+        ...(source && !whole ? {source_edit_id:source}: {})});
       if(!mounted.current || generation.current!==id)return;
       if(response.base_revision!==frame.revision)throw new Error("预览对应的修订已变化，请刷新当前修订。");
       const candidates=response.regions.map(r=>decodeRegion(r,frame.width,frame.height));
       setPreview(response);setRegions(candidates);
-      setSelected(candidates.filter(r=>r.status==="suggested" && (r.add.some(Boolean)||r.remove.some(Boolean))).map(r=>r.region_id));
+      const defaults=candidates.filter(r=>r.status==="suggested" && (r.add.some(Boolean)||r.remove.some(Boolean)));
+      setSelected(action==="widen"?[]:defaults.map(r=>r.region_id));
+      const target="第 "+(frame.slice_index+1)+" 片 · "+(frame.slice_context?.target_name ?? "标签 "+query.label_value);
+      if(whole){
+        setShowMask(true);
+        if(candidates.length===1){
+          const island=candidates[0];
+          setSelected([island.region_id]);setFocus(island.region_id);
+        }
+        setAssistantReply(response.reason ?? "请核对框内标注。");
+      }else if(action==="widen"){
+        const feedback=widenFeedback(response,candidates,roi,frame.spacing ?? [1,1],target);
+        setAssistantReply(feedback.text);setReplyRegion(feedback.id);setFocus(feedback.id);
+      }else{
+        const editCount=candidates.filter(r=>r.add.some(Boolean)||r.remove.some(Boolean)).length;
+        setAssistantReply(target+"："+(editCount?"有 "+editCount+" 处可修改候选，默认选中 "+defaults.length+" 处。可在下方逐处定位和预览。"
+          :response.reason ?? "当前框没有可修改的候选。"));
+      }
       setNotice(response.degraded_reason || response.run_mode.includes("fallback")?"视觉复核已降级，请查看实际工具回执。":"预览已生成，可以逐区选择或用画笔调整。");
-    } catch(e) {if(mounted.current && generation.current===id) {setError(message(e)+" 当前框已保留。");if(e instanceof ApiError && e.status===409)setStale(true);}}
+    } catch(e) {if(mounted.current && generation.current===id) {setAssistantReply("本次复核未完成，当前框已保留。");setError(message(e));if(e instanceof ApiError && e.status===409)setStale(true);}}
     finally {if(mounted.current && generation.current===id)setBusy("");}
   }
   useEffect(()=>{
@@ -183,10 +210,38 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
     if(dirty)return false;
     onDirect(false);setTool("box");setComparison("step");return true;
   }
+  async function askModel(){
+    if(dirty||busy||stale||!consent||!instruction.trim())return;
+    const id=++generation.current;
+    const question=instruction;
+    setConsent(false);setBusy("ask");setModelAnswer(null);setAssistantReply("");setReplyRegion("");setError("");setNotice("");
+    try{
+      const answer=await api.post<ModelAnswer>(base+"/corrections/ask",{...query,slice_index:frame.slice_index,
+        expected_revision:frame.revision,box,preview_id:preview?.preview_id,message:question,consent_external:true});
+      if(!mounted.current||id!==generation.current)return;
+      if(answer.base_revision!==frame.revision)throw new Error("回复对应的标注修订已变化，请刷新后再问。");
+      setModelAnswer({...answer,question});
+      if(answer.action==="none")return;
+      const requested=answer.action==="remove" && reviewCommand(question)==="remove_component"?"remove_component":answer.action;
+      if(brush.some(Boolean)){
+        setAssistantReply("已有未保存的笔迹，当前预览已保留。请先处理笔迹，再执行模型建议。");return;
+      }
+      chooseReview();setIntent(requested);setMode("local");
+      if(box)await propose(box,requested,neighbor?.source,"local",true);
+      else setAssistantReply("请框出你指的位置，松手后会按模型建议生成本地预览。");
+    }catch(e){
+      if(mounted.current&&id===generation.current){
+        setAssistantReply("模型 API 调用未完成。"+message(e));
+        if(e instanceof ApiError && (e.status===409||e.status===410))setStale(true);
+      }
+    }finally{if(mounted.current&&id===generation.current)setBusy("");}
+  }
   function interpret() {
     if(dirty)return;
+    setModelAnswer(null);
     const command=reviewCommand(instruction);
-    if(command==="clarify"){setAssistantReply("请确认想做的一项操作：补漏标、去多标、修边界、解释当前区域或保持原样。");return;}
+    setReplyRegion("");
+    if(command==="clarify"){setAssistantReply("这句话没有执行新的复核。请确认想做的一项操作，例如“框内连接处加粗”“去掉多画的部分”或“解释当前区域”。");return;}
     if(command==="explain"){
       const region=regions.find(r=>r.region_id===focus) ?? regions[0];
       if(!region){setAssistantReply("当前还没有可解释的候选。先圈出需要复核的区域。");return;}
@@ -198,12 +253,13 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       setSelected([]);setBrush(new Uint8Array(frame.saved.length));
       setAssistantReply("当前区域选择和画笔修改已清空，切片保留原样。");return;
     }
-    chooseReview();setMode("local");setConsent(false);setIntent(command);
-    setAssistantReply(box?"已用当前框执行本地"+intents[command]+"。":"已选择"+intents[command]+"。请在原图上框住疑问区域。");
-    if(box)void propose(box,command,neighbor?.source,"local");
+    chooseReview();setIntent(command);
+    const title=command==="widen"?"加宽当前轮廓":command==="remove_component"?"预览整块移除":intents[command];
+    setAssistantReply(box?"已选择"+title+"，将复用当前框。":"已选择"+title+"。请在图上框住疑问区域，让要检查的位置靠近框中心。");
+    if(box)void propose(box,command,neighbor?.source);
   }
   function requestId(key:string) {
-    if(retry.current?.key!==key) retry.current={key,id:crypto.randomUUID()};
+    if(retry.current?.key!==key) retry.current={key,id:newRequestId()};
     return retry.current.id;
   }
   async function action(label:string,fn:()=>Promise<void>) {
@@ -243,11 +299,13 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
   }
   function propagate(delta:number) {
     if(!lastSource)return;
-    onNavigate({...query,slice_index:frame.slice_index+delta},{source:lastSource.id,box:lastSource.box,intent:lastSource.intent});
+    onNavigate({...query,slice_index:frame.slice_index+delta},{source:lastSource.id,box:lastSource.box,intent:lastSource.intent==="remove_component"?"remove":lastSource.intent});
   }
   const sourceMatches=lastSource && lastSource.index===frame.slice_index && lastSource.label===query.label_value && lastSource.plane===query.plane;
   const blocked=!!busy || readonly;
+  const needsSendConsent=!!instruction.trim() && !consent && !blocked && !stale && !dirty;
   const canSave=!blocked && !stale && !!scored && changed;
+  const wholePreview=preview?.slice_context?.roi.edit_goal==="remove_component";
   return <div className="imaging-edit-grid"><nav className="imaging-jump" aria-label="编辑器区段"><a href="#annotation-image">查看影像</a><a href="#annotation-tools">标注工具</a></nav><div id="annotation-image" tabIndex={-1}>
     <ImagingFrame frame={frame} query={query} onSlice={i=>onNavigate({...query,slice_index:i})} navLocked={mutation.current||dirty}
       tool={comparison==="step"?tool:"pan"} box={box} focus={regions.find(r=>r.region_id===focus)?.bbox}
@@ -288,25 +346,61 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
           {dirty && <button className="btn" disabled={blocked} onClick={()=>{const empty=new Uint8Array(frame.saved.length);cacheBrush(empty);setBrush(empty);setPreviousStroke(null);setNotice("已放弃本片笔迹。");}}>放弃本片笔迹</button>}
         </>}
       </section>
-      <div className="imaging-assistant-head"><h3>助手复核</h3><span className="small" role="status" aria-label="助手状态">{busy==="preview"?"正在复核":preview?"已执行 · "+(preview.run_mode==="local"?"本地复核":preview.run_mode):"待命"}</span></div>
+      <div className="imaging-assistant-head"><h3>助手复核</h3><span className="small" role="status" aria-label="助手状态">{busy==="ask"?"正在询问视觉模型":busy==="preview"?"正在复核":preview?"已执行 · "+(preview.run_mode==="local"?"本地复核":preview.run_mode):modelAnswer?"模型已回复":"待命"}</span></div>
+      {frame.slice_context && <p className="small" aria-label="本次复核目标">
+        {frame.slice_context.task_name} · {planes[frame.plane]}第 {frame.slice_context.slice_number}/{frame.total} 片<br/>
+        当前目标：标签 {frame.slice_context.label_value} · {frame.slice_context.target_name ?? "结构名称待核实"}
+        {frame.slice_context.name_source==="local_training_dictionary" && "（本地训练字典）"}
+      </p>}
       <fieldset className="imaging-review-actions" disabled={dirty} aria-label="助手复核工具">
       <div className="imaging-actions" aria-label="纠错意图">{Object.entries(intents).map(([v,title])=>
-        <button className="btn" key={v} disabled={blocked} aria-pressed={!direct && intent===v} onClick={()=>{chooseReview();const next=v as Intent;setIntent(next);if(box && (mode==="local"||consent))void propose(box,next);}}>{title}</button>)}</div>
-      <form className="imaging-command" onSubmit={e=>{e.preventDefault();interpret();}}>
+        <button className="btn" key={v} disabled={blocked} aria-pressed={!direct && (intent==="widen"?"add":intent==="remove_component"?"remove":intent)===v} onClick={()=>{chooseReview();const next=v as Intent;setIntent(next);if(box && (mode==="local"||consent))void propose(box,next);}}>{title}</button>)}</div>
+      <form className="imaging-command" onSubmit={e=>{e.preventDefault();void askModel();}}>
         <label className="field">用自己的话说明意图<input value={instruction} maxLength={240} placeholder="例如：这块少了一块" disabled={blocked||stale} onChange={e=>setInstruction(e.target.value)}/></label>
-        <button className="btn" type="submit" disabled={blocked||stale||!instruction.trim()}>本地解析意图</button>
+        <label className="imaging-send-consent">
+          <input type="checkbox" disabled={blocked} checked={consent} onChange={e=>setConsent(e.target.checked)}/>
+          <span><strong>允许本次发送给视觉模型</strong>
+            <small>发送当前整张切片、已保存轮廓、目标类别、框内和邻片视图。提问时也会发送你输入的原话。</small></span>
+        </label>
+        {needsSendConsent &&
+          <p className="imaging-consent-hint" id="visual-send-hint">请先勾选上方授权，再发送给视觉模型。</p>}
+        <div className="imaging-actions"><button className="btn btn-primary" type="submit" aria-describedby={needsSendConsent ? "visual-send-hint" : undefined} disabled={blocked||stale||!consent||!instruction.trim()}>发送给视觉模型 API</button>
+          <button className="btn" type="button" disabled={blocked||stale||!instruction.trim()} onClick={interpret}>本地解析意图</button></div>
+        {modelAnswer && <div aria-label="视觉模型 API 回复" role="status">
+          <strong>{modelAnswer.model} · API 回复</strong><p>{modelAnswer.reply}</p>
+          <details><summary>本次调用回执</summary><p>提问：{modelAnswer.question}</p>
+            <p>随请求发送 {modelAnswer.views.length} 张视图；模型已返回图像校验码。</p>
+            {modelAnswer.request_id && <p>请求编号：{modelAnswer.request_id}</p>}</details>
+        </div>}
         {assistantReply && <p role="status">{assistantReply}</p>}
+        {box && !wholePreview && (intent==="remove" || intent==="remove_component" || reviewCommand(instruction)==="remove_component") &&
+          <button className="btn" type="button" disabled={blocked||stale||brush.some(Boolean)} onClick={()=>{
+            chooseReview();setIntent("remove_component");void propose(box,"remove_component",undefined,"local");
+          }}>预览移除框内独立标注</button>}
+        {wholePreview && regions.length>0 && <div aria-label="整块移除预览">
+          <p>粉色标出将移除的部分。当前预览移除 {composed.mask.reduce((n,v,i)=>n+Number(!!frame.saved[i]&&!v),0)} 个像素。</p>
+          {scored?.available && <p>本片当前标签 Dice：{scored.before?.toFixed(5)} → {scored.after?.toFixed(5)}</p>}
+          <div className="imaging-actions"><button className="btn btn-primary" type="button" disabled={!canSave}
+            onClick={()=>save(false)}>确认并保存移除</button><button className="btn" type="button" disabled={blocked}
+            onClick={()=>discard()}>取消本次移除</button></div>
+        </div>}
+        {replyRegion && preview && <button className="btn" type="button" disabled={blocked||stale} onClick={()=>{
+          if(brush.some(Boolean) && !window.confirm("只预览这一处会清除本次未保存的画笔微调。继续吗？"))return;
+          setBrush(new Uint8Array(frame.saved.length));setSelected([replyRegion]);setFocus(replyRegion);
+          setShowMask(true);setComparison("step");}}>只预览这一处</button>}
+        {replyRegion && selected.length===1 && selected[0]===replyRegion && scored?.available &&
+          <p>本片当前类别 Dice：{scored.before?.toFixed(5) ?? "—"} → {scored.after?.toFixed(5) ?? "—"}（对照配对参考）。</p>}
       </form>
       <label className="field">复核方式<select aria-label="复核方式" disabled={blocked} value={mode} onChange={e=>{discard();setMode(e.target.value as typeof mode);setConsent(false);}}>
         <option value="local">本地图割与知识复核</option><option value="vision">外部视觉复核</option></select></label>
-      {mode==="vision" && <div className="imaging-consent"><label><input type="checkbox" disabled={blocked} checked={consent} onChange={e=>{discard();setConsent(e.target.checked);}}/>同意将本次脱敏切片及框内视图发送至配置的视觉服务</label>
+      {mode==="vision" && <div className="imaging-consent">
         <button className="btn" disabled={blocked} onClick={()=>{discard();setMode("local");setConsent(false);}}>拒绝外发，使用本地复核</button></div>}
       {initialBoxes.length>0 && <div className="imaging-actions">
         {initialBoxes.length>1 && <label className="field">初稿提示框<select value={boxIndex} onChange={e=>setBoxIndex(Number(e.target.value))}>
           {initialBoxes.map((b,i)=><option key={i} value={i}>{i+1} · [{b.join(", ")})</option>)}</select></label>}
-        <button className="btn" disabled={blocked || stale} onClick={()=>{
+        <button className="btn" disabled={blocked || stale || (mode==="vision" && !consent)} onClick={()=>{
           const roi=initialBoxes[boxIndex] ?? initialBoxes[0];
-          setMode("local");setConsent(false);setBox(roi);setTool("box");void propose(roi,intent,undefined,"local");
+          setBox(roi);setTool("box");void propose(roi,intent);
         }}>用初稿的框复核</button></div>}
       <p className="small">{neighbor?"来自已保存邻片 "+neighbor.source+"，本片需独立确认。":box?"已保留原图框 ["+box.join(", ")+")":"选择意图后，在影像上拖一个框即可生成建议。"}</p>
       <div className="imaging-actions"><button className="btn" disabled={blocked} aria-pressed={tool==="box"} onClick={chooseReview}>框选区域</button>
@@ -421,7 +515,7 @@ export default function ImagingEditor({task,run,onOpen}:{task:ImagingTask;run:Im
   const lastEdit=history.find(r=>r.propagatable && r.plane===location.plane &&
     r.slice_index===frame?.slice_index && r.label_value===location.label_value);
   const restoredSource:SavedSource|null=lastEdit?.edit_id && lastEdit?.box && lastEdit.intent ?
-    {id:lastEdit.edit_id,box:lastEdit.box,intent:lastEdit.intent,index:lastEdit.slice_index,
+    {id:lastEdit.edit_id,box:lastEdit.box,intent:lastEdit.edit_goal ?? lastEdit.intent,index:lastEdit.slice_index,
       plane:lastEdit.plane,label:lastEdit.label_value}:null;
   return <div className="guided-editor imaging-page"><header className="editor-heading"><div><span className="eyebrow">{task.modality} · {task.name}</span>
     <h1>{run.case_id}</h1><p>{manualVersion?"初稿来源":"初稿方法"} · {methodTitle(run.method_id)} · 标注版本 #{run.label_version_id}</p></div><Link className="btn" to="/annotation?tab=records">返回我的标注</Link></header>

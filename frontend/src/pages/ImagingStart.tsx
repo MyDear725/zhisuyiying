@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AiScanIcon, ArrowRight01Icon, PencilEdit02Icon, Upload03Icon } from "@hugeicons/core-free-icons";
-import { api } from "../lib/api";
+import { api, newRequestId } from "../lib/api";
 import { base, message, methodTitle, planes, type Catalog, type ImagingCase, type ImagingRun,
   type ImagingTask, type Method, type SliceKey } from "../lib/imaging";
 import { ImagingFrame, useFrame } from "../components/ImagingFrame";
@@ -59,7 +59,7 @@ function MethodPicker({task,item,importing,onBusy,onOpen}:MethodPickerProps) {
     if(locked.current || importing || !selected?.available)return;
     const id=selected.method_id;
     locked.current=true;setBusy(true);onBusy(true);setRunError("");setStatus("正在提交整例分割任务…");
-    if(pending.current?.methodId!==id) pending.current={methodId:id,requestId:crypto.randomUUID()};
+    if(pending.current?.methodId!==id) pending.current={methodId:id,requestId:newRequestId()};
     const receipt=pending.current;
     const poll=(runId:string)=>api.get<ImagingRun>(base+"/segmentation/runs/"+encodeURIComponent(runId));
     try {
@@ -88,7 +88,7 @@ function MethodPicker({task,item,importing,onBusy,onOpen}:MethodPickerProps) {
   async function startManual() {
     if(locked.current || importing)return;
     locked.current=true;setBusy(true);onBusy(true);setRunError("");setStatus("正在建立空白手绘草稿…");
-    manualRequest.current ||= crypto.randomUUID();
+    manualRequest.current ||= newRequestId();
     try {
       const run=await api.post<ImagingRun>(base+"/imaging/manual-drafts",{
         case_id:item.case_id,task_id:task.task_id,request_id:manualRequest.current,

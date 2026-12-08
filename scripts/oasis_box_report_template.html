@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>智溯医影 · 单框自动纠错实测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f4ed;color:#202d31;font:16px/1.65 "Microsoft YaHei",sans-serif}
+main{max-width:1080px;margin:auto;padding:38px 24px 70px}h1,h2,p{margin:0 0 12px}h1{font-size:clamp(26px,4vw,40px);line-height:1.25}h2{font-size:22px}
+section{margin:28px 0;padding:22px 24px;border:1px solid #d9d9cf;background:#fffefa;border-radius:14px}p{max-width:86ch}
+.caption,small{color:#536061}.controls,.legend{display:flex;gap:12px 22px;align-items:center;flex-wrap:wrap;margin:12px 0}
+select{max-width:100%;padding:8px;font:inherit;border:1px solid #9daba7;border-radius:6px;background:white}label{display:grid;gap:4px}
+.panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}figure{margin:0}figure img{width:100%;height:248px;object-fit:contain;background:#0a1012;border-radius:7px;image-rendering:pixelated}
+figcaption{font-weight:650;margin:4px 0}.dot{display:inline-block;width:13px;height:13px;border-radius:3px;vertical-align:middle;margin-right:5px}
+.line{padding:10px 14px;background:#edf4f0;border-left:3px solid #33785b;font-variant-numeric:tabular-nums;margin:12px 0}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}th,td{text-align:right;padding:7px;border-bottom:1px solid #dedfd8}th:first-child,td:first-child{text-align:left}
+summary{cursor:pointer;font-weight:600;margin:12px 0}code{font-size:.92em}a{color:#14654e}
+@media(max-width:600px){main{padding:20px 10px}section{padding:14px}.panels{grid-template-columns:1fr 1fr}.panels figure:first-child{grid-column:1/-1}figure img{height:184px}}
+</style>
+<main><h1>一个粗框能把错分改回来吗？</h1>
+<p class="caption">智溯医影 · OASIS 冠状面第 97 片 · 标签 22</p>
+<p>原框中，现有助手默认纠对 0 个像素。允许第二个模型建议跨类别修改后，19 个漏标可找回 13 个，同时新增 19 个误标。目前适合展示候选、由标注者确认。</p>
+<section><h2>在原框里看每一次修改</h2>
+<p>病例 <code>oasis_0067_MR2_1</code> 的 Bi-JROS 初稿在框内多标 62 个像素、漏标 19 个。框用的是当时保存的坐标，放大图四周保留了影像作为定位参照。</p>
+<div class="controls"><label>纠错方法<select id="arm"></select></label><label>局部放大图层<select id="view">
+<option value="error">与配对参考逐像素比较</option><option value="change">本次修改的多类别对错</option>
+<option value="outline">只看预测轮廓</option><option value="raw">只看 MRI</option></select></label></div>
+<div class="panels"><figure><img id="location" alt="第 97 片 MRI 上的历史粗框"><figcaption>整片与原框</figcaption></figure>
+<figure><img id="before" alt="初稿局部放大"><figcaption>Bi-JROS 初稿</figcaption></figure><figure><img id="after" alt="所选方法处理后的同一位置"><figcaption id="method"></figcaption></figure></div>
+<div class="legend" id="legend"></div><p id="metric" class="line" aria-live="polite"></p><p id="changes"></p>
+<p>已核实重新推理的两份整卷预测与历史版本 #18、#16 的初稿逐体素相同。第 97 片的现有图割预览和评分还在数据库副本上通过了平台接口复核。</p></section>
+<section><h2>另外 12 名受试者的结果</h2><p>每人固定同一切片、同一类别、同一框尺寸。模拟标注者将错误框放在初稿最大的连通错误区域，每人另取一个与错误框无重叠、初始误差尽量小且含前景边界的对照框。两类框分别按受试者等权平均。</p>
+<div class="scroll"><table><thead><tr><th>方法</th><th>错误框平均 Dice</th><th>提高 / 持平 / 下降</th><th>低误差框平均 Dice</th><th>提高 / 持平 / 下降</th></tr></thead><tbody id="aggregate"></tbody></table></div>
+<details><summary>展开所选方法的逐例结果</summary><div class="scroll"><table><thead><tr><th>病例</th><th>错误框初稿</th><th>错误框纠错后</th><th>多类纠对 / 改坏</th><th>对照框初稿</th><th>对照框纠错后</th></tr></thead><tbody id="cases"></tbody></table></div></details></section>
+<section><h2>怎样解释这些数字</h2>
+<p><strong>当前算法。</strong> 输入当前 MRI、Bi-JROS 初稿、邻片和一个矩形，意图统一为「修边」。现有助手调用本地图割，检索回执只有图割方法条目。标签 22 的 19 个漏标像素全部落在初稿标签 11 上，类别保护挡住了补回。接受全部候选将 17 个像素从 22 擦为背景，这 17 个位置的参考类别都仍是其他前景类。</p>
+<p><strong>试验改法。</strong> BRBS 独立从整卷 MRI 预测，在框内对涉及标签 22 的分歧提出具体的新类别。邻片实验分别要求两侧在同位置预测同一目标类，或允许在 2 mm 内找到目标类。灰度实验额外比较两种模型在局部一致的样本，按物理距离和灰度寻找两类各自最近的五个样本。证据不足时保留原值。所有跨前景类别的替换均为离线候选。</p>
+<p><strong>适用范围。</strong> 本机配对标签用于模拟定位和事后评分，算法接收的输入没有目标参考掩膜、正确类别去向或增删方向。第一个病例是已知案例。其余 12 例均不同于该人，权重训练与这些受试者是否重叠、配对标签是否经人工金标准复核均未确认。本次未接入大模型，未测医生标注时间。</p>
+</section></main>
+<script>
+const experiment=/*EXPERIMENT*/null;
+const {rows,names,images,demo}=experiment;
+const el=id=>document.getElementById(id);
+const options=el("arm");
+for(const [key,title] of Object.entries(names))if(key!=="draft")options.add(new Option(title,key));
+options.value="current_default";
+el("location").src=images.location;
+const n=(x)=>Number(x).toFixed(5);
+function row(id,kind,arm){return rows.find(r=>r.case===id&&r.kind===kind&&r.arm===arm)}
+const ids=[...new Set(rows.map(r=>r.case))].filter(id=>id!==demo);
+function cellLine(body,values){const tr=body.insertRow();for(const v of values)tr.insertCell().textContent=v}
+function group(arm,kind){
+ const values=ids.map(id=>+row(id,kind,arm).roi_dice);
+ const delta=values.map((v,i)=>v-row(ids[i],kind,"draft").roi_dice);
+ return [n(values.reduce((a,b)=>a+b,0)/values.length),
+ [delta.filter(x=>x>0).length,delta.filter(x=>x===0).length,delta.filter(x=>x<0).length].join(" / ")];
+}
+for(const [key,title] of Object.entries(names))cellLine(el("aggregate"),[title,...group(key,"error"),...group(key,"control")]);
+function show(){
+ const arm=options.value,mode=el("view").value;
+ for(const [id,key] of [["before","draft"],["after",arm]])el(id).src=mode==="raw"?images.raw:images.panels[key][mode];
+ el("method").textContent=names[arm];
+ const legends={error:[["#32c98b","正确标为 22"],["#fa7055","多标 22"],["#36b2f5","漏标 22"]],
+ change:[["#32c98b","改成正确类别"],["#fa7055","把正确类别改错"],["#c995e7","换类后仍错"]],
+ outline:[["#36b2f5","预测的标签 22 轮廓"]],raw:[]};
+ const legend=el("legend");legend.replaceChildren();
+ for(const [color,title] of legends[mode]){const span=document.createElement("span"),mark=document.createElement("i");
+ mark.className="dot";mark.style.background=color;span.append(mark,title);legend.append(span)}
+ const r=row(demo,"error",arm),d=row(demo,"error","draft");
+ el("metric").textContent="框内 Dice　"+n(d.roi_dice)+" → "+n(r.roi_dice)+"　　整片 Dice　"+n(d.slice_dice)+" → "+n(r.slice_dice);
+ el("changes").textContent="补对 "+r.add_right+"，误补 "+r.add_wrong+"，删对 "+r.remove_right+"，误删 "+r.remove_wrong+"。仍多标 "+r.fp+"，仍漏标 "+r.fn+"。按实际多类别编号复查，纠对 "+r.multi_fixed+"，改坏 "+r.multi_broken+"，换类后仍错 "+r.changed_still_wrong+" 个像素。";
+ const body=el("cases");body.replaceChildren();
+ for(const id of ids){const r=row(id,"error",arm);
+ cellLine(body,[id,n(row(id,"error","draft").roi_dice),n(r.roi_dice),r.multi_fixed+" / "+r.multi_broken,
+ n(row(id,"control","draft").roi_dice),n(row(id,"control",arm).roi_dice)])}
+}
+options.onchange=show;el("view").onchange=show;show();
+</script></html>

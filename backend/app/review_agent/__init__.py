@@ -8,6 +8,7 @@ from scipy import ndimage as ndi
 
 from .graph_cut import BAND_MM, solve_roi
 from .knowledge import build_priors, retrieve
+from .slice_context import describe_slice
 from .vision import review_vision
 
 
@@ -75,6 +76,42 @@ def _delta_mask(delta,key,shape):
 
 def _encode(mask):
     return base64.b64encode(np.asarray(mask,np.uint8).tobytes()).decode("ascii")
+
+
+def _component_preview(old, editable, roi, description):
+    x, y, u, v = roi["box_xyxy"]
+    components, _ = ndi.label(old, structure=np.ones((3, 3), bool))
+    objects = ndi.find_objects(components)
+    regions = []
+    crossed = blocked = 0
+    for component in np.unique(components[y:v, x:u]):
+        if not component:
+            continue
+        rows, cols = objects[component - 1]
+        if cols.start < x or cols.stop > u or rows.start < y or rows.stop > v:
+            crossed += 1
+            continue
+        member = components[rows, cols] == component
+        if not editable[rows, cols][member].all():
+            blocked += 1
+            continue
+        empty = _encode(np.zeros_like(member))
+        count = int(member.sum())
+        regions.append(dict(region_id=f"island-{component}", action="remove", status="needs_review",
+                            bbox=[cols.start, rows.start, cols.stop, rows.stop], remove_mask=_encode(member),
+                            add_mask=empty, conflict_mask=empty, removed_pixels=count, added_pixels=0, conflict_pixels=0,
+                            reason=f"这 {count} 个像素属于当前切片上同一块已有标注，整块均在框内。"))
+    reason = ("已定位一块完整标注。" if len(regions) == 1 else
+              "框内有多块独立标注，请勾选要移除的那一块。" if regions else "框内没有可以整块移除的独立标注。")
+    if crossed:
+        reason += f"另有 {crossed} 块延伸到框外，已保留。"
+    if blocked:
+        reason += f"有 {blocked} 块包含受保护或未覆盖的位置，已保留。"
+    return dict(status="needs_review" if regions else "abstained", reason=reason, run_mode="local", mode="local",
+                requested_mode="local", slice_context={**description, "roi":{**roi, "edit_goal":"remove_component"}},
+                regions=regions, evidence=[], citations=[], views_used=["saved_label"], unchanged_available=True,
+                tool_receipts=[dict(tool="remove_component", status="succeeded", connectivity=8,
+                                    contained=len(regions), crosses_box=crossed, blocked=blocked)])
 
 
 def _regions(out, result, old, crop, priors, neighbors, spacing, entries):
@@ -188,13 +225,35 @@ def propose(context: dict, images: dict, knowledge=None, provider=None) -> dict:
     receipt = {"tool":"graph_cut","solver":"scipy.sparse.csgraph.maximum_flow","status":"abstained",
                "prior_comparison":"not_run","reshape_band_mm":BAND_MM}
     task = context.get("task") or {}
+    description = context.get("slice_context") or describe_slice(
+        task, label, context.get("plane"), context.get("slice_index"))
+    known = seeds["valid"][area] & seeds["label_coverage"][area]
+    observed = labels[y:v,x:u][known]
+    if overlap:
+        # An empty target channel says nothing about other structures in the same voxel.
+        observed = np.full(np.count_nonzero(old[y:v,x:u] & known), label)
+    values, counts = np.unique(observed, return_counts=True)
+    roi = {"box_xyxy": [x,y,u,v], "covered_pixels": int(known.sum()),
+           "scope": "selected_channel" if overlap else "exclusive_labels",
+           "draft_label_counts": {str(v): int(n) for v,n in zip(values,counts)}}
+    if context.get("edit_goal") == "remove_component":
+        if context["intent"] != "remove" or context.get("source_edit_id") or context.get("mode", "local") != "local":
+            raise ValueError("整块移除仅用于当前切片的本地删除预览")
+        editable_full = np.zeros(old.shape, bool)
+        editable_full[y:v,x:u] = known & ~(seeds["protected"][area] | seeds["locked"][area])
+        return _component_preview(old, editable_full, roi, description)
+    widen = context.get("edit_goal") == "widen"
+    if widen:
+        if context["intent"] != "add":
+            raise ValueError("加宽当前轮廓必须使用补入操作")
+        roi["edit_goal"] = "widen"
     fields = ("task_id", "label_value", "intent", "modality", "protocol_version", "knowledge_enabled",
               "use_priors", "priors_enabled", "task_rules_enabled", "orientation_verified", "verified_bilateral_localization")
     task_context = {key: context.get(key, task.get(key)) for key in fields if key in context or key in task}
     entries = retrieve(task_context,knowledge)
     priors = build_priors(task_context,entries,neighbors,images,crop,img.shape,spacing)
     out = dict(status="abstained",reason="",run_mode="local",mode="local",requested_mode=context.get("mode","local"),
-               regions=[],evidence=[],citations=entries,views_used=["current_image","saved_label"]+[
+               slice_context={**description,"roi":roi},regions=[],evidence=[],citations=entries,views_used=["current_image","saved_label"]+[
                    f"neighbor_{n['offset']:+d}" for n in neighbors],
                tool_receipts=[receipt,{"tool":"knowledge_retrieval","status":"succeeded",
                               "source_ids":[r["source_id"] for r in entries],"relations":priors["reports"]}],
@@ -216,6 +275,9 @@ def propose(context: dict, images: dict, knowledge=None, provider=None) -> dict:
                     bg_samples.append(n['image'][crop][outside & n['valid'][crop]])
             if bg_samples:
                 seeds['neighbor_bg_samples'] = np.concatenate(bg_samples)
+    if widen:
+        # A one-layer expansion along the saved boundary, inside the existing box.
+        seeds["add_hint"] = ndi.binary_dilation(base) & ~base & seeds.get("add_hint", True)
     if context.get("source_edit_id") and delta is None:
         result = {"reason":"缺少相邻片已保存的修改，无法定位传播位置。"}
     else:
@@ -224,6 +286,9 @@ def propose(context: dict, images: dict, knowledge=None, provider=None) -> dict:
         out["reason"] = result["reason"]
     else:
         _regions(out,result,base,crop,priors,neighbors,spacing,entries)
+        if widen:
+            for region in out["regions"]:
+                region["status"] = "needs_review"
         comparison = result["with_prior"] != result["without_prior"]
         different = int(np.count_nonzero(comparison))
         if different:

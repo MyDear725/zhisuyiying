@@ -67,6 +67,42 @@ def test_import_run_edit_score_reopen_on_fresh_database(monkeypatch, tmp_path):
     assert proposal.status_code == 200, proposal.text
     result = proposal.json()
     assert result["run_mode"] == "local"
+    context = result["slice_context"]
+    assert context == frame["slice_context"] | {"roi": context["roi"]}
+    assert (context["target_name"], context["label_value"], context["slice_number"], context["slice_count"]) == ("左心房", 1, 4, 9)
+    assert context["plane"] == "axial" and context["modality"] == "MRI"
+    assert sum(context["roi"]["draft_label_counts"].values()) == context["roi"]["covered_pixels"]
+    assert api.get(base + "/imaging/frame", params=args).json()["last_review_box"] == prompt["box"]
+    assert api.get(base + "/imaging/frame", params=args | {"slice_index": 4}).json()["last_review_box"] is None
+
+    # The editor's question is delivered verbatim with rendered views, independently
+    # of the keyword parser or the existence of any graph-cut suggestion.
+    import json
+    from app.review_agent import vision
+    calls = []
+    question = {k: edit[k] for k in ("case_id", "task_id", "label_version_id", "expected_revision",
+                                       "plane", "slice_index", "label_value", "box")}
+    question["message"] = "连接处有点细，可以说说怎么改吗？"
+    def remote(payload, config):
+        calls.append(payload)
+        parts = payload["messages"][1]["content"]
+        assert question["message"] in [p.get("text") for p in parts]
+        assert case not in json.dumps(payload)
+        assert sum(p["type"] == "image_url" for p in parts) >= 3
+        return {"view_check":"3456","reply":"可先核对轮廓再试一层。","action":"none"}, "mock-request"
+    monkeypatch.setattr(vision, "_completion", remote)
+    monkeypatch.setattr(vision, "_config", lambda: ("test", "test-vision", ""))
+    monkeypatch.setattr(vision.secrets, "randbelow", lambda _:2456)
+    assert api.post(base + "/corrections/ask", json=question).status_code == 403
+    assert not calls
+    question["consent_external"] = True
+    assert api.post(base + "/corrections/ask", json=question | {"expected_revision": 2}).status_code == 409
+    assert not calls
+    for box in (None, prompt["box"]):
+        reply = api.post(base + "/corrections/ask", json=question | {"box":box})
+        assert reply.status_code == 200, reply.text
+        assert reply.json()["reply"] == "可先核对轮廓再试一层。"
+        assert reply.json()["model"] == "test-vision" and reply.json()["request_id"] == "mock-request"
     selection = {
         "preview_id": result["preview_id"],
         "accepted_region_ids": [],

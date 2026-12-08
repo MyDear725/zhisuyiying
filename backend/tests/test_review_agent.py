@@ -30,6 +30,30 @@ def unpack(output, shape, field):
     return result
 
 
+def test_remove_component_previews_only_complete_editable_islands_on_the_saved_slice():
+    c, f = specimen("remove")
+    c.update(box=[10, 10, 26, 25], edit_goal="remove_component")
+    labels = np.zeros_like(f["labels"])
+    labels[12:16, 12:16] = 1
+    labels[16, 16] = 1  # diagonal continuity
+    labels[18:20, 17:20] = 7
+    labels[22, 24:32] = 1  # extends past the box
+    f.update(labels=labels, image=np.zeros_like(f["image"]))
+    out = propose(c, f)
+    expected = np.zeros_like(labels, bool)
+    expected[12:16, 12:16] = expected[16, 16] = True
+    np.testing.assert_array_equal(unpack(out, labels.shape, "remove_mask"), expected)
+    assert not unpack(out, labels.shape, "add_mask").any()
+    assert out["regions"][0]["removed_pixels"] == 17
+    assert out["tool_receipts"][0]["tool"] == "remove_component"
+    labels[18, 11] = 1
+    out = propose(c, f)
+    assert len(out["regions"]) == 2 and all(r["status"] == "needs_review" for r in out["regions"])
+    f["locked_mask"] = expected
+    labels[18, 11] = 0
+    assert not propose(c, f)["regions"]
+
+
 @pytest.mark.parametrize("task,modality", [("msd_task02_heart","MRI"), ("msd_task06_lung","CT")])
 @pytest.mark.parametrize("intent", ["add", "remove", "reshape"])
 def test_graphcut_localized_directional_evidence(intent, task, modality):
@@ -49,6 +73,19 @@ def test_graphcut_localized_directional_evidence(intent, task, modality):
     assert out["tool_receipts"][0]["tool"] == "graph_cut"
     assert out["run_mode"] == "local"
     json.dumps(out, allow_nan=False)
+
+
+def test_widen_previews_only_the_attached_outer_layer():
+    from scipy.ndimage import binary_dilation
+
+    context, frames = specimen("add")
+    original = frames["labels"] == 1
+    result = propose({**context, "edit_goal":"widen"}, frames)
+    added = unpack(result, original.shape, "add_mask")
+    assert added.any() and not np.any(added & ~binary_dilation(original))
+    assert not unpack(result, original.shape, "remove_mask").any()
+    assert result["slice_context"]["roi"]["edit_goal"] == "widen"
+    assert all(r["status"] == "needs_review" for r in result["regions"])
 
 
 def test_protection_and_overlap():
@@ -148,8 +185,16 @@ def test_vision_checks_region_evidence_and_image_receipt(monkeypatch, bad):
     def provider(payload):
         assert c["case_id"] not in json.dumps(payload)
         parts = payload["messages"][1]["content"]
-        assert sum(item["type"]=="image_url" for item in parts)==3
-        facts = json.loads(parts[0]["text"])["regions"]
+        assert sum(item["type"]=="image_url" for item in parts)==4
+        assert parts[1]["text"] == "current_slice"
+        from PIL import Image
+        from io import BytesIO
+        whole = Image.open(BytesIO(base64.b64decode(parts[2]["image_url"]["url"].split(",")[1])))
+        assert abs(whole.width / whole.height - f["image"].shape[1] / f["image"].shape[0]) < .01
+        body = json.loads(parts[0]["text"])
+        assert body["slice_context"]["slice_number"] == 11 and body["slice_context"]["label_value"] == 1
+        assert body["slice_context"]["roi"]["box_xyxy"] == c["box"]
+        facts = body["regions"]
         row = facts[0]
         assert "4456" not in json.dumps([p["text"] for p in parts if p["type"]=="text"])
         return {"view_check":"4456","reviews":[{"region_id":"forged" if bad=="unknown_region" else row["region_id"],
