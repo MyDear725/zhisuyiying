@@ -213,3 +213,18 @@ CREATE TABLE IF NOT EXISTS dataset_specs (
 CREATE INDEX IF NOT EXISTS idx_attempts_ex ON attempts(exercise_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_slices_case ON slices(case_id, plane);
 CREATE INDEX IF NOT EXISTS idx_hints_attempt ON hint_usages(attempt_id);
+
+-- Local connection history. data/ is excluded from version control.
+CREATE TABLE IF NOT EXISTS assistant_profiles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    model TEXT NOT NULL,
+    api_key TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS assistant_selection (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    mode TEXT NOT NULL CHECK(mode IN ('local','llm')),
+    profile_id INTEGER REFERENCES assistant_profiles(id)
+);

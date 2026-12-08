@@ -1,15 +1,104 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, setRole } from "../lib/api";
 import type { Capabilities } from "./Annotation";
-import "./Annotation.css";
-export default function AssistantSettings(){
- const [cap,setCap]=useState<Capabilities|null>(null);const [selected,setSelected]=useState(localStorage.getItem("zsyy.assistant")??"local");
- const [message,setMessage]=useState("我第一次用，接下来应该怎么标注？");const [reply,setReply]=useState("");const [busy,setBusy]=useState(false);const [error,setError]=useState("");
- useEffect(()=>{setRole("teacher");api.get<Capabilities>("/api/admin/assistant/capabilities").then(c=>{setCap(c);if(!c.assistants.find(a=>a.id===selected)?.available){setSelected("local");localStorage.setItem("zsyy.assistant","local");}}).catch(e=>setError(e.message));},[]);
- const ask=async()=>{setBusy(true);setError("");try{const r=await api.post<{reply:string}>("/api/admin/assistant/message",{assistant:selected,message});setReply(r.reply);}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
- return <div className="page guided-page"><header className="guided-heading"><span className="eyebrow">一个助手 · 清楚分工</span><h1>让助手按你的习惯工作</h1><p>助手解释和引导流程；分割模型生成轮廓。两者可以分别更换。</p></header>{error&&<div className="guide-error" role="alert">{error}</div>}
- <div className="settings-grid"><section className="panel"><h2>选择助手</h2><p className="small muted">{cap?.recommendation}</p>{cap?.assistants.map(a=><label className="assistant-option" key={a.id}><input type="radio" name="assistant" disabled={!a.available||busy} checked={selected===a.id} onChange={()=>{setSelected(a.id);localStorage.setItem("zsyy.assistant",a.id);}}/><span><strong>{a.name} {!a.available&&"· 未配置"}</strong><small>{a.description}</small></span></label>)}<label className="field">问问助手<textarea rows={3} value={message} maxLength={2000} onChange={e=>setMessage(e.target.value)}/></label><button className="btn" disabled={busy||!message.trim()} onClick={ask}>{busy?"正在回复…":"试一试"}</button>{reply&&<div className="guide-message"><p>{reply}</p></div>}<p className="small muted">本地助手提供固定流程引导，不冒充大语言模型。大模型接入后仅接收输入的文字，不上传MRI。</p></section>
- <section className="panel"><h2>分割工具</h2>{cap?.engines.map(e=><div className="model-card" key={e.id}><strong>{e.name}</strong><span className={e.configured?"available":"muted"}>{e.configured?"已配置":"尚不可用"}</span><p>{e.note}</p></div>)}<p className="small muted">已配置表示文件或服务配置存在。模型加载、推理失败会明确提示。</p></section></div>
- <details className="panel"><summary>开发者接入设置</summary><p>建议保留单助手，需要可恢复任务与人工暂停点时再引入LangGraph。当前有兼容Chat Completions的文字助手接口，不让语言模型自动审批标签。</p><pre>ZSYY_AGENT_BASE_URL=https://你的服务/v1{"\n"}ZSYY_AGENT_MODEL=你的模型名{"\n"}ZSYY_AGENT_API_KEY=仅写入本机.env{"\n\n"}ZSYY_MODEL_PYTHON=PyTorch环境/python.exe{"\n"}ZSYY_MEDSAM_SOURCE=MedSAM源码目录{"\n"}ZSYY_MEDSAM_CHECKPOINT=medsam_vit_b.pth</pre><p>修改后重启服务。密钥不要写入前端或提交Git。</p><Link to="/admin?tab=datasets">高级数据管理</Link> · <Link to="/home">旧版学习模块</Link></details><Link className="btn btn-primary" to="/annotation">返回标注</Link></div>;
+import "./AssistantSettings.css";
+
+type Profile = { id:number; name:string; base_url:string; model:string; has_key:boolean; created_at:string };
+type Connections = { mode:"local"|"llm"; active_id:number|null; profiles:Profile[] };
+const emptyForm = { name:"", base_url:"", model:"", api_key:"" };
+const ROOT = "/api/admin/assistant";
+export default function AssistantSettings() {
+  const [cap,setCap] = useState<Capabilities|null>(null);
+  const [connections,setConnections] = useState<Connections|null>(null);
+  const [formOpen,setFormOpen] = useState(false);
+  const [editing,setEditing] = useState<Profile|null>(null);
+  const [clearKey,setClearKey] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(()=>{if(formOpen) formRef.current?.scrollIntoView({block:"center",behavior:"auto"});},[formOpen,editing]);
+  const [form,setForm] = useState(emptyForm);
+  const [busy,setBusy] = useState("");
+  const [error,setError] = useState("");
+  const [notice,setNotice] = useState("");
+  const [tests,setTests] = useState<Record<number,string>>({});
+  const [question,setQuestion] = useState("");
+  const [reply,setReply] = useState("");
+  const load = async () => {
+    const [c,p] = await Promise.all([api.get<Capabilities>(ROOT+"/capabilities"),api.get<Connections>(ROOT+"/profiles")]);
+    setCap(c); setConnections(p);
+  };
+  useEffect(()=>{setRole("teacher");void load().catch(e=>setError(e.message));},[]);
+  const run = async (id:string, task:()=>Promise<void>) => {
+    setBusy(id);setError("");setNotice("");
+    try {await task();} catch(e) {setError((e as Error).message);} finally {setBusy("");}
+  };
+  const active = connections?.profiles.find(p=>p.id===connections.active_id);
+  const isLLM = connections?.mode==="llm";
+  const choose = (mode:"local"|"llm", profile?:Profile) => void run("select",async()=>{
+    const result = await api.post<Connections>(ROOT+"/selection",{mode,profile_id:profile?.id??connections?.active_id});
+    setConnections(result); setReply("");
+    setNotice(mode==="local"?"已切换为内置操作指引":"已启用“"+(profile?.name??active?.name)+"”，标注页将使用这条配置。");
+  });
+  const save = (e:FormEvent) => {
+    e.preventDefault();
+    void run("save",async()=>{
+      const result = editing
+        ? await api.put<Connections>(`${ROOT}/profiles/${editing.id}`,{...form,api_key:clearKey?"":form.api_key||null})
+        : await api.post<Connections>(ROOT+"/profiles",form);
+      setConnections(result);setForm(emptyForm);setFormOpen(false);setReply("");setEditing(null);setClearKey(false);setTests({});
+      setNotice(editing?"配置已更新，请重新测试连接。":"已保存到配置历史并启用。可点击“测试连接”确认服务可用。");
+    });
+  };
+  const add = () => {setEditing(null);setForm(emptyForm);setClearKey(false);setFormOpen(true);};
+  const edit = (p:Profile) => {setEditing(p);setForm({name:p.name,base_url:p.base_url,model:p.model,api_key:""});setClearKey(false);setFormOpen(true);};
+  const remove = (p:Profile) => {
+    if(!window.confirm(`删除“${p.name}”的配置？${connections?.active_id===p.id?"当前助手将切换为内置操作指引。":""}`))return;
+    void run("delete",async()=>{setConnections(await api.del<Connections>(`${ROOT}/profiles/${p.id}`));if(editing?.id===p.id){setEditing(null);setFormOpen(false);setForm(emptyForm);}setReply("");setNotice("配置已删除。");});
+  };
+  const test = (profile:Profile) => void run("test-"+profile.id,async()=>{
+    try {
+      const r = await api.post<{message:string}>(`${ROOT}/profiles/${profile.id}/test`);
+      setTests(t=>({...t,[profile.id]:"连接成功"}));setNotice(profile.name+"："+r.message);
+    } catch(e) {setTests(t=>({...t,[profile.id]:"连接失败"}));throw e;}
+  });
+  const ask = (e:FormEvent) => {e.preventDefault();void run("ask",async()=>{
+    const r=await api.post<{reply:string}>(ROOT+"/message",{assistant:"active",message:question});setReply(r.reply);
+  });};
+  return <div className="page ai-settings">
+    <header className="ai-settings-heading"><div><span className="eyebrow">连接你的工作方式</span><h1>助手与模型</h1><p>对话助手解答操作问题，影像分割工具负责生成轮廓。</p></div><Link className="btn" to="/annotation">返回标注 →</Link></header>
+    {error&&<div className="ai-feedback ai-feedback-error" role="alert">{error}{!connections&&<button className="btn" onClick={()=>void run("load",load)}>重新加载</button>}</div>}
+    {notice&&<div className="ai-feedback" role="status">{notice}</div>}
+    {!connections&&!error&&<p role="status">正在读取模型配置…</p>}
+    <div className="ai-settings-layout"><div className="ai-main-column">
+      <section className="ai-section"><div className="ai-section-heading"><div><span className="ai-step">01 / 对话</span><h2>选择你的助手</h2></div><span className="ai-status">{connections?(isLLM?"大模型已启用":"内置指引已启用"):"读取中"}</span></div>
+        <div className="ai-mode-grid">
+          <button type="button" className={`ai-mode ${connections&&!isLLM?"is-selected":""}`} disabled={!!busy||!connections} aria-pressed={!!connections&&!isLLM} onClick={()=>choose("local")}><span className="ai-mode-symbol" aria-hidden="true">Aa</span><strong>内置操作指引</strong><span>固定操作提示与快捷指令，打开就能用。</span><small>无需 API · 不运行语言模型</small></button>
+          <button type="button" className={`ai-mode ${isLLM?"is-selected":""}`} disabled={!!busy||!connections} aria-expanded={formOpen} onClick={add}><span className="ai-mode-symbol" aria-hidden="true">✧</span><strong>大模型助手</strong><span>连接你自己的模型服务，获得文字解答。</span><small>添加服务地址、模型名和 API Key →</small></button>
+        </div>
+        {formOpen&&<form ref={formRef} className="ai-connection-form" onSubmit={save}>
+          <div className="ai-section-heading"><h3>{editing?"编辑大模型连接":"添加大模型连接"}</h3><button className="link-btn" type="button" disabled={!!busy} onClick={()=>{setFormOpen(false);setForm(emptyForm);}}>取消</button></div>
+          <div className="ai-form-grid"><label>备注名称<input autoFocus required maxLength={80} placeholder="例如：日常标注助手" value={form.name} disabled={!!busy} onChange={e=>setForm({...form,name:e.target.value})}/></label>
+          <label>模型名<input required maxLength={160} placeholder="填写服务商提供的模型 ID" value={form.model} disabled={!!busy} onChange={e=>setForm({...form,model:e.target.value})}/></label></div>
+          <label>服务地址<input type="url" required maxLength={500} placeholder="https://你的服务地址/v1" value={form.base_url} disabled={!!busy} onChange={e=>setForm({...form,base_url:e.target.value})}/><small>填写兼容 Chat Completions 的接口基础地址，通常包含 /v1。</small></label>
+          <label>API Key <span className="ai-optional">服务无需密钥时可留空</span><input type="password" autoComplete="new-password" spellCheck={false} maxLength={4096} placeholder={editing?"留空保留已保存的密钥":"输入服务密钥"} value={form.api_key} disabled={!!busy||clearKey} onChange={e=>setForm({...form,api_key:e.target.value})}/></label>
+          {editing?.has_key&&<label className="ai-clear-key"><input type="checkbox" checked={clearKey} onChange={e=>setClearKey(e.target.checked)} disabled={!!busy}/>清除原密钥（服务不需要密钥时）</label>}
+          <div className="ai-form-footer"><small>配置保存在本机，密钥不会在历史列表中显示。</small><button className="btn btn-primary" disabled={!!busy} type="submit">{busy==="save"?"正在保存…":editing?"保存修改":"保存并使用"}</button></div>
+        </form>}
+      </section>
+      <section className="ai-section ai-history-section"><div className="ai-section-heading"><div><span className="ai-step">已保存的连接</span><h2>配置历史 <span className="ai-count">{connections?.profiles.length??0}</span></h2></div><button className="btn" disabled={!!busy||!connections} onClick={add}>＋ 添加配置</button></div>
+        {!connections?.profiles.length?<div className="ai-empty"><strong>把常用模型保存在这里</strong><p>添加一次，下次直接点击“使用”，不用重复输入。</p></div>:<div className="ai-history-scroll" tabIndex={0} aria-label="模型配置历史表"><table className="ai-history-table"><thead><tr><th scope="col">名称 / 备注</th><th scope="col">状态</th><th scope="col">服务地址</th><th scope="col">模型名</th><th scope="col">密钥</th><th scope="col">操作</th></tr></thead><tbody>{connections.profiles.map(p=><tr key={p.id} className={isLLM&&active?.id===p.id?"is-active":""}>
+          <td><strong>{p.name}</strong></td><td><span className={`ai-table-status ${isLLM&&active?.id===p.id?"enabled":""}`}>{isLLM&&active?.id===p.id?"已启用":"未启用"}</span>{tests[p.id]&&<small className={tests[p.id]==="连接失败"?"ai-test-error":""}>{tests[p.id]}</small>}</td>
+          <td className="ai-url-cell" title={p.base_url}>{p.base_url}</td><td>{p.model}</td><td><span className="ai-key-mask">{p.has_key?"••••••••":"未设置"}</span></td>
+          <td><div className="ai-table-actions"><button className="btn" disabled={!!busy} onClick={()=>test(p)}>{busy==="test-"+p.id?"测试中…":"测试连接"}</button><button className="btn" disabled={!!busy} onClick={()=>isLLM&&active?.id===p.id?choose("local"):choose("llm",p)}>{isLLM&&active?.id===p.id?"停用":"使用"}</button><button className="btn" disabled={!!busy} onClick={()=>edit(p)}>编辑</button><button className="btn ai-delete" disabled={!!busy} onClick={()=>remove(p)}>删除</button></div></td>
+        </tr>)}</tbody></table></div>}
+
+      </section>
+      {isLLM&&active&&<section className="ai-section"><div className="ai-section-heading"><div><span className="ai-step">当前连接 · {active.name}</span><h2>试着问一句</h2></div></div><form onSubmit={ask}><label className="ai-question">操作问题<textarea required rows={3} maxLength={2000} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="例如：框选之后应该怎样修正轮廓？" disabled={!!busy}/></label><button className="btn btn-primary" disabled={!!busy||!question.trim()}>{busy==="ask"?"正在回复…":"发送问题"}</button></form>{reply&&<div className="ai-reply" role="status">{reply}</div>}<p className="ai-note">仅发送你输入的文字，不上传 MRI 影像。测试连接和提问会调用所选服务。</p></section>}
+    </div><aside className="ai-model-column">
+      <section className="ai-section"><span className="ai-step">02 / 影像</span><h2>影像分割工具</h2><p className="ai-intro">与对话助手独立配置，用于生成影像轮廓。</p>{cap?.engines.map(e=><div className="ai-engine" key={e.id}><div><strong>{e.name}</strong><span className={`ai-engine-state ${e.configured?"ready":""}`}>{e.configured?"已配置":"未就绪"}</span></div><p>{e.note}</p></div>)}<p className="ai-note">已配置不代表推理已通过验证，实际结果以执行反馈为准。</p>
+      <details className="ai-advanced"><summary>如何接入 MedSAM</summary><p>在项目 .env 中填写本机路径后重启服务：</p><pre>ZSYY_MODEL_PYTHON=PyTorch环境/python.exe{"\n"}ZSYY_MEDSAM_SOURCE=MedSAM源码目录{"\n"}ZSYY_MEDSAM_CHECKPOINT=权重路径</pre></details></section>
+      <section className="ai-section ai-about"><h3>两种能力，清楚分工</h3><p><strong>对话助手</strong>解释操作方法，常用快捷指令由工作台执行。</p><p><strong>分割工具</strong>接收影像和选框，输出待复核的轮廓。</p><p>连接大模型，不会自动启用 MedSAM。</p></section>
+      <nav className="ai-extra-links" aria-label="其他设置"><Link to="/admin?tab=datasets">高级数据管理 ↗</Link><Link to="/home">旧版学习模块 ↗</Link></nav>
+    </aside></div>
+  </div>;
 }

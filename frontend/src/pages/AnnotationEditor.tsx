@@ -79,7 +79,7 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished}:{it
   }else throw new Error("助手返回了不支持的操作，尚未执行。");
  };
  const askAssistant=()=>void action(async()=>{
-  const result=await api.post<{reply:string;action?:string}>("/api/admin/assistant/message",{assistant:localStorage.getItem("zsyy.assistant")??"local",message:question});
+  const result=await api.post<{reply:string;action?:string}>("/api/admin/assistant/message",{assistant:"active",message:question});
   if(result.action)await performCommand(result.action);else setHelp(result.reply);
  });
  const overlays=useMemo(()=>showReference&&slice?.dataset_gt_mask?[{labels:b64ToBytes(slice.dataset_gt_mask),palette:{},contour:[{value:1,color:"#f0d38c"}]}]:[],[showReference,slice]);

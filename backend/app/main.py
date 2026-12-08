@@ -140,7 +140,7 @@ class AssistantStartIn(BaseModel):
 
 
 class AssistantMessageIn(BaseModel):
-    assistant: Literal["local", "llm"] = "local"
+    assistant: Literal["local", "llm", "active"] = "active"
     message: str = Field(min_length=1, max_length=2000)
 
 
@@ -389,9 +389,62 @@ def a_reject(lv_id: int, body: NoteIn, conn=Depends(conn_dep)):
 # ------------------------------------------------------------------ 应用工厂
 
 @admin.get("/assistant/capabilities")
-def assistant_capabilities():
+def assistant_capabilities(conn=Depends(conn_dep)):
     from .assistant import capabilities
-    return capabilities()
+    return capabilities(conn)
+
+
+class AssistantProfileIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    base_url: str = Field(min_length=1, max_length=500)
+    model: str = Field(min_length=1, max_length=160)
+    api_key: str = Field(default="", max_length=4096, repr=False)
+
+
+class AssistantSelectIn(BaseModel):
+    mode: Literal["local", "llm"]
+    profile_id: int | None = None
+
+
+@admin.get("/assistant/profiles")
+def assistant_profiles(conn=Depends(conn_dep)):
+    from .assistant_profiles import state
+    return state(conn)
+
+
+@admin.post("/assistant/profiles")
+def assistant_profile_save(body: AssistantProfileIn, conn=Depends(conn_dep)):
+    from .assistant_profiles import save
+    return save(conn, **body.model_dump())
+
+
+class AssistantProfileEditIn(AssistantProfileIn):
+    api_key: str | None = Field(default=None, max_length=4096, repr=False)
+
+
+@admin.put("/assistant/profiles/{profile_id}")
+def assistant_profile_update(profile_id: int, body: AssistantProfileEditIn, conn=Depends(conn_dep)):
+    from .assistant_profiles import update
+    return update(conn, profile_id, **body.model_dump())
+
+
+@admin.delete("/assistant/profiles/{profile_id}")
+def assistant_profile_remove(profile_id: int, conn=Depends(conn_dep)):
+    from .assistant_profiles import remove
+    return remove(conn, profile_id)
+
+
+@admin.post("/assistant/selection")
+def assistant_select(body: AssistantSelectIn, conn=Depends(conn_dep)):
+    from .assistant_profiles import select
+    return select(conn, body.mode, body.profile_id)
+
+
+@admin.post("/assistant/profiles/{profile_id}/test")
+def assistant_profile_test(profile_id: int, conn=Depends(conn_dep)):
+    from .assistant_profiles import get_profile, chat
+    chat(get_profile(conn, profile_id), "请回复：连接成功。")
+    return {"ok": True, "message": "连接成功，模型已正常回复"}
 
 
 @admin.get("/assistant/cases")
@@ -401,9 +454,9 @@ def assistant_cases(conn=Depends(conn_dep), settings: Settings = Depends(setting
 
 
 @admin.post("/assistant/message")
-def assistant_message(body: AssistantMessageIn):
+def assistant_message(body: AssistantMessageIn, conn=Depends(conn_dep)):
     from .assistant import advise
-    return advise(body.message, body.assistant)
+    return advise(body.message, body.assistant, conn)
 
 
 @admin.post("/assistant/start")
