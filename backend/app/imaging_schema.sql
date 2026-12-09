@@ -24,3 +24,8 @@ CREATE TABLE IF NOT EXISTS imaging_previews (
 CREATE TABLE IF NOT EXISTS imaging_receipts (
  request_id TEXT PRIMARY KEY, signature TEXT NOT NULL, result TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS imaging_private_datasets (
+ task_id TEXT PRIMARY KEY, name TEXT NOT NULL, series TEXT NOT NULL, labels_json TEXT NOT NULL, region TEXT,
+ created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS imaging_versions_by_case ON imaging_versions(case_id,task_id,id DESC);

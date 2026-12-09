@@ -1,0 +1,62 @@
+.private-section-head, .private-form-actions {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+}
+.private-section-head { margin-bottom: 16px; }
+.private-section-head :is(h1,h2,p), .private-form-panel p { margin: 0; }
+.private-section-head h1, .private-section-head h2, .private-file-list strong { overflow-wrap: anywhere; }
+.private-section-head p { margin-top: 4px; }
+.ref-collection-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ref-collection-head :is(h2,p) { margin: 0; }
+.ref-collection-head h2, .ref-library .dataset-seg button, .ref-library .cs-info { overflow-wrap: anywhere; }
+.ref-collection-head p { margin-top: 4px; }
+.ref-progress { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0 0; color: var(--muted); font-size: 0.84rem; }
+.ref-progress progress { width: 105px; height: 5px; accent-color: var(--ok); }
+.ref-collection-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 14px 0 18px; }
+.ref-collection-filters .search { margin: 0; }
+.ref-library .dataset-seg { max-width: 100%; }
+.ref-library .dataset-seg .dot { flex-shrink: 0; }
+.ref-card-source { color: var(--muted); font-size: 0.76rem; overflow-wrap: anywhere; }
+.ref-show-more { display: flex; margin: 20px auto; }
+.ref-library .ref-list-card .ex-title { overflow-wrap: anywhere; }
+.private-sample-card:focus-within { border-color: var(--navy); }
+.private-thumb { display: grid; place-items: center; }
+.private-thumb img { image-rendering: auto; }
+.private-thumb > span { color: var(--bg-2); font-size: 12px; }
+.private-sample-card a { display: block; color: inherit; }
+.private-sample-action { margin-top: auto; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 13px; }
+.private-sample-action:hover, .private-public-progress .record-card:hover { background: var(--panel-2); }
+.private-layer-switch { margin: 12px 0; }
+.private-legend, .ref-evidence-layout .legend { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.private-legend { padding: 14px 0; }
+.private-public-progress { padding: 12px 0; }
+.private-public-progress .record-card { font-size: 13px; padding: 8px 4px; }
+.private-public-progress .record-card > span { flex: none; color: var(--muted); }
+.private-progress-details { margin-block: 12px; }
+.private-progress-details summary { cursor: pointer; }
+.private-versions .record-card { padding-block: 12px; }
+.private-import-page form { max-width: 960px; }
+.private-import-page .private-form-panel { display: grid; padding: 16px 20px; margin-bottom: 16px; gap: 13px; }
+.private-form-panel legend { color: var(--ink); font-size: 17px; font-weight: 650; padding: 0 7px; }
+.private-form-panel input { max-width: 100%; min-width: 0; }
+.private-form-panel p.muted { margin: 8px 0; }
+.private-class-row { display: grid; grid-template-columns: minmax(60px,100px) minmax(90px,1fr) auto; gap: 10px; align-items: end; margin: 10px 0; }
+.private-dictionary { display: flex; flex-wrap: wrap; gap: 6px 12px; color: var(--ink-2); }
+.private-file-list { list-style: none; padding: 0; margin: 0; }
+.private-file-list li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 8px 0; }
+.private-file-list li > div:first-child { flex: 1; min-width: 0; }
+.private-file-list small { display: block; color: var(--muted); }
+.private-file-list .guide-error { color: #852e18; }
+.private-pair { position: relative; display: inline-block; overflow-wrap: anywhere; max-width: 40%; padding: 7px 10px; cursor: pointer; border: 1px dashed var(--line-2); border-radius: 6px; }
+.private-pair input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.private-pair:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
+.private-form-actions { justify-content: flex-start; font-size: 13px; }
+@media(max-width:700px) {
+  .private-form-panel .imaging-fields { grid-template-columns: minmax(0,1fr); }
+  .private-file-list li { flex-wrap: wrap; }
+  .private-file-list li > div:first-child { flex-basis: 100%; }
+  .private-pair { max-width: 72%; }
+  .private-import-page .private-form-panel { padding: 10px 12px; }
+  .private-class-row { gap: 6px; grid-template-columns: minmax(54px,76px) minmax(60px,1fr) auto; }
+  .imaging-title:has(> .imaging-actions) { flex-wrap: wrap; }
+  .ref-collection-filters .search { width: 100%; }
+}

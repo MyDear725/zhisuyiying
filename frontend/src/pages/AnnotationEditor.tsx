@@ -1,3 +1,5 @@
+import LegacyVolumeViewer from "../components/LegacyVolumeViewer";
+import { labelColor } from "../lib/volumeLabels";
 import ReviewComparison from "../components/ReviewComparison";
 import CorrectionStudio from "../components/CorrectionStudio";
 import type { CorrectionMode } from "../lib/correction";
@@ -45,13 +47,11 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished,onVe
  const [,setFlow]=useState<"idle"|"box"|"review"|"saved">("idle");
  const imageStage=useRef<HTMLElement>(null);const finishButton=useRef<HTMLButtonElement>(null);
  const [showMulti,setShowMulti]=useState(false);
+ const [showAll,setShowAll]=useState(false);
  const [rawLabels,setRawLabels]=useState<string|null>(null);
  const [modelMetrics,setModelMetrics]=useState<{macro_dice:number;per_class_dice:Record<string,number|null>;note:string}|null>(null);
- const defaultColors:Record<number,[number,number,number,number]>={1:[235,100,100,130],11:[110,190,240,130],22:[245,180,80,130],33:[110,220,140,130],44:[185,130,230,130],46:[240,130,200,150],47:[80,210,210,150],48:[230,220,90,150],49:[100,140,250,150],50:[240,155,100,150],51:[170,220,120,150],52:[185,160,235,150],55:[220,150,150,150]};
- const modelColors:typeof defaultColors={};
- const supplied=run.label_values??Object.keys(defaultColors).map(Number);
- const palette=Object.values(defaultColors);
- supplied.filter(v=>v>0).forEach((v,i)=>{modelColors[v]=defaultColors[v]??palette[i%palette.length];});
+ const supplied=run.label_values ?? [1,11,22,33,44,46,47,48,49,50,51,52,55];
+ const modelColors=Object.fromEntries(supplied.filter(v=>v>0).map(v=>[v,labelColor(v)]));
  useEffect(()=>{let alive=true;setRawLabels(null);if(showMulti&&isBiJros)api.get<{labels:string}>(`/api/admin/labels/${labelId}/bi-jros/slices/${index}`).then(r=>{if(alive)setRawLabels(r.labels);}).catch(e=>{if(alive)setError(e.message);});return()=>{alive=false;};},[labelId,index,showMulti,isBiJros]);
  const [showReference,setShowReference]=useState(false);
  const [showMask,setShowMask]=useState(true);
@@ -101,7 +101,7 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished,onVe
   if(!isBiJros||!modelColors[value])throw new Error("该类别不可用");
   requireSaved();
   const c=await api.get<ClassSlice>(`/api/admin/labels/${labelId}/classes/slices/${index}`);
-  setClassSlice(c);setSelectedClass(value);setMask(b64ToBytes(c.labels).map(v=>v===value?1:0));setVersion(v=>v+1);undo.current=null;setShowMulti(false);setTool("brush");setFlow("review");setNotice(`正在修正标签 ${value}，其他类别受到保护。`);
+  setClassSlice(c);setSelectedClass(value);setMask(b64ToBytes(c.labels).map(v=>v===value?1:0));setVersion(v=>v+1);undo.current=null;setShowMulti(false);setShowAll(false);setTool("brush");setFlow("review");setNotice(`正在修正标签 ${value}，其他类别受到保护。`);
  };
  const [queue,setQueue]=useState<ReviewItem[]|null>(null);
  const reviewPath=`/api/admin/labels/${labelId}/review-queue`;
@@ -117,7 +117,7 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished,onVe
  const openItem=async(r:ReviewItem)=>{
   requireSaved();
   if(index===r.slice_index){await chooseClass(r.label_value);}
-  else {setSelectedClass(r.label_value);setShowMulti(false);setTool("brush");setIndex(r.slice_index);}
+  else {setSelectedClass(r.label_value);setShowMulti(false);setShowAll(false);setTool("brush");setIndex(r.slice_index);}
   const message=`第 ${r.slice_index+1} 片，标签 ${r.label_value}。${r.reason}。请检查轮廓。`;
   setNotice(message);return message;
  };
@@ -132,6 +132,7 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished,onVe
   const message=`${outcome}。本轮待查项目已处理完，可展开列表查看暂缓项。`;setNotice(message);return message;
  };
  const openCorrection=async(mode:CorrectionMode, withBox=false)=>{
+  if(showAll)throw new Error("请选择一个要修正的类别。");
   if(!isBiJros||finished||!slice||!classSlice)throw new Error("请先打开可编辑的多类结果。");
   requireSaved();
   setStartWithBox(withBox);setCorrection(mode);
@@ -156,7 +157,7 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished,onVe
    if(found.revision!==classSlice.revision)throw new Error("本片已更新，请重新打开后复核。");
    if(!found.pixels)return "本片未找到满足条件的孤立小块，无需为此修改轮廓。";
    const remove=b64ToBytes(found.remove_mask);undo.current=mask.slice();setIslandDiff(remove);
-   setMask(mask.map((v,i)=>remove[i]?0:v));setShowMulti(false);setShowMask(true);setDirty(true);setTool("pan");setVersion(v=>v+1);
+   setMask(mask.map((v,i)=>remove[i]?0:v));setShowMulti(false);setShowAll(false);setShowMask(true);setDirty(true);setTool("pan");setVersion(v=>v+1);
    const message=`红色标出标签 ${selectedClass} 的 ${found.regions} 个孤立小块，共 ${found.pixels} 像素。每块最多 4 像素，前后两片的邻近位置都没有该标签。检查后可保存或丢弃预览。`;
    setNotice(message);focusImage();return message;
   }
@@ -166,11 +167,11 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished,onVe
   }else if(command==="select_box"){
    if(isBiJros)return openCorrection(usesAtlas?"reshape":"add",true);
    if(!medsam)throw new Error("MedSAM尚未配置，暂时无法自动分割。可以用画笔手动标注。");
-   setAppendBox(false);setShowMulti(false);setTool("box");setBox(null);setShowMask(true);setFlow("box");
+   setAppendBox(false);setShowMulti(false);setShowAll(false);setTool("box");setBox(null);setShowMask(true);setFlow("box");
    const text="已切换到 AI 框选。请在影像上拖框圈住目标，松手后自动分割；不需要再点击执行。";
    setHelp(text);setNotice(text);focusImage();return text;
   }else if(command==="select_brush"||command==="select_eraser"){
-   setShowMulti(false);setTool(command==="select_brush"?"brush":"eraser");setShowMask(true);setFlow("review");
+   setShowMulti(false);setShowAll(false);setTool(command==="select_brush"?"brush":"eraser");setShowMask(true);setFlow("review");
    const text=command==="select_brush"?"已切换画笔，直接在影像上补画轮廓。修改后说‘保存草稿’。":"已切换橡皮，直接擦除多余轮廓。修改后说‘保存草稿’。";
    setHelp(text);setNotice(text);focusImage();return text;
   }else if(command==="save_draft"){
@@ -186,15 +187,16 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished,onVe
  };
  const overlays:Overlay[]=[];
  if(islandDiff&&dirty&&!showMulti)overlays.push({labels:islandDiff,palette:{1:[255,78,68,220]}});
- if(isBiJros&&!showMulti&&classSlice&&showMask&&showOtherLabels)overlays.push({
+ if(isBiJros&&!showMulti&&!showAll&&classSlice&&showMask&&showOtherLabels)overlays.push({
   labels:b64ToBytes(classSlice.labels).map(v=>v===selectedClass?0:v),
   palette:Object.fromEntries(Object.entries(modelColors).map(([value,color])=>[value,[color[0],color[1],color[2],38] as [number,number,number,number]]))
  });
+ if(showAll&&classSlice&&showMask)overlays.push({labels:b64ToBytes(classSlice.labels),palette:modelColors});
  if(showMulti&&rawLabels)overlays.push({labels:b64ToBytes(rawLabels),palette:modelColors});
  if(showReference&&slice?.dataset_gt_mask)overlays.push({labels:b64ToBytes(slice.dataset_gt_mask),palette:{},contour:[{value:1,color:"#f0d38c"}]});
  if(correction&&slice&&classSlice)return <CorrectionStudio datasetId={item.dataset_id} labelId={labelId} value={selectedClass} total={item.n_slices} medsam={medsam&&run.method!=="bi_jros"} initialMode={correction} initialBox={startWithBox} method={run.method} initial={{image:slice,classes:classSlice}}
  previous={lastEdit.current?.index===index&&lastEdit.current.value===selectedClass&&lastEdit.current.revision===classSlice.revision?lastEdit.current.before:undefined}
- onClose={i=>{setCorrection(null);setClassSlice(null);setSlice(null);setMask(null);setQueue(null);setIndex(i);setReload(v=>v+1);setShowMulti(false);setTool("brush");setNotice("已返回工作台，可以继续检查当前类别。");}}/>;
+ onClose={i=>{setCorrection(null);setClassSlice(null);setSlice(null);setMask(null);setQueue(null);setIndex(i);setReload(v=>v+1);setShowMulti(false);setShowAll(false);setTool("brush");setNotice("已返回工作台，可以继续检查当前类别。");}}/>;
  return <div className="guided-editor">
   <div className="editor-heading"><button className="btn" disabled={busy} onClick={()=>void action(async()=>{requireSaved();onBack();})}>← 返回影像列表</button><div><h1>{item.dataset_id==="uploaded_brain"?"上传的脑 MRI":item.dataset_id==="oasis_local"?"OASIS 全脑影像":"海马影像"}</h1><p>{item.display_name??item.id} · {finished?"已完成":"标注中"}</p></div><span className="editor-state">{busy?"处理中":dirty?"本片有未保存的修改":finished?"已完成":savedSlices.length?`已存 ${savedSlices.length} 片`:isBiJros?"已生成全脑候选":"尚未保存人工修改"}</span></div>
   <div className="guide-message" role="status"><span className="assistant-avatar">溯</span><div><strong>标注助手</strong><p>{notice}</p>{finished&&<button className="btn btn-primary" disabled={busy} onClick={reopen}>继续修改 · 从复核版 #{labelId} 建草稿</button>}
@@ -210,28 +212,32 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished,onVe
    <details><summary>查看推荐项与原因</summary>{queue.map(r=><p key={r.slice_index+"-"+r.label_value}>第 {r.slice_index+1} 片 · 标签 {r.label_value} · {r.reason} · {{pending:"未检查",checked:"已检查",needs_review:"待再确认"}[r.status]} {!finished&&<button disabled={busy||!slice} onClick={()=>void action(()=>openItem(r))}>定位</button>}</p>)}</details></>}</section>}
   {isBiJros&&queue&&<ReviewComparison labelId={labelId} index={index} value={selectedClass} total={item.n_slices} onSelect={changeSlice} disabled={busy||dirty||!slice}/>}
   <div className="guided-edit-grid"><section ref={imageStage} className="image-stage"><div className="image-stage-top"><span>{item.plane==="coronal"?"冠状面":"矢状面"} · 第 {index+1} / {item.n_slices} 片</span><button onClick={()=>viewer.current?.fit()}>适应窗口</button></div>
-   <SliceViewer ref={viewer} image={slice} wl={wl} mask={mask} maskVersion={version} showMask={showMask&&!showMulti} editable={!busy&&!finished&&!showMulti} tool={tool} brushSize={brush} box={box} onBoxChange={setBox} onBoxComplete={segment}
+   <LegacyVolumeViewer endpoint={`/api/admin/labels/${labelId}/frames?mode=${isBiJros?(showMulti?"raw":"classes"):"binary"}&include_gt=${showReference}`}
+    plane={item.plane} index={index} onSliceChange={changeSlice} navigationDisabled={busy||dirty||!slice} revision={reload+ (classSlice?.revision??0)}
+    layer={showMask?(isBiJros?"classes":"binary"):"image"} label={isBiJros&&!showMulti&&!showAll?selectedClass:undefined} palette={isBiJros?modelColors:undefined}>
+   <SliceViewer ref={viewer} pixelAspect={slice?slice.spacing_mm[0]/slice.spacing_mm[1]:1} image={slice} wl={wl} mask={mask} maskVersion={version} showMask={showMask&&!showMulti&&!showAll} editable={!busy&&!finished&&!showMulti&&!showAll} tool={tool} brushSize={brush} box={box} onBoxChange={setBox} onBoxComplete={segment}
    onStrokeStart={()=>{setIslandDiff(null);undo.current=mask?.slice()??null;}} onStrokeCancel={()=>{if(undo.current){setMask(undo.current.slice());setVersion(v=>v+1);}}}
-    onStrokeEnd={changed=>{if(changed){if(isBiJros&&classSlice&&mask){const labels=b64ToBytes(classSlice.labels);for(let i=0;i<mask.length;i++)if(labels[i]!==0&&labels[i]!==selectedClass)mask[i]=0;}setFlow("review");setDirty(true);setVersion(v=>v+1);}}} orientation={slice?.orientation} overlays={overlays} className="guided-viewer" maskFill={isBiJros?[255,199,52,Math.round(highlightOpacity*255/100)]:undefined} maskLine={isBiJros?"#fff1a0":undefined} label={showMulti?"Bi-JROS 原始多类预测 · 只读查看":finished?"已确认轮廓":tool==="box"?"拖出矩形框，松手开始AI勾画":"直接在影像上修正轮廓"}/>
+    onStrokeEnd={changed=>{if(changed){if(isBiJros&&classSlice&&mask){const labels=b64ToBytes(classSlice.labels);for(let i=0;i<mask.length;i++)if(labels[i]!==0&&labels[i]!==selectedClass)mask[i]=0;}setFlow("review");setDirty(true);setVersion(v=>v+1);}}} orientation={slice?.orientation} overlays={overlays} className="guided-viewer" maskFill={isBiJros?[255,199,52,Math.round(highlightOpacity*255/100)]:undefined} maskLine={isBiJros?"#fff1a0":undefined} label={showAll?"全部已保存标签 · 只读":showMulti?"Bi-JROS 原始多类预测 · 只读查看":finished?"已确认轮廓":tool==="box"?"拖出矩形框，松手开始AI勾画":"直接在影像上修正轮廓"}/>
+   </LegacyVolumeViewer>
    <div className="slice-navigation"><button disabled={busy||!slice||index===0} onClick={()=>changeSlice(index-1)}>上一片</button><input aria-label="切片位置" type="range" min={0} max={item.n_slices-1} value={index} disabled={busy||!slice} onChange={e=>changeSlice(Number(e.target.value))}/><button disabled={busy||!slice||index===item.n_slices-1} onClick={()=>changeSlice(index+1)}>下一片</button></div><SliceNavigator caseId={item.id} total={item.n_slices} index={index} onSelect={changeSlice} disabled={busy||!slice} saved={savedSlices}/></section>
-   <aside className="editor-tools"><h2>{finished?"结果已保存":"调整轮廓"}</h2>{isBiJros&&<label className="field">修正类别<select aria-label="修正类别" disabled={busy||!classSlice} value={selectedClass} onChange={e=>void action(()=>chooseClass(Number(e.target.value)))}>{Object.keys(modelColors).map(v=><option key={v} value={v}>标签 {v}{run.method==="bi_jros" && item.dataset_id==="oasis_local" && v==="22"?" · 大脑皮层":""}</option>)}</select><span className="small">只修改选中类别，不覆盖其他类别。调整类别交界时，先擦除原类别，再切换类别补画。</span></label>}
-    {isBiJros&&!showMulti&&showMask&&<section className="label-highlight" aria-label="当前标签显示">
+   <aside className="editor-tools"><h2>{finished?"结果已保存":"调整轮廓"}</h2>{isBiJros&&<label className="field">修正类别<select aria-label="修正类别" disabled={busy||dirty||!classSlice} value={showAll?"all":selectedClass} onChange={e=>{const value=e.target.value;void action(async()=>{if(value==="all"){requireSaved();setShowMulti(false);setShowAll(true);setShowMask(true);setTool("pan");}else await chooseClass(Number(value));});}}><option value="all">全部标签（叠加查看）</option>{Object.keys(modelColors).map(v=><option key={v} value={v}>标签 {v}{run.method==="bi_jros" && item.dataset_id==="oasis_local" && v==="22"?" · 大脑皮层":""}</option>)}</select><span className="small">只修改选中类别，不覆盖其他类别。调整类别交界时，先擦除原类别，再切换类别补画。</span></label>}
+    {isBiJros&&!showMulti&&!showAll&&showMask&&<section className="label-highlight" aria-label="当前标签显示">
      <strong><i/>当前标签 {selectedClass}</strong>
      <p>{mask&&!mask.some(Boolean)?"当前切片没有此标签的轮廓。":"金色区域及浅黄色边线表示当前标签。"}</p>
      <label className="field">高亮强度 {highlightOpacity}%<input aria-label="当前标签高亮强度" type="range" min={20} max={90} step={5} value={highlightOpacity} onChange={e=>setHighlightOpacity(Number(e.target.value))}/></label>
      <label className="check"><input type="checkbox" checked={showOtherLabels} onChange={e=>setShowOtherLabels(e.target.checked)}/>显示其他标签（淡色）</label>
     </section>}
-    {!finished&&<><p className="muted small">{isBiJros?"选择类别后，可以补漏标、去多标或重画边界。":run.method==="medsam"?"当前是单目标框选，每片保存一个轮廓。要按类别修改 OASIS，请返回影像列表，选择 Bi-JROS 新建标注。":"用画笔补画，用橡皮去掉多余部分。"}</p>{isBiJros&&<>
+    {!finished&&!showAll&&<><p className="muted small">{isBiJros?"选择类别后，可以补漏标、去多标或重画边界。":run.method==="medsam"?"当前是单目标框选，每片保存一个轮廓。要按类别修改 OASIS，请返回影像列表，选择 Bi-JROS 新建标注。":"用画笔补画，用橡皮去掉多余部分。"}</p>{isBiJros&&<>
      {(usesAtlas?(classSlice?.multiverseg||medsam):item.dataset_id==="oasis_local"&&selectedClass===22)&&<button className="btn btn-primary" disabled={busy||!classSlice} onClick={()=>void action(()=>openCorrection(usesAtlas?"reshape":"add",true))}>{usesAtlas?"AI 框选修正":"框选并复核皮层"}</button>}
-     <div className="drawing-tools">{([["add","少画了一块"],["remove","多画了一块"],["reshape","边界不对"]] as const).map(([mode,title])=><button key={mode} disabled={busy||!classSlice} onClick={()=>void action(()=>openCorrection(mode))}>{title}</button>)}</div></>}<div className="drawing-tools">{([...(medsam&&!isBiJros?[["box","AI 框选"]]:[]),["brush","画笔"],["eraser","橡皮"],["pan","平移"]] as [Tool,string][]).map(([id,name])=><button key={id} disabled={busy} className={tool===id?"selected":""} onClick={()=>{setTool(id);if(id!=="pan")setShowMulti(false);}}>{name}</button>)}</div>
+     <div className="drawing-tools">{([["add","少画了一块"],["remove","多画了一块"],["reshape","边界不对"]] as const).map(([mode,title])=><button key={mode} disabled={busy||!classSlice} onClick={()=>void action(()=>openCorrection(mode))}>{title}</button>)}</div></>}<div className="drawing-tools">{([...(medsam&&!isBiJros?[["box","AI 框选"]]:[]),["brush","画笔"],["eraser","橡皮"],["pan","平移"]] as [Tool,string][]).map(([id,name])=><button key={id} disabled={busy||showAll} className={tool===id?"selected":""} onClick={()=>{setTool(id);if(id!=="pan")setShowMulti(false);setShowAll(false);}}>{name}</button>)}</div>
     {(tool==="brush"||tool==="eraser")&&<label className="field">笔刷大小 · {brush}<input type="range" min={1} max={12} value={brush} onChange={e=>setBrush(Number(e.target.value))}/></label>}<button className="btn" disabled={busy||!undo.current} onClick={()=>{if(undo.current){setIslandDiff(null);const old=mask?.slice()??null;setMask(undo.current.slice());undo.current=old;setVersion(v=>v+1);setDirty(true);}}}>撤销上一步</button></>}
-    <AnnotationAssistant context={{stage:"edit",method:run.method,label_values:run.label_values,finished,selected_class:selectedClass,slice_index:index,dirty,atlas_box:usesAtlas&&Boolean(classSlice?.multiverseg||medsam),review_pending:currentReview?.status==="pending"}} execute={executeTool} disabled={busy||!slice}/>
-    {isBiJros&&<section className="reference-details"><label className="check"><input type="checkbox" checked={showMulti} onChange={e=>{setShowMulti(e.target.checked);if(e.target.checked)setTool("pan");}}/>{usesAtlas?"查看原始参考迁移结果":"查看 Bi-JROS 原始多类预测"}</label><p>原始预测只读。关闭后查看并修正当前类别，下载包含修正后的多类别文件。{run.method==="bi_jros" && item.dataset_id==="oasis_local"?"本地标签 22 对应大脑皮层。":"类别名称以当前数据集定义为准。"}</p>{showMulti&&<div className="model-legend">{Object.entries(modelColors).map(([id,c])=><span key={id}><i style={{background:`rgb(${c[0]},${c[1]},${c[2]})`}}/>标签 {id}</span>)}</div>}{!usesAtlas&&<button className="btn" disabled={busy} onClick={()=>void action(async()=>{setModelMetrics(await api.get(`/api/admin/labels/${labelId}/bi-jros/evaluation`));})}>评估原始多类预测</button>}{modelMetrics&&<div data-testid="bijros-metrics"><p>13类平均 Dice：{modelMetrics.macro_dice.toFixed(4)}</p><p>{modelMetrics.note}</p><details><summary>各标签 Dice</summary>{Object.entries(modelMetrics.per_class_dice).map(([id,d])=><p key={id}>标签 {id}：{d?.toFixed(4)??"双方缺失"}</p>)}</details></div>}</section>}
+    <AnnotationAssistant context={{stage:"edit",method:run.method,label_values:run.label_values,finished,selected_class:selectedClass,slice_index:index,dirty,atlas_box:usesAtlas&&Boolean(classSlice?.multiverseg||medsam),review_pending:currentReview?.status==="pending"}} execute={executeTool} disabled={busy||!slice||showAll}/>
+    {isBiJros&&<section className="reference-details"><label className="check"><input type="checkbox" checked={showMulti} onChange={e=>{setShowAll(false);setShowMulti(e.target.checked);if(e.target.checked)setTool("pan");}}/>{usesAtlas?"查看原始参考迁移结果":"查看 Bi-JROS 原始多类预测"}</label><p>原始预测只读。关闭后查看并修正当前类别，下载包含修正后的多类别文件。{run.method==="bi_jros" && item.dataset_id==="oasis_local"?"本地标签 22 对应大脑皮层。":"类别名称以当前数据集定义为准。"}</p>{(showAll||showMulti)&&<div className="model-legend">{Object.entries(modelColors).map(([id,c])=><span key={id}><i style={{background:`rgb(${c[0]},${c[1]},${c[2]})`}}/>标签 {id}</span>)}</div>}{!usesAtlas&&<button className="btn" disabled={busy} onClick={()=>void action(async()=>{setModelMetrics(await api.get(`/api/admin/labels/${labelId}/bi-jros/evaluation`));})}>评估原始多类预测</button>}{modelMetrics&&<div data-testid="bijros-metrics"><p>13类平均 Dice：{modelMetrics.macro_dice.toFixed(4)}</p><p>{modelMetrics.note}</p><details><summary>各标签 Dice</summary>{Object.entries(modelMetrics.per_class_dice).map(([id,d])=><p key={id}>标签 {id}：{d?.toFixed(4)??"双方缺失"}</p>)}</details></div>}</section>}
     <details className="reference-details"><summary>影像显示 · 窗宽窗位与缩放</summary><label className="field">窗宽 {wl.window.toFixed(0)}<input aria-label="窗宽" type="range" min={1} max={Math.max(2,(slice?.vmax??1000)-(slice?.vmin??0))} value={wl.window} onChange={e=>setDisplayWL({...wl,window:Number(e.target.value)})}/></label><label className="field">窗位 {wl.level.toFixed(0)}<input aria-label="窗位" type="range" min={slice?.vmin??0} max={slice?.vmax??1000} value={wl.level} onChange={e=>setDisplayWL({...wl,level:Number(e.target.value)})}/></label><button className="btn" onClick={()=>setDisplayWL(null)}>重置窗宽窗位</button><button className="btn" onClick={()=>viewer.current?.zoomBy(1.25)}>放大</button><button className="btn" onClick={()=>viewer.current?.zoomBy(.8)}>缩小</button></details>
     <label className="check"><input type="checkbox" checked={showMask} onChange={e=>setShowMask(e.target.checked)}/>显示我的轮廓</label>
 
     {!usesAtlas&&<details className="reference-details"><summary>需要对照时再打开</summary><button className="btn" disabled={busy} onClick={toggleReference}>{showReference?"隐藏数据集参考":"查看数据集参考"}</button><p className="small muted">{item.reference_note}</p></details>}
-    <div className="editor-footer-actions">{finished?<button className="btn btn-primary" disabled={busy} onClick={download}>下载标注文件</button>:<><button ref={finishButton} className="btn btn-primary" disabled={busy||!slice} onClick={finish}>完成这次标注</button></>}<p className="small muted">{run.method==="medsam"?"只保存已处理切片。未处理区域不代表正常或无病变。":isBiJros?"逐类修正会单独保存；原始预测仍保留。未修改切片仍是模型候选，需要人工检查。":"请检查轮廓再完成。参考迁移结果可能不准确。"}</p></div>
+    <div className="editor-footer-actions">{finished?<button className="btn btn-primary" disabled={busy} onClick={download}>下载标注文件</button>:<><button ref={finishButton} className="btn btn-primary" disabled={busy||!slice||showAll} onClick={finish}>完成这次标注</button></>}<p className="small muted">{run.method==="medsam"?"只保存已处理切片。未处理区域不代表正常或无病变。":isBiJros?"逐类修正会单独保存；原始预测仍保留。未修改切片仍是模型候选，需要人工检查。":"请检查轮廓再完成。参考迁移结果可能不准确。"}</p></div>
     <details className="reference-details"><summary>本次使用了什么</summary><p className="small">{usesAtlas?`Bi-JROS 配准解码器 · 单参考 ${run.reference_name} · 最近邻迁移原始标签编号。`:isBiJros?"此历史初稿来自 Bi-JROS 分割解码器，可逐类查看与编辑。":run.method==="medsam"?"MedSAM ViT-B · 本机GPU推理 · 用户框提示":"灰度/HOG相似检索与标签迁移"}</p><p className="small muted">Bi-JROS为实验性接入，权重训练数据范围待核实。本工作台不提供诊断。</p></details>
    </aside></div>
  </div>;

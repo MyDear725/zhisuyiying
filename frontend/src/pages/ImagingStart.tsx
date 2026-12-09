@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AiScanIcon, ArrowRight01Icon, PencilEdit02Icon, Upload03Icon } from "@hugeicons/core-free-icons";
 import { api, newRequestId } from "../lib/api";
 import { base, message, methodTitle, planes, type Catalog, type ImagingCase, type ImagingRun,
   type ImagingTask, type Method, type SliceKey } from "../lib/imaging";
 import { ImagingFrame, useFrame } from "../components/ImagingFrame";
+import { PrivateImport } from "../components/PrivateImport";
+import type { VolumePlane } from "../components/VolumeViewer";
+import { archiveUrl, importUrl } from "../lib/privateDatasets";
 
 export type OpenVersion = (run: ImagingRun, location?: SliceKey)=>void;
 
@@ -21,6 +24,8 @@ function MethodPicker({task,item,importing,onBusy,onOpen}:MethodPickerProps) {
   const [methods,setMethods]=useState<Method[]|null>(null);
   const [methodId,setMethodId]=useState("");
   const [location,setLocation]=useState<SliceKey>({plane:task.plane || "axial",label_value:Number(Object.keys(task.labels).find(k=>Number(k)>0))});
+  const [planeIndices,setPlaneIndices]=useState<Partial<Record<VolumePlane,number>>>({});
+  const onBrowse=useCallback((plane:VolumePlane,index:number)=>setPlaneIndices(prev=>prev[plane]===index?prev:{...prev,[plane]:index}),[]);
   const [reload,setReload]=useState(0);
   const [busy,setBusy]=useState(false);
   const [loadError,setLoadError]=useState("");
@@ -38,7 +43,7 @@ function MethodPicker({task,item,importing,onBusy,onOpen}:MethodPickerProps) {
   const pending=useRef<{methodId:string;requestId:string;runId?:string}|null>(null);
   const manualRequest=useRef("");
   const query={task_id:task.task_id,case_id:item.case_id,...location};
-  const {frame,error:frameError}=useFrame(query,reload);
+  const {shown,error:frameError}=useFrame(query,reload,planeIndices);
   const selected=methods?.find(m=>m.method_id===methodId);
   useEffect(()=>{
     active.current=true;
@@ -49,7 +54,8 @@ function MethodPicker({task,item,importing,onBusy,onOpen}:MethodPickerProps) {
         if(abort.signal.aborted)return;
         const choices=registered.filter(isWholeVolume);
         setMethods(choices);
-        const first=choices.find(m=>m.available&&m.family==="supervised") ?? choices.find(m=>m.available);
+        const first=choices.find(m=>m.available && m.method_id==="ours_medsam2_bijros") ??
+          choices.find(m=>m.available && m.family==="supervised") ?? choices.find(m=>m.available);
         setMethodId(current=>choices.some(m=>m.method_id===current&&m.available)?current:first?.method_id ?? "");
       }).catch(e=>{if(!abort.signal.aborted)setLoadError(message(e));});
     return ()=>{active.current=false;abort.abort();};
@@ -105,8 +111,9 @@ function MethodPicker({task,item,importing,onBusy,onOpen}:MethodPickerProps) {
     <div className="imaging-preview"><div className="imaging-preview-heading"><h2>原始影像</h2>
       <label className="preview-plane">预览切面<select aria-label="预览切面" value={location.plane} onChange={e=>setLocation({...location,plane:e.target.value,slice_index:undefined})}>
         {Object.entries(planes).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label></div>
-      {frame ? <ImagingFrame query={query} frame={frame} tool="pan" disabled
-      onSlice={i=>setLocation({...location,slice_index:i})}/> : <div className="imaging-placeholder" role="status">{frameError || "正在读取原始影像…"}</div>}
+      {shown?.planes ? <ImagingFrame nativeFrames={shown.planes} query={shown.query} frame={shown.frame} tool="pan" disabled navLocked={location.plane!==shown.query.plane} requestedIndex={location.plane===shown.query.plane ? location.slice_index : undefined}
+      indices={planeIndices} onBrowse={onBrowse} onSlice={i=>setLocation({...location,slice_index:i})}
+      onPlane={(plane,index)=>setLocation({...location,plane,slice_index:index})}/> : <div className="imaging-placeholder" role="status">{frameError || "正在读取原始影像…"}</div>}
       {frameError && <button className="btn" onClick={()=>setReload(v=>v+1)}>重新读取影像</button>}</div>
     <section className="editor-tools imaging-methods"><h2>开始标注</h2>
       <div className="imaging-entry-actions">
@@ -134,14 +141,23 @@ function MethodPicker({task,item,importing,onBusy,onOpen}:MethodPickerProps) {
     </section></div>;
 }
 
-export default function ImagingStart({catalog,requested,onOpen,onCatalog}:{catalog:Catalog;requested:string|null;onOpen:OpenVersion;onCatalog:(v:Catalog)=>void}) {
+interface StartProps { catalog:Catalog; requested:string|null; onOpen:OpenVersion; onCatalog:(v:Catalog)=>void }
+
+export default function ImagingStart(props:StartProps) {
+  const [params]=useSearchParams();
+  if (params.get("import")==="private")
+    return <PrivateImport key={props.requested} initial={props.requested} onCatalog={props.onCatalog}/>;
+  return <StartWorkspace key={props.requested+"/"+params.get("case")} {...props} requestedCase={params.get("case")}/>;
+}
+
+function StartWorkspace({catalog,requested,onOpen,onCatalog,requestedCase}:StartProps & {requestedCase:string|null}) {
   const withCases=catalog.tasks.filter(t=>catalog.cases.some(c=>c.task_id===t.task_id));
   const first=(requested && catalog.tasks.find(t=>t.task_id===requested||t.dataset_id===requested||t.compatible_datasets?.includes(requested))) ||
     withCases.find(t=>t.task_id==="oasis_local") || withCases[0] || catalog.tasks[0];
   const [taskId,setTaskId]=useState(first?.task_id ?? "");
   const task=catalog.tasks.find(t=>t.task_id===taskId);
   const cases=catalog.cases.filter(c=>c.task_id===taskId);
-  const [caseId,setCaseId]=useState("");
+  const [caseId,setCaseId]=useState(requestedCase || "");
   const item=cases.find(c=>c.case_id===caseId) ?? cases[0];
   const [file,setFile]=useState<File|null>(null);
   const [busy,setBusy]=useState(false);
@@ -163,13 +179,15 @@ export default function ImagingStart({catalog,requested,onOpen,onCatalog}:{catal
   }
   return <div className="page guided-page imaging-page"><header className="guided-heading imaging-title"><div>
     <h1>影像标注工作台</h1><p>选择病例，从空白勾画或生成整例初稿。</p></div>
-    <Link className="btn" to="/annotation?tab=records">我的标注 <HugeiconsIcon icon={ArrowRight01Icon} size={16} aria-hidden/></Link></header>
+    <div className="imaging-actions"><Link className="btn" to={importUrl(task?.private ? taskId : undefined)}>导入数据集</Link>
+    <Link className="btn" to="/annotation?tab=records">我的标注 <HugeiconsIcon icon={ArrowRight01Icon} size={16} aria-hidden/></Link></div></header>
     <section className="panel imaging-setup"><div className="imaging-fields">
       <label className="field">标注任务<select aria-label="标注任务" disabled={locked} value={taskId} onChange={e=>{setTaskId(e.target.value);setCaseId("");setFile(null);setFileKey(v=>v+1);setError("");}}>
         {catalog.tasks.map(t=><option value={t.task_id} key={t.task_id}>{t.name} · {t.modality}</option>)}</select></label>
       <label className="field">选择病例<select aria-label="选择病例" disabled={locked||!cases.length} value={item?.case_id ?? ""} onChange={e=>setCaseId(e.target.value)}>
         {!cases.length && <option value="">尚无病例</option>}{cases.map(c=><option key={c.case_id} value={c.case_id}>{c.name || c.case_id}</option>)}</select></label></div>
-      {task && <details className="imaging-import" open={!cases.length || undefined}><summary><HugeiconsIcon icon={Upload03Icon} size={16} aria-hidden/> 导入目标影像</summary><div className="imaging-actions">
+      {task?.private && <Link className="btn" to={archiveUrl(taskId)}>查看样本进度</Link>}
+      {task && !task.private && <details className="imaging-import" open={!cases.length || undefined}><summary><HugeiconsIcon icon={Upload03Icon} size={16} aria-hidden/> 导入目标影像</summary><div className="imaging-actions">
         <label>目标 CT / MRI <input key={fileKey} type="file" disabled={locked} accept=".nii,.nii.gz" onChange={e=>setFile(e.target.files?.[0] ?? null)}/></label>
         <button className="btn" disabled={locked||!file} onClick={importTarget}>{busy?"正在导入…":"导入影像"}</button></div></details>}
       {error && <p role="alert" className="guide-error">{error}</p>}

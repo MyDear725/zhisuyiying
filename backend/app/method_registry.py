@@ -3,9 +3,9 @@ import json
 from functools import lru_cache
 from time import perf_counter
 
-from . import store, target_volume
+from . import private_datasets, store, target_volume
 from .config import PROJECT_ROOT
-from .segmentation_methods import lung_threshold, pretrained, seeded
+from .segmentation_methods import lung_threshold, ours_medsam2, pretrained, seeded
 from .services import ServiceError
 
 CATALOG = PROJECT_ROOT / "config" / "datasets" / "review_tasks" / "catalog.json"
@@ -17,6 +17,7 @@ NAMES = {"nnunet_v2_oasis":"nnU-Net v2 · OASIS 脑 MRI 13 类", "nnunet_v2_hear
          "nnunet_v1_hippocampus":"nnU-Net 海马亚区 MRI", "totalsegmentator_ct":"TotalSegmentator 腹部 CT",
          "totalsegmentator_mri":"TotalSegmentator 腹部 MRI",
          lung_threshold.METHOD:"传统肺野分割（HU 阈值与三维连通域）",
+         ours_medsam2.METHOD:ours_medsam2.NAME,
          "monai_spleen_ct":"MONAI 3D U-Net · 脾脏 CT"}
 
 
@@ -25,26 +26,28 @@ def _catalog():
     return {task["task_id"]:task for task in json.loads(CATALOG.read_text(encoding="utf-8"))}
 
 
-def tasks():
-    return list(_catalog().values())
+def tasks(conn=None):
+    return list(_catalog().values()) + (private_datasets.tasks(conn) if conn is not None else [])
 
 
-def _task(task_id):
-    try:
-        return _catalog()[task_id]
-    except KeyError:
-        raise ServiceError(422,"未知的分割任务") from None
+def task_for(task_id, conn=None):
+    found = _catalog().get(task_id)
+    if found is None and conn is not None:
+        found = private_datasets.find_task(conn, task_id)
+    if found is None:
+        raise ServiceError(422,"未知的分割任务")
+    return found
 
 
 def import_target(file,task_id,conn,settings):
-    task = _task(task_id)
+    task = task_for(task_id)
     meta = target_volume.register(file,task,conn,settings)
     return {**meta,"available_tasks":[t["task_id"] for t in tasks() if task_id in t["compatible_datasets"]],
             "labels":task["labels"],"protocol":task["protocol"],"label_schema_id":task["label_schema_id"]}
 
 
 def _context(case_id,task_id,conn):
-    task = _task(task_id)
+    task = task_for(task_id, conn)
     row = conn.execute("SELECT dataset_id,modality FROM cases WHERE case_id=?",(case_id,)).fetchone()
     if row is None:
         raise ServiceError(404,"病例不存在")
@@ -55,7 +58,15 @@ def _context(case_id,task_id,conn):
     return case,task
 
 
-def _card(method,case,task):
+def _card(method,case,task,settings=None):
+    if method == ours_medsam2.METHOD:
+        reason = ours_medsam2.availability(case,settings)
+        ids = list(range(1,27))
+        return {"method_id":method,"name":NAMES[method],"available":reason is None,"reason":reason or "",
+                "family":"few_shot","modality":"MRI","target_ids":ids,"label_schema_id":task["label_schema_id"],
+                "spatial_preprocessing":"原始 T1 → RAS 128³ → 年龄组分割 → 最近邻恢复原始网格",
+                "coverage":{"scope":"volume","target_ids":ids},"prompt_requirements":[],"optional_prompts":[],
+                "editable_tools":["box","brush"],"missing_target_ids":[]}
     if method == lung_threshold.METHOD:
         reason = lung_threshold.availability(case)
         return {"method_id":method,"name":NAMES[method],"available":reason is None,"reason":reason or "",
@@ -82,14 +93,14 @@ def _card(method,case,task):
 
 def list_methods(case_id,task_id,conn,settings):
     case,task = _context(case_id,task_id,conn)
-    return [_card(method,case,task) for method in task["methods"]]
+    return [_card(method,case,task,settings) for method in task["methods"]]
 
 
 def run_method(case_id,task_id,method_id,prompt,conn,settings):
     case,task = _context(case_id,task_id,conn)
     if method_id not in task["methods"]:
         raise ServiceError(422,"所选方法不适用于本任务")
-    card = _card(method_id,case,task)
+    card = _card(method_id,case,task,settings)
     if not card["available"]:
         raise ServiceError(409,card["reason"])
     start = perf_counter()
@@ -100,6 +111,8 @@ def run_method(case_id,task_id,method_id,prompt,conn,settings):
     else:
         if method_id == lung_threshold.METHOD:
             volume,metadata = lung_threshold.predict(case)
+        elif method_id == ours_medsam2.METHOD:
+            volume,metadata = ours_medsam2.predict(case,settings)
         else:
             volume,metadata = pretrained.predict(case,task,method_id)
         result = {"volume":volume,"metadata":metadata,"coverage":{"scope":"volume","plane":task["plane"],

@@ -1,5 +1,6 @@
 import { api, ApiError, type Orientation } from "./api";
 import { b64ToBytes, bytesToB64 } from "./mask";
+import { unpackLabelLayers } from "./volumeLabels";
 
 export type Box = [number, number, number, number];
 export type Point = [number, number];
@@ -7,12 +8,12 @@ export type Intent = "add" | "remove" | "reshape";
 export type Version = string | number;
 export interface ImagingTask {
   task_id: string; name: string; modality: string; labels: Record<string, string>; plane: string;
-  coverage?: unknown; protocol?: string; dataset_id?: string; compatible_datasets?: string[]; reference_scope?: string;
+  coverage?: unknown; protocol?: string; dataset_id?: string; compatible_datasets?: string[]; reference_scope?: string; private?: boolean;
 }
-export interface ImagingCase { case_id: string; task_id: string; name: string }
+export interface ImagingCase { case_id: string; task_id: string; name: string; dataset_id?: string }
 export interface ImagingRun {
   run_id: string; case_id: string; task_id: string; method_id: string; label_version_id: Version;
-  metadata?:{run_mode?:string; elapsed_seconds?:number; geometry?:{orig_shape?:number[]; shape?:number[]; spacing_mm?:number[]}; weights_source?:string; checkpoint_sha256?:string};
+  metadata?:{age_months?:number; age_group?:string; training_overlap?:string; run_mode?:string; elapsed_seconds?:number; geometry?:{orig_shape?:number[]; shape?:number[]; spacing_mm?:number[]}; weights_source?:string; checkpoint_sha256?:string};
   completed?: boolean; status?: string; error?: string; reason?:string; detail?:string; plane?:string; resume_slice?: number; resume_class?: number; resume_plane?: string;
 }
 export interface Catalog { tasks: ImagingTask[]; cases: ImagingCase[]; runs: ImagingRun[] }
@@ -21,12 +22,14 @@ export interface Method {
   prompt_requirements?: string[]; coverage?: {scope:string}; target_ids?: number[]; missing_target_ids?: number[];
 }
 export interface SliceKey { plane: string; slice_index?: number; label_value: number }
-export interface FrameQuery extends SliceKey { case_id: string; task_id: string; label_version_id?: Version }
+export interface FrameQuery extends SliceKey { case_id: string; task_id: string; label_version_id?: Version; include_labels?:boolean; display_only?:boolean; view_revision?:number }
 interface SliceContext {
   task_name:string; modality:string; plane:string; slice_number:number; slice_count:number;
   label_value:number; target_name:string|null; name_source:"task_catalog"|"local_training_dictionary"|"unmapped";
 }
 export interface Frame {
+  private_case?: boolean;
+  label_layers?: Record<string,string>;
   last_review_box?:Box|null;
   width: number; height: number; total: number; slice_index: number; image: string; mask?: string;
   initial_mask?: string; protected_mask?: string; revision: number; plane: string; completed?: boolean;
@@ -53,6 +56,7 @@ export interface Score {
 
 export const base = "/api/admin";
 const methodNames:Record<string,string>={
+  ours_medsam2_bijros:"Ours · MedSAM2-BiJROS 儿童脑分割",
   manual_drawing:"手动勾画",bi_jros_direct:"Bi-JROS 全脑直接分割",bi_jros_native_scores:"Bi-JROS · 原图网格判类",
   brbs_direct:"BRBS 全脑直接分割",nnunet_v2_oasis:"nnU-Net v2 · OASIS 脑 MRI",
   nnunet_v2_heart:"nnU-Net v2 左心房 MRI",nnunet_v2_lung:"nnU-Net v2 原发肺肿瘤 CT",nnunet_v2_hippocampus:"nnU-Net v2 海马亚区 MRI",
@@ -81,6 +85,7 @@ export async function fetchFrame(query: FrameQuery, signal?: AbortSignal) {
   };
   return {
     ...frame,
+    layers: unpackLabelLayers(frame.label_layers, size),
     gray: { case_id: query.case_id, width: frame.width, height: frame.height, data: pixels(frame.image) },
     saved: frame.mask ? pixels(frame.mask) : new Uint8Array(size),
     initial: frame.initial_mask ? pixels(frame.initial_mask) : null,

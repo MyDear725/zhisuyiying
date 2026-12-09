@@ -35,7 +35,7 @@ def test_import_run_edit_score_reopen_on_fresh_database(monkeypatch, tmp_path):
     task = "msd_task02_heart"
     params = {"case_id": case, "task_id": task}
     catalog = api.get(base + "/imaging/tasks").json()
-    assert {"case_id": case, "task_id": task, "name": "demo.nii.gz"} in catalog["cases"]
+    assert {"case_id": case, "task_id": task, "dataset_id": task, "name": "demo.nii.gz"} in catalog["cases"]
     prompt = {
         "plane": "axial",
         "slice_index": 3,
@@ -134,6 +134,12 @@ def test_import_run_edit_score_reopen_on_fresh_database(monkeypatch, tmp_path):
     body = selection | {"request_id": "accept", "mask_digest": scored["mask_digest"]}
     saved = api.post(base + "/corrections/accept", json=body).json()
     assert saved["revision"] == 1 and api.post(base + "/corrections/accept", json=body).json() == saved
+    view = args | {"plane": "axial", "slice_index": 3, "display_only": True, "include_labels": True}
+    snapshot = api.get(base + "/imaging/frame", params=view | {"view_revision": 0}).json()
+    latest = api.get(base + "/imaging/frame", params=view).json()
+    assert snapshot["revision"] == 0 and snapshot["mask"] == frame["mask"]
+    assert latest["revision"] == 1 and latest["mask"] != snapshot["mask"]
+    assert snapshot["label_layers"] != latest["label_layers"]
     history_path = base + f"/imaging/versions/{vid}/history"
     source = api.get(history_path).json()["history"][0]
     assert source["propagatable"] and source["box"] == prompt["box"] and source["intent"] == "remove"

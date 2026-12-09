@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { SliceViewer, type SliceViewerHandle, type Tool } from "../components/SliceViewer";
+import LegacyVolumeViewer from "../components/LegacyVolumeViewer";
 import { StaticSlice } from "../components/StaticSlice";
 import { ErrorBox, HINT_ZH, Loading, ModeTag, fmtTime, axisOf } from "../components/common";
 import { api, type AttemptState, type ExerciseDetail, type HintResponse, type SlicePayload } from "../lib/api";
@@ -199,13 +200,11 @@ export default function Workbench() {
     return () => window.removeEventListener("keydown", k);
   });
 
+  const navigationDisabled = actionBusy || submitting || confirm !== null || save === "saving";
   const goSlice = (i: number) => {
-    if (!ex) return;
+    if (!ex || navigationDisabled || strokeSnapshot.current) return;
     const n = Math.max(0, Math.min(ex.n_slices - 1, i));
-    if (n !== sliceIdx) {
-      strokeSnapshot.current = null;
-      setSliceIdx(n);
-    }
+    if (n !== sliceIdx) setSliceIdx(n);
   };
 
   // ---------------------------------------------------------------- 提示
@@ -284,6 +283,8 @@ export default function Workbench() {
       <div className="wb-grid">
         <section className="wb-main">
           <div className="current-badge">当前练习 · {ex.case_id} · {ex.plane_zh} 第 {sliceIdx + 1}/{ex.n_slices} 张（{ax} = {sliceIdx}）{isTarget ? " · ★ 目标切片" : " · 仅供观察"}</div>
+          <LegacyVolumeViewer endpoint={`/api/exercises/${ex.id}/frames`} plane={ex.plane} index={sliceIdx}
+            onSliceChange={goSlice} navigationDisabled={navigationDisabled} practiceMasks={showMask?masks.current:undefined} revision={ver}>
           <SliceViewer
             ref={viewer}
             image={image && image.slice_index === sliceIdx ? image : null}
@@ -294,6 +295,7 @@ export default function Workbench() {
             editable={isTarget}
             tool={tool}
             brushSize={brush}
+            pixelAspect={image ? image.spacing_mm[0]/image.spacing_mm[1] : 1}
             orientation={ex.orientation}
             onStrokeStart={onStrokeStart}
             onStrokeEnd={onStrokeEnd}
@@ -301,16 +303,17 @@ export default function Workbench() {
             onBlockedDraw={() => setNotice("当前切片不是目标切片，仅供观察。请切换到带 ★ 的目标切片勾画。")}
             className="wb-viewer"
           />
+          </LegacyVolumeViewer>
           <div className="slice-nav">
-            <button className="btn btn-icon" onClick={() => goSlice(sliceIdx - 1)} aria-label="上一张切片" disabled={sliceIdx === 0}>‹</button>
-            <input type="range" min={0} max={ex.n_slices - 1} value={sliceIdx} onChange={(e) => goSlice(Number(e.target.value))} aria-label="切片位置" />
-            <button className="btn btn-icon" onClick={() => goSlice(sliceIdx + 1)} aria-label="下一张切片" disabled={sliceIdx === ex.n_slices - 1}>›</button>
+            <button className="btn btn-icon" onClick={() => goSlice(sliceIdx - 1)} aria-label="上一张切片" disabled={navigationDisabled || sliceIdx === 0}>‹</button>
+            <input type="range" min={0} max={ex.n_slices - 1} value={sliceIdx} disabled={navigationDisabled} onChange={(e) => goSlice(Number(e.target.value))} aria-label="切片位置" />
+            <button className="btn btn-icon" onClick={() => goSlice(sliceIdx + 1)} aria-label="下一张切片" disabled={navigationDisabled || sliceIdx === ex.n_slices - 1}>›</button>
           </div>
           <div className="target-chips">
             {ex.target_slices.map((t) => {
               const n = countOnes(masks.current.get(t)!);
               return (
-                <button key={t} className={`chip ${t === sliceIdx ? "chip-active" : ""}`} onClick={() => goSlice(t)} data-testid={`target-${t}`}>
+                <button key={t} className={`chip ${t === sliceIdx ? "chip-active" : ""}`} disabled={navigationDisabled} onClick={() => goSlice(t)} data-testid={`target-${t}`}>
                   ★ {ax}={t} {n > 0 ? <span className="chip-done">已画 {n}px</span> : <span className="chip-todo">未画</span>}
                 </button>
               );
@@ -412,6 +415,7 @@ export default function Workbench() {
                           />
                         )}
                         <div className="ref-meta">
+                          <Link to={`/reference/${encodeURIComponent(r.case_id)}?slice=${r.slice_index}`}>打开三视图</Link>
                           <span>#{r.rank} 参考 {r.case_id} · {ax}={r.slice_index}</span>
                           <span title={hint.method?.score_note}>余弦相似度 {r.cosine.toFixed(3)}</span>
                           <div className="simbar" aria-hidden><div style={{ width: `${Math.max(0, (r.relative_to_top1 ?? 0)) * 100}%` }} /></div>

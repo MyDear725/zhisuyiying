@@ -36,6 +36,9 @@ def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
 
 def migrate(conn: sqlite3.Connection) -> None:
     """幂等迁移：为旧版数据库补充多数据集字段（已有记录归入默认数据集）。"""
+    private_columns = _columns(conn, "imaging_private_datasets")
+    if private_columns and "region" not in private_columns:
+        conn.execute("ALTER TABLE imaging_private_datasets ADD COLUMN region TEXT")
     for table in ("cases", "import_runs"):
         if "dataset_id" not in _columns(conn, table):
             conn.execute(f"ALTER TABLE {table} ADD COLUMN dataset_id TEXT NOT NULL DEFAULT 'msd_task04_hippocampus'")

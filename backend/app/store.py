@@ -136,7 +136,7 @@ def _image_only(path, mtime):
     return CaseVolume(meta["case_id"], image, None, meta)
 
 
-def load_image_case(case_id: str) -> CaseVolume:
+def load_image_case(case_id: str, cases_dir: Path | None = None) -> CaseVolume:
     """Load only image and geometry members; labels stay outside inference and review."""
-    path = resolve_case_path(case_id)
+    path = case_path(case_id, cases_dir) if cases_dir is not None else resolve_case_path(case_id)
     return _image_only(str(path), path.stat().st_mtime_ns)

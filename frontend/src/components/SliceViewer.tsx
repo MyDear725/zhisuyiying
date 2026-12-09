@@ -1,7 +1,8 @@
 // 交互式切片查看/勾画组件
 // view.scale 是每列占用的 CSS 像素。每行占用 scale × (行间距/列间距)。
 // 影像、叠加和指针命中都使用原生体素坐标。
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { LinkedSliceContext } from "../lib/linkedSlices";
 import type { Orientation } from "../lib/api";
 import { fillContour, paintDisk, paintLine } from "../lib/mask";
 import { COLORS, grayCanvas, labelCanvas, strokeContour, type GrayImage, type RGBA, type WindowLevel } from "../lib/render";
@@ -16,6 +17,7 @@ export interface Overlay {
 
 export interface SliceViewerHandle {
   fit: () => void;
+  actualSize: () => void;
   zoomBy: (f: number) => void;
 }
 
@@ -37,6 +39,8 @@ interface Props {
   onStrokeStart?: () => void;       // 笔画开始前（用于保存撤销快照）
   onStrokeEnd?: (changed: boolean) => void;
   onStrokeCancel?: () => void;      // 双指手势打断笔画时回滚
+  onSliceStep?: (step:number) => void;
+  canvasTestId?: string;
   onBlockedDraw?: () => void;       // 不可编辑时尝试绘制
   className?: string;
   box?: number[] | null;
@@ -65,82 +69,89 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
   const cssSize = useRef({ w: 0, h: 0 });
   const raf = useRef(0);
   const contour=useRef<{x:number;y:number}[]>([]);
+  const linked=useContext(LinkedSliceContext);
+  const linkedRef=useRef(linked);
+  linkedRef.current=linked;
   const propsRef = useRef(props);
   propsRef.current = props;
 
   // ---------------------------------------------------------------- 绘制
-  const draw = useCallback(() => {
+  const paint = useCallback(() => {
     const cv0 = canvasRef.current, img0 = propsRef.current.image;
     if (cv0 && img0) cv0.dataset.view = JSON.stringify({ ...view.current, scaleY:view.current.scale*(propsRef.current.pixelAspect ?? 1), w: img0.width, h: img0.height });
-    cancelAnimationFrame(raf.current);
-    raf.current = requestAnimationFrame(() => {
-      const cv = canvasRef.current;
-      const p = propsRef.current;
-      if (!cv) return;
-      const ctx = cv.getContext("2d")!;
-      const dpr = window.devicePixelRatio || 1;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = "#000";
-      ctx.fillRect(0, 0, cv.width, cv.height);
-      if (!p.image || !imgCanvas.current) return;
-      const w = p.image.width, h = p.image.height;
-      const aspect=p.pixelAspect ?? 1;
-      let { scale, ox, oy } = view.current;
-      const bounds = cssSize.current;
-      // A retained pan can place an entire image outside the viewer.
-      if (bounds.w && bounds.h && (ox >= bounds.w || oy >= bounds.h || ox + w * scale <= 0 || oy + h * scale * aspect <= 0)) {
-        view.current = fitView(bounds.w,bounds.h,w,h,aspect);
-        ({scale,ox,oy}=view.current);
-        fitted.current = true;
-        cv.dataset.view = JSON.stringify({ ...view.current, scaleY:scale*aspect, w, h });
+    const cv = canvasRef.current;
+    const p = propsRef.current;
+    if (!cv) return;
+    const ctx = cv.getContext("2d")!;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    if (!p.image || !imgCanvas.current) return;
+    const w = p.image.width, h = p.image.height;
+    const aspect=p.pixelAspect ?? 1;
+    let { scale, ox, oy } = view.current;
+    const bounds = cssSize.current;
+    // A retained pan can place an entire image outside the viewer.
+    if (bounds.w && bounds.h && (ox >= bounds.w || oy >= bounds.h || ox + w * scale <= 0 || oy + h * scale * aspect <= 0)) {
+      view.current = fitView(bounds.w,bounds.h,w,h,aspect);
+      ({scale,ox,oy}=view.current);
+      fitted.current = true;
+      cv.dataset.view = JSON.stringify({ ...view.current, scaleY:scale*aspect, w, h });
+    }
+    const scaleY=scale*aspect;
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scaleY, dpr * ox, dpr * oy);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(imgCanvas.current, 0, 0);
+    const lw = 1.6 / Math.max(scale,scaleY);
+    const drawMask = () => {
+      if (p.mask && p.showMask && p.mask.length === w * h) {
+        ctx.drawImage(labelCanvas(p.mask, w, h, { 1: p.maskFill ?? COLORS.student }), 0, 0);
+        strokeContour(ctx, p.mask, w, h, p.maskLine ?? COLORS.studentLine, lw);
       }
-      const scaleY=scale*aspect;
-      ctx.setTransform(dpr * scale, 0, 0, dpr * scaleY, dpr * ox, dpr * oy);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(imgCanvas.current, 0, 0);
-      const lw = 1.6 / Math.max(scale,scaleY);
-      const drawMask = () => {
-        if (p.mask && p.showMask && p.mask.length === w * h) {
-          ctx.drawImage(labelCanvas(p.mask, w, h, { 1: p.maskFill ?? COLORS.student }), 0, 0);
-          strokeContour(ctx, p.mask, w, h, p.maskLine ?? COLORS.studentLine, lw);
-        }
-      };
-      if (p.maskUnderOverlays) drawMask();
-      for (const o of p.overlays ?? []) {
-        ctx.drawImage(labelCanvas(o.labels, w, h, o.palette), 0, 0);
-        for (const c of o.contour ?? []) {
-          const bin = new Uint8Array(o.labels.length);
-          for (let i = 0; i < bin.length; i++) bin[i] = (c.value < 0 ? o.labels[i] > 0 : o.labels[i] === c.value) ? 1 : 0;
-          strokeContour(ctx, bin, w, h, c.color, lw);
-        }
+    };
+    if (p.maskUnderOverlays) drawMask();
+    for (const o of p.overlays ?? []) {
+      ctx.drawImage(labelCanvas(o.labels, w, h, o.palette), 0, 0);
+      for (const c of o.contour ?? []) {
+        const bin = new Uint8Array(o.labels.length);
+        for (let i = 0; i < bin.length; i++) bin[i] = (c.value < 0 ? o.labels[i] > 0 : o.labels[i] === c.value) ? 1 : 0;
+        strokeContour(ctx, bin, w, h, c.color, lw);
       }
-      if (!p.maskUnderOverlays) drawMask();
-      // 边框位置沿用相同变换，线宽和虚线长度以屏幕像素表示。
-      ctx.setTransform(dpr,0,0,dpr,dpr*ox,dpr*oy);
-      if(contour.current.length){
-        ctx.beginPath();
-        for(const [index,point] of contour.current.entries()){
-          if(index===0)ctx.moveTo(point.x*scale,point.y*scaleY);
-          else ctx.lineTo(point.x*scale,point.y*scaleY);
-        }
-        ctx.closePath();ctx.fillStyle="rgba(99,226,179,.22)";ctx.fill("evenodd");
-        ctx.strokeStyle="#88f8d0";ctx.lineWidth=2;ctx.stroke();
+    }
+    if (!p.maskUnderOverlays) drawMask();
+    // 边框位置沿用相同变换，线宽和虚线长度以屏幕像素表示。
+    ctx.setTransform(dpr,0,0,dpr,dpr*ox,dpr*oy);
+    if(contour.current.length){
+      ctx.beginPath();
+      for(const [index,point] of contour.current.entries()){
+        if(index===0)ctx.moveTo(point.x*scale,point.y*scaleY);
+        else ctx.lineTo(point.x*scale,point.y*scaleY);
       }
-      if (p.box) {
-        const [x0,y0,x1,y1] = p.box;
-        ctx.strokeStyle = "#8be0db"; ctx.lineWidth = 2; ctx.setLineDash([5,3]);
-        ctx.strokeRect(x0*scale,y0*scaleY,(x1-x0)*scale,(y1-y0)*scaleY); ctx.setLineDash([]);
-      }
-      if (p.focusBox) {
-        const [x0,y0,x1,y1] = p.focusBox;
-        ctx.strokeStyle = "#ffde65"; ctx.lineWidth = 2;
-        ctx.strokeRect(x0*scale,y0*scaleY,(x1-x0)*scale,(y1-y0)*scaleY);
-      }
-      ctx.strokeStyle = "rgba(255,255,255,0.25)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(0,0,w*scale,h*scaleY);
-    });
+      ctx.closePath();ctx.fillStyle="rgba(99,226,179,.22)";ctx.fill("evenodd");
+      ctx.strokeStyle="#88f8d0";ctx.lineWidth=2;ctx.stroke();
+    }
+    if (p.box) {
+      const [x0,y0,x1,y1] = p.box;
+      ctx.strokeStyle = "#8be0db"; ctx.lineWidth = 2; ctx.setLineDash([5,3]);
+      ctx.strokeRect(x0*scale,y0*scaleY,(x1-x0)*scale,(y1-y0)*scaleY); ctx.setLineDash([]);
+    }
+    if (p.focusBox) {
+      const [x0,y0,x1,y1] = p.focusBox;
+      ctx.strokeStyle = "#ffde65"; ctx.lineWidth = 2;
+      ctx.strokeRect(x0*scale,y0*scaleY,(x1-x0)*scale,(y1-y0)*scaleY);
+    }
+    ctx.strokeStyle = "rgba(255,255,255,0.25)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0,0,w*scale,h*scaleY);
+
   }, []);
+
+  const draw = useCallback(() => {
+    cancelAnimationFrame(raf.current);
+    raf.current=requestAnimationFrame(paint);
+  },[paint]);
+  useEffect(()=>()=>cancelAnimationFrame(raf.current),[]);
 
   const fit = useCallback(() => {
     const p = propsRef.current;
@@ -170,18 +181,21 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
 
   useImperativeHandle(ref, () => ({
     fit,
+    actualSize: () => {
+      const scale=1/Math.min(1, propsRef.current.pixelAspect ?? 1);
+      zoomAt(scale/view.current.scale, cssSize.current.w/2, cssSize.current.h/2);
+    },
     zoomBy: (f: number) => zoomAt(f, cssSize.current.w / 2, cssSize.current.h / 2),
   }), [fit, zoomAt]);
 
   // 影像或窗宽窗位改变 -> 重新生成灰度画布
-  useEffect(() => {
+  useLayoutEffect(() => {
     imgCanvas.current = image ? grayCanvas(image, wl) : null;
-    draw();
-  }, [image, wl, draw]);
+  }, [image, wl.window, wl.level]);
 
   // 新影像尺寸不同（切换病例）时重新适配
   const lastDims = useRef("");
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!image) return; // 加载中不重置视图，切换切片时保留缩放/平移
     const d = `${image.case_id}:${image.width}x${image.height}:${props.pixelAspect ?? 1}`;
     if (d !== lastDims.current) {
@@ -191,16 +205,17 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     }
   }, [image, props.pixelAspect, fit]);
 
-  useEffect(() => { draw(); }, [mask, maskVersion, showMask, overlays, props.box, props.focusBox, draw]);
+  useLayoutEffect(() => { paint(); }, [image, wl.window, wl.level, mask, maskVersion, showMask, overlays, props.box, props.focusBox, paint]);
 
   // 尺寸变化：更新画布像素尺寸，并保持视图中心对应的图像位置不变
-  useEffect(() => {
+  useLayoutEffect(() => {
     const wrap = wrapRef.current, cv = canvasRef.current;
     if (!wrap || !cv) return;
-    const ro = new ResizeObserver(() => {
+    const resize = () => {
       const r = wrap.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
       const old = cssSize.current;
+      if(old.w===r.width && old.h===r.height && cv.width===Math.round(r.width*dpr) && cv.height===Math.round(r.height*dpr)) return;
       cssSize.current = { w: r.width, h: r.height };
       cv.width = Math.max(1, Math.round(r.width * dpr));
       cv.height = Math.max(1, Math.round(r.height * dpr));
@@ -210,12 +225,14 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
       else if (old.w && old.h) {
         const v = view.current;
         view.current = { ...v, ox: v.ox + (r.width - old.w) / 2, oy: v.oy + (r.height - old.h) / 2 };
-        draw();
-      } else draw();
-    });
+      }
+      paint();
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
     ro.observe(wrap);
     return () => ro.disconnect();
-  }, [fit, draw]);
+  }, [fit, paint]);
 
   // ---------------------------------------------------------------- 指针交互
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -255,7 +272,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     const g = gesture.current;
     if (pointers.current.size === 2) {
       if (g.mode === "draw") p.onStrokeCancel?.();
-      if (g.mode === "contour") {contour.current=[];draw();}
+      if (g.mode === "contour") {contour.current=[];p.onStrokeCancel?.();draw();}
       if (g.mode === "box") p.onBoxCancel?.();
       const [a, b] = [...pointers.current.values()];
       g.mode = "pinch";
@@ -339,7 +356,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
       if(e.type!=="pointercancel" && p.image && p.mask){
         points.push(toImage(local(e)));
         p.onStrokeEnd?.(fillContour(p.mask,p.image.width,p.image.height,points));
-      }
+      } else p.onStrokeCancel?.();
       draw();return;
     }
     if (g.mode === "point") {
@@ -368,6 +385,12 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
 
   const onWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
+    if (pointers.current.size) return;
+    const step=linkedRef.current ?? propsRef.current.onSliceStep;
+    if (step && !e.ctrlKey && !e.metaKey) {
+      if (e.deltaY) step(Math.sign(e.deltaY));
+      return;
+    }
     const r = canvasRef.current!.getBoundingClientRect();
     zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
   }, [zoomAt]);
@@ -387,7 +410,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
       <div className="viewer-canvas-wrap" ref={wrapRef}>
         <canvas
           ref={canvasRef}
-          data-testid="slice-canvas"
+          data-testid={props.canvasTestId ?? "slice-canvas"}
           style={{ cursor, touchAction: "none" }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}

@@ -177,12 +177,13 @@ export default function InfiniteMenu({
     ro.observe(wr);
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduce) s.cam = 1;
-    let last = performance.now();
+    let lastFrame: number | undefined;
     let wasMoving = movingRef.current; // 动画循环重启（如主题色变化）时沿用当前状态，避免信息面板卡在隐藏
 
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
+      // 首次回调的帧时间可能早于 effect 执行时间，只用相邻的动画帧计算步长。
+      const dt = Math.min(0.05, (now - (lastFrame ?? now)) / 1000);
+      lastFrame = now;
       const n = itemsRef.current.length;
       // 惯性
       if (!s.drag && !s.snapping) {

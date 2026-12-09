@@ -40,7 +40,11 @@ def capabilities(conn=None):
 def cases(conn, settings):
     output = []
     configs = {}
-    for row in conn.execute("SELECT * FROM cases WHERE split!='reference' ORDER BY dataset_id,case_id"):
+    for row in conn.execute(
+        "SELECT * FROM cases c WHERE c.split!='reference' "
+        "AND NOT EXISTS (SELECT 1 FROM imaging_private_datasets p WHERE p.task_id=c.dataset_id) "
+        "ORDER BY c.dataset_id,c.case_id"
+    ):
         ds_id = row["dataset_id"]
         if ds_id not in configs:
             configs[ds_id] = dsm.load_spec(settings, ds_id, conn)

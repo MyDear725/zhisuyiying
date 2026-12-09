@@ -116,6 +116,12 @@ def encode_labels(arr: np.ndarray) -> str:
     return base64.b64encode(np.ascontiguousarray(arr, dtype=np.uint8).tobytes()).decode("ascii")
 
 
+def pack_label_layers(section: np.ndarray) -> dict[str, str]:
+    """Exclusive labels as binary display layers. The keys retain their full integer IDs."""
+    return {str(int(value)): encode_mask(np.packbits(section == value, bitorder="little"))
+            for value in np.unique(section) if value > 0}
+
+
 def decode_mask(b64: str, height: int, width: int) -> np.ndarray:
     """严格解码前端提交的掩膜，校验长度和取值。"""
     try:

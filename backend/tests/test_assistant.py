@@ -72,6 +72,30 @@ def test_case_list_no_volume_loading_and_oasis_split(client, monkeypatch):
     assert all("未核实" in c["reference_note"] for c in oasis)
 
 
+def test_legacy_case_list_keeps_public_cases_after_private_import(tmp_path, monkeypatch):
+    import nibabel as nib
+    from conftest import make_client
+
+    monkeypatch.setenv("ZSYY_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("ZSYY_DB_PATH", str(tmp_path / "app.db"))
+    volume = nib.Nifti1Image(np.zeros((3, 4, 5), dtype=np.uint8), np.eye(4))
+    files = {"image": ("example.nii", volume.to_bytes())}
+    with make_client() as api:
+        public = api.post("/api/admin/cases/import-target", headers=TEACHER,
+                          data={"task_id": "msd_task02_heart"}, files=files)
+        assert public.status_code == 200, public.text
+        base = "/api/admin/imaging/private-datasets"
+        dataset = api.post(base, headers=TEACHER, json={
+            "name": "Test archive", "series": "T1", "labels": {"1": "Test region"}, "request_id": "create"})
+        assert dataset.status_code == 200, dataset.text
+        private = api.post(f"{base}/{dataset.json()['task_id']}/samples", headers=TEACHER,
+                           data={"request_id": "import"}, files=files)
+        assert private.status_code == 200, private.text
+        result = api.get("/api/admin/assistant/cases", headers=TEACHER)
+        assert result.status_code == 200, result.text
+        assert [item["id"] for item in result.json()] == [public.json()["case_id"]]
+
+
 def test_unconfigured_services_do_not_fake_success(monkeypatch):
     from app import assistant, model_runtime
     from app.services import ServiceError

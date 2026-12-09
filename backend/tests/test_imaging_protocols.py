@@ -1,5 +1,6 @@
 """Checks for reference isolation, native export and independent label channels."""
 
+import base64
 import gzip
 import io
 import json
@@ -13,6 +14,30 @@ from app import db, imaging_workspace as ws, imaging_evaluation as evaluation
 from app.imaging import encode_mask, extract_slice
 from app.imaging_export import export_revision
 from app.store import CaseVolume
+
+
+def test_display_layers_keep_native_coordinates_wide_ids_and_overlaps():
+    from app.imaging_routes import display_layers
+
+    sample = np.zeros((7, 5, 3), dtype=np.uint16)
+    sample[4, 1, 1] = 1001
+    present = sample > 0
+    for plane, index, shape, row, col in [
+        ("axial", 1, (5, 7), 3, 2),
+        ("coronal", 1, (3, 7), 1, 2),
+        ("sagittal", 4, (3, 5), 1, 3),
+    ]:
+        expected = np.zeros(shape, dtype=bool)
+        expected[row, col] = True
+        single = display_layers({0: sample}, plane, index)
+        overlap = display_layers({1: present, 1001: present.copy()}, plane, index)
+        assert set(single) == {"1001"}
+        assert set(overlap) == {"1", "1001"}
+        assert single["1001"] == overlap["1001"] == overlap["1"]
+        packed = np.frombuffer(base64.b64decode(single["1001"]), dtype=np.uint8)
+        pixels = np.unpackbits(packed, bitorder="little", count=expected.size).reshape(shape)
+        np.testing.assert_array_equal(pixels, expected)
+    assert display_layers({0: sample}, "axial", 0) == {}
 
 
 def test_independent_channels_scoring_and_native_export(tmp_path):

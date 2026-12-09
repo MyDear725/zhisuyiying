@@ -1,10 +1,9 @@
 // 结果反馈：原图、学生掩膜、标准掩膜、叠加对照、指标与规则反馈
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { StaticSlice, type Layer } from "../components/StaticSlice";
+import LegacyVolumeViewer, {type DisplayLayer} from "../components/LegacyVolumeViewer";
 import { AssistTag, Disclaimer, ErrorBox, HINT_ZH, Loading, ModeTag, fmtDice, fmtTime, useAsync, axisOf } from "../components/common";
-import { api, type AttemptResult, type ResultSlice, type SlicePayload } from "../lib/api";
-import { b64ToBytes } from "../lib/mask";
+import { api, type AttemptResult, type ResultSlice } from "../lib/api";
 import { COLORS, rgba } from "../lib/render";
 
 export default function Result() {
@@ -107,41 +106,22 @@ export default function Result() {
 }
 
 export function ResultSliceCard({ r, sl, compact = false }: { r: AttemptResult; sl: ResultSlice; compact?: boolean }) {
-  const [img, setImg] = useState<SlicePayload | null>(null);
-  const [partsView, setPartsView] = useState(false);
-  useEffect(() => {
-    api.get<SlicePayload>(`/api/exercises/${r.exercise.id}/slices/${sl.slice_index}`).then(setImg).catch(() => setImg(null));
-  }, [r.exercise.id, sl.slice_index]);
-  const layers = useMemo(() => {
-    const stu = b64ToBytes(sl.student_mask);
-    const gt = b64ToBytes(sl.gt_mask);
-    const err = b64ToBytes(sl.error_map);
-    const parts = sl.gt_parts ? b64ToBytes(sl.gt_parts) : null;
-    return {
-      student: [{ labels: stu, fill: { 1: COLORS.student }, contours: [{ value: 1, color: COLORS.studentLine }] }] as Layer[],
-      gt: (partsView && parts
-        ? [{ labels: parts, fill: { 1: COLORS.anterior, 2: COLORS.posterior }, contours: [{ value: -1, color: COLORS.gtLine }] }]
-        : [{ labels: gt, fill: { 1: COLORS.gt }, contours: [{ value: 1, color: COLORS.gtLine }] }]) as Layer[],
-      overlay: [{ labels: err, fill: { 1: COLORS.tp, 2: COLORS.fn, 3: COLORS.fp } },
-        { labels: gt, contours: [{ value: 1, color: COLORS.gtLine }] }] as Layer[],
-    };
-  }, [sl, partsView]);
-  if (!img) return <div className="panel"><Loading /></div>;
-  const ori = r.exercise.orientation;
+  const [layer,setLayer] = useState<DisplayLayer>("error_map");
+  const partsView = layer === "gt_parts";
+  const layers: [DisplayLayer,string][] = [["error_map","叠加对照"],["image","原图"],["student_mask","我的掩膜"],["gt_mask","标准掩膜"]];
   return (
     <section className="panel slice-card" data-testid={`result-slice-${sl.slice_index}`}>
       <div className="slice-card-head">
         <h3>目标切片 {axisOf(r.exercise.plane)} = {sl.slice_index}</h3>
         <span>Dice <strong>{fmtDice(sl.dice)}</strong> · IoU {fmtDice(sl.iou)} · 我的 {sl.pred_area_mm2.toFixed(0)} / 标准 {sl.gt_area_mm2.toFixed(0)} mm²{sl.pred_area_mm2 === 0 && " · 未勾画"}</span>
         {sl.parts && <span className="muted small">前部覆盖 {sl.parts.anterior.recall === null ? "—" : `${(sl.parts.anterior.recall * 100).toFixed(0)}%`} · 后部覆盖 {sl.parts.posterior.recall === null ? "—" : `${(sl.parts.posterior.recall * 100).toFixed(0)}%`}</span>}
-        {sl.gt_parts && !compact && <label className="check"><input type="checkbox" checked={partsView} onChange={(e) => setPartsView(e.target.checked)} /> 标准掩膜按前部/后部显示</label>}
+        {sl.gt_parts && !compact && <label className="check"><input type="checkbox" checked={partsView} onChange={(e) => setLayer(e.target.checked ? "gt_parts" : "gt_mask")} /> 标准掩膜按前部/后部显示</label>}
       </div>
-      <div className={`quad ${compact ? "quad-compact" : ""}`}>
-        {!compact && <StaticSlice image={img} orientation={ori} caption="原图" />}
-        {!compact && <StaticSlice image={img} orientation={ori} layers={layers.student} caption="我的掩膜" />}
-        {!compact && <StaticSlice image={img} orientation={ori} layers={layers.gt} caption={partsView ? "标准掩膜（前部 橙 / 后部 蓝）" : "标准掩膜（数据集标注）"} />}
-        <StaticSlice image={img} orientation={ori} layers={layers.overlay} caption="叠加对照" testId="overlay" />
-      </div>
+      {!compact && <div className="target-chips">{layers.map(([key,name])=><button key={key}
+        className={key===layer?"chip chip-active":"chip"} onClick={()=>setLayer(key)}>{name}</button>)}</div>}
+      <div data-testid="overlay"><LegacyVolumeViewer endpoint={`/api/attempts/${r.attempt.id}/result/frames?layer=${layer}`}
+        plane={r.exercise.plane} index={sl.slice_index} layer={layer}/></div>
+      <p className="muted small">本卡指标对应目标切片 {axisOf(r.exercise.plane)} = {sl.slice_index}。滚动任一视图可联动浏览三切面，叠加仅覆盖本次评分的切片。</p>
     </section>
   );
 }

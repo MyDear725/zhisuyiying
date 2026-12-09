@@ -11,7 +11,8 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import db, imaging_workspace as ws, manual_drawing
-from .imaging import PLANES, encode_mask, n_slices, extract_slice, normalize_intensity
+from .imaging import PLANES, encode_mask, n_slices, extract_slice, normalize_intensity, pack_label_layers
+from .method_registry import task_for
 from .services import ServiceError
 from .review_agent.slice_context import describe_slice
 from .store import load_image_case
@@ -62,7 +63,7 @@ class ReviewFrame(BaseModel):
     plane: Plane
     slice_index: int = Field(ge=0)
     label_value: int = Field(gt=0)
-    consent_external: bool = False
+    consent_external: bool = Field(default=False, strict=True)
 
 
 class SliceQuestion(ReviewFrame):
@@ -80,17 +81,8 @@ class Preview(ReviewFrame):
     source_edit_id: str | None = None
 
 
-def task_for(task_id):
-    from .method_registry import tasks
-
-    found = next((t for t in tasks() if t["task_id"] == task_id), None)
-    if found is None:
-        ws.fail(422, "未知影像任务")
-    return found
-
-
 def case_task(conn, case_id, task_id):
-    task = task_for(task_id)
+    task = task_for(task_id, conn)
     row = conn.execute("SELECT dataset_id FROM cases WHERE case_id=?", (case_id,)).fetchone()
     if not row:
         ws.fail(404, "病例不存在")
@@ -104,7 +96,19 @@ def check_value(task, value):
         ws.fail(422, "类别不属于当前任务")
 
 
+def display_layers(arrays, plane, index):
+    """Pack each visible label separately to preserve high IDs and channel overlap."""
+    if 0 in arrays:
+        return pack_label_layers(extract_slice(arrays[0], plane, index))
+    masks = ((key, extract_slice(channel, plane, index)) for key, channel in sorted(arrays.items()))
+    return {str(key): encode_mask(np.packbits(mask, bitorder="little")) for key, mask in masks if mask.any()}
+
+
 def slice_context(case, version, task, plane, index, value):
+    # A user-defined dataset name can contain identifiers. The same context may
+    # accompany rendered views when the user consents to a single model call.
+    if task.get("private"):
+        task = task | {"name": "私有 MRI"}
     return describe_slice(task, value, plane, index, n_slices(case.image.shape, plane),
                           dataset_id=case.meta.get("dataset_id"), method_id=version["method_id"] if version else None)
 
@@ -270,10 +274,11 @@ def mount(admin, conn_dep, settings_dep):
     def catalog(conn=Depends(conn_dep)):
         from .method_registry import tasks
 
-        entries = tasks()
+        entries = tasks(conn)
         cases = [
             {
                 "case_id": r[0],
+                "dataset_id": r[1],
                 "name": r[2] if r[0].startswith("target_") else r[0],
                 "task_id": t["task_id"],
             }
@@ -312,7 +317,7 @@ def mount(admin, conn_dep, settings_dep):
     @router.post("/imaging/versions/{vid}/manual-edits")
     def manual_edit(vid: int, body: ManualEdit, conn=Depends(conn_dep)):
         v = ws.version(conn, vid)
-        check_value(task_for(v["task_id"]), body.label_value)
+        check_value(task_for(v["task_id"], conn), body.label_value)
         return manual_drawing.save(conn, v, body.model_dump(exclude_none=True))
 
     def submit(body, background_tasks, conn, settings, *, whole_volume):
@@ -376,6 +381,9 @@ def mount(admin, conn_dep, settings_dep):
         slice_index: int | None = None,
         label_version_id: int | None = None,
         label_value: int | None = None,
+        include_labels: bool = False,
+        display_only: bool = False,
+        view_revision: int | None = None,
         conn=Depends(conn_dep),
     ):
         task = case_task(conn, case_id, task_id)
@@ -383,6 +391,9 @@ def mount(admin, conn_dep, settings_dep):
         v = ws.version(conn, label_version_id) if label_version_id is not None else None
         if v and (v["case_id"], v["task_id"]) != (case_id, task_id):
             ws.fail(422, "选中版本与病例不一致")
+        if view_revision is not None and (not display_only or not v or not 0 <= view_revision <= v["revision"]):
+            ws.fail(422, "只读切片请求的修订编号无效")
+        revision = view_revision if view_revision is not None else v["revision"] if v else 0
         resume = (
             conn.execute(
                 """SELECT plane,slice_index,label_value FROM imaging_history WHERE version_id=?
@@ -411,6 +422,8 @@ def mount(admin, conn_dep, settings_dep):
             or next(int(k) for k in task["labels"] if int(k) > 0)
         )
         check_value(task, value)
+        if not 0 <= index < total:
+            ws.fail(422, "切片编号超出本切面范围")
         sl = case.image_slice(plane, index)
         lo, hi = case.meta.get("p_low"), case.meta.get("p_high")
         if lo is None or hi is None or hi <= lo:
@@ -419,6 +432,23 @@ def mount(admin, conn_dep, settings_dep):
         mask = np.zeros(sl.shape, bool)
         protected = initial = mask
         last_box = None
+        layers = {}
+        if v:
+            arrays = ws.volume(conn, v["id"], revision)
+            _, mask, protected = ws.planes(arrays, plane, index, value)
+            if include_labels:
+                layers = display_layers(arrays, plane, index)
+        view = {
+            "width": sl.shape[1], "height": sl.shape[0], "image": encode_mask(gray),
+            "plane": plane, "slice_index": index, "total": total,
+            "orientation": case.orientation(plane), "spacing": case.spacing2d(plane),
+            "revision": revision, "mask": encode_mask(mask),
+            "private_case": bool(task.get("private")),
+        }
+        if include_labels:
+            view["label_layers"] = layers
+        if display_only:
+            return view
         if v:
             last_box = conn.execute(
                 """SELECT json_extract(context,'$.box') FROM imaging_previews
@@ -426,18 +456,13 @@ def mount(admin, conn_dep, settings_dep):
                      AND json_extract(context,'$.slice_index')=? AND json_extract(context,'$.label_value')=?
                    ORDER BY rowid DESC LIMIT 1""", (v["id"], v["revision"], plane, index, value)
             ).fetchone()
-            arrays = ws.volume(conn, v["id"], v["revision"])
-            _, mask, protected = ws.planes(arrays, plane, index, value)
             initial = (
                 ws.planes(original_arrays(conn, v), plane, index, value)[1]
                 if v["revision"] or v["parent_id"]
                 else mask
             )
         return {
-            "width": sl.shape[1],
-            "height": sl.shape[0],
-            "image": encode_mask(gray),
-            "mask": encode_mask(mask),
+            **view,
             "protected_mask": encode_mask(protected),
             "manual_coverage_mask": encode_mask(manual_drawing.observed_slice(conn, v, case.image.shape,
                 plane, index, value) if v else np.zeros(sl.shape, bool)),
@@ -446,14 +471,8 @@ def mount(admin, conn_dep, settings_dep):
             "slice_context": slice_context(case, v, task, plane, index, value),
             "labels": task["labels"],
             "label_value": value,
-            "plane": plane,
-            "slice_index": index,
-            "total": total,
-            "revision": v["revision"] if v else 0,
             "completed": bool(v and v["completed"]),
             "coverage": coverage,
-            "orientation": case.orientation(plane),
-            "spacing": case.spacing2d(plane),
         }
 
     def review_frame(body, conn):
@@ -639,7 +658,7 @@ def mount(admin, conn_dep, settings_dep):
         from .imaging_export import export_revision
 
         v = ws.version(conn, vid)
-        payload = export_revision(conn, v, load_image_case(v["case_id"]), task_for(v["task_id"]))
+        payload = export_revision(conn, v, load_image_case(v["case_id"]), task_for(v["task_id"], conn))
         return Response(
             payload,
             media_type="application/zip",

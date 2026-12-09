@@ -15,16 +15,16 @@ test("thick coronal slices retain physical proportions and native edit coordinat
     else if (path.endsWith("/imaging/frame")) response={width,height,total:5,slice_index:2,plane:"coronal",spacing:[8,1],
       image:data(180),mask:data(0),initial_mask:data(0),revision:0};
     else if (path.endsWith("/history")) response={history:[]};
-    else if (path.endsWith("/corrections/preview")) {
+    else if (path.endsWith("/corrections/ask")) {
       previews.push(route.request().postDataJSON().box);
-      response={base_revision:0,preview_id:"p",run_mode:"local",regions:[]};
-    } else if (path.endsWith("/corrections/score")) {
+      response={base_revision:0,action:"none",reply:"当前框已定位",model:"synthetic",views:["whole","roi"]};
+    } else if (path.endsWith("/manual-edits")) {
       const patch=route.request().postDataJSON().manual_add;
       if (patch) {
         const [x,y,r]=patch.bbox;
         Buffer.from(patch.mask,"base64").forEach((on,i)=>{if(on)brushPixels.push([x+i%(r-x),y+Math.floor(i/(r-x))]);});
       }
-      response={available:false,reason:"演示用无标签影像"};
+      response={revision:1};
     }
     await route.fulfill({json:response});
   });
@@ -62,8 +62,9 @@ test("thick coronal slices retain physical proportions and native edit coordinat
   await page.mouse.move(a.x,a.y);await page.mouse.down();
   await page.mouse.move(b.x,b.y,{steps:6});await page.mouse.up();
   await expect.poll(()=>previews[0]).toEqual([41,4,55,8]);
-  await page.getByRole("button",{name:"画笔补入",exact:true}).click();
+  await page.getByRole("button",{name:"画笔",exact:true}).click();
   const d=await nativeToClient(48.3,5.5);
   await page.mouse.click(d.x,d.y);
+  await page.getByRole("button",{name:"保存本片",exact:true}).click();
   await expect.poll(()=>brushPixels.some(([x,y])=>x===48&&y===5)).toBeTruthy();
 });

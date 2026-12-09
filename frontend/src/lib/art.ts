@@ -162,10 +162,10 @@ export async function organTile(o: { accent: string; icon: unknown; title: strin
   ctx.fillStyle = "#ffffff";
   ctx.textAlign = "center";
   ctx.font = "700 52px 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  ctx.fillText(o.title, S / 2, S * 0.75);
+  ctx.fillText(o.title, S / 2, S * 0.75, S - 32);
   ctx.globalAlpha = 0.85;
   ctx.font = "500 26px 'Inter Variable', sans-serif";
-  ctx.fillText(o.subtitle.toUpperCase(), S / 2, S * 0.83);
+  ctx.fillText(o.subtitle.toUpperCase(), S / 2, S * 0.83, S - 32);
   ctx.globalAlpha = 1;
   ctx.font = "600 22px 'Inter Variable', 'PingFang SC', sans-serif";
   const w = ctx.measureText(o.status).width + 32;
@@ -182,12 +182,21 @@ export async function organTile(o: { accent: string; icon: unknown; title: strin
 export async function datasetTile(ds: { id: string; accent: string; organ: string; organ_en: string }): Promise<string | null> {
   const art = await loadReferenceArt([{ style: "tint", accent: ds.accent, zoom: 1.15 }], { width: 480, height: 480 }, ds.id).catch(() => []);
   if (!art.length) return null;
-  const img = await loadImg(art[0].url);
+  return sliceTile(art[0].url, ds.organ, ds.organ_en + " · 已接入");
+}
+
+/** 保留切片宽高比，并在下沿叠加数据集名称。 */
+export async function sliceTile(src: string, title: string, subtitle: string): Promise<string> {
+  const img = await loadImg(src);
   const S = 480;
   const c = document.createElement("canvas");
   c.width = S; c.height = S;
   const ctx = c.getContext("2d")!;
-  ctx.drawImage(img, 0, 0, S, S);
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, S, S);
+  const scale = S / Math.max(img.naturalWidth, img.naturalHeight);
+  const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+  ctx.drawImage(img, (S - w) / 2, (S - h) / 2, w, h);
   const grd = ctx.createLinearGradient(0, S * 0.55, 0, S);
   grd.addColorStop(0, "rgba(0,0,0,0)");
   grd.addColorStop(1, "rgba(20,18,24,0.85)");
@@ -196,9 +205,9 @@ export async function datasetTile(ds: { id: string; accent: string; organ: strin
   ctx.fillStyle = "#fff";
   ctx.textAlign = "center";
   ctx.font = "700 52px 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  ctx.fillText(ds.organ, S / 2, S * 0.83);
+  ctx.fillText(title, S / 2, S * 0.83, S - 32);
   ctx.globalAlpha = 0.85;
   ctx.font = "500 26px 'Inter Variable', sans-serif";
-  ctx.fillText(`${ds.organ_en.toUpperCase()} · 已接入`, S / 2, S * 0.91);
+  ctx.fillText(subtitle.toUpperCase(), S / 2, S * 0.91, S - 32);
   return c.toDataURL("image/jpeg", 0.9);
 }

@@ -1,0 +1,28 @@
+.volume-viewer {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;
+  background:#172128;border-radius:12px;overflow:hidden;color:#edf1f2;padding:5px;
+  font-variant-numeric:tabular-nums;container-type:inline-size;
+}
+.volume-viewer.has-active {grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);}
+.volume-active {grid-row:span 2;min-width:0;align-self:stretch;background:#090e12;}
+.volume-pane {container-type:inline-size;min-width:0;display:flex;flex-direction:column;justify-content:center;background:#090e12;overflow:hidden;}
+.volume-pane > header,.volume-pane > footer {display:flex;align-items:center;gap:7px;padding:5px 8px;color:#d8e2e5;font-size:12px;}
+.volume-pane > header strong {color:#f5f7f8;white-space:nowrap;font-size:13px;}
+.volume-pane > header span {white-space:nowrap;color:#bed0d5;}
+.volume-pane > header button {margin-inline-start:auto;}
+.volume-pane > footer input {flex:1;min-width:0;accent-color:#82c8bb;}
+.volume-pane button {cursor:pointer;border:0;border-radius:4px;background:#27333b;color:#dce8ea;padding:3px 6px;font:inherit;}
+.volume-pane button:focus-visible,.volume-pane input:focus-visible {outline:2px solid #9edcd4;}
+.volume-pane .viewer .viewer-canvas-wrap {height:clamp(200px,100cqw,540px)!important;min-height:0;border-radius:0;box-shadow:none;}
+.volume-viewer.has-active .volume-pane .viewer-canvas-wrap {height:clamp(208px,100cqw,420px)!important;}
+.volume-pane-state {padding:14px;display:grid;justify-items:center;align-content:center;gap:6px;min-height:110px;}
+.volume-viewer .volume-hint {grid-column:1/-1;margin:0;padding:3px 8px;color:#c7d5da;font-size:12px;}
+@media(max-width:800px) {
+  .volume-viewer:not(.has-active),.volume-viewer.has-active {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .volume-viewer:not(.has-active) .volume-pane:first-child,.volume-active {grid-column:1/-1;grid-row:auto;}
+  .volume-pane .viewer .viewer-canvas-wrap {height:clamp(180px,100cqw,400px)!important;}
+}
+@container (max-width:480px) {
+  .volume-active {grid-column:1/-1;grid-row:auto;}
+  .volume-pane > header,.volume-pane > footer {gap:4px;padding-inline:4px;}
+}

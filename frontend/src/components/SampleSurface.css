@@ -1,0 +1,30 @@
+.sample-surface { margin-block: 0 12px; }
+.surface-heading, .surface-actions, .surface-controls, .surface-zoom,
+.surface-actions label, .surface-label-select, .surface-threshold {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.surface-heading, .surface-controls { justify-content: space-between; gap: 12px; }
+.surface-heading h2, .surface-heading p { margin: 0; }
+.surface-actions { gap: 12px; }
+.surface-actions label, .surface-label-select, .surface-threshold { color: var(--ink-2); font-size: .85rem; }
+.surface-threshold { margin-top: 14px; }
+.surface-threshold input { width: min(200px, 45vw); }
+.surface-threshold span, .surface-zoom output { font-variant-numeric: tabular-nums; }
+.surface-viewer { margin-top: 14px; }
+.surface-viewer canvas {
+  display: block; width: 100%; height: clamp(260px, 45vh, 500px);
+  background: #1e222a; border-radius: 10px; touch-action: none; cursor: grab;
+}
+.surface-viewer canvas:active { cursor: grabbing; }
+.surface-controls { margin-top: 10px; }
+.surface-label-select { max-width: 100%; }
+.surface-label-select select { min-width: 0; max-width: 100%; }
+.surface-label-select i { width: 12px; height: 12px; border-radius: 3px; }
+.surface-zoom { margin-left: auto; }
+.surface-zoom output { min-width: 3.5ch; font-size: .82rem; text-align: center; }
+.surface-hint { margin: 6px 0 0; }
+.surface-empty { padding-block: 12px; color: var(--muted); }
+@media (max-width: 680px) {
+  .sample-surface { padding: 12px; }
+  .surface-actions { width: 100%; justify-content: space-between; }
+}

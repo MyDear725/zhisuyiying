@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { SliceViewer, type SliceViewerHandle, type Tool } from "../components/SliceViewer";
-import { StaticSlice } from "../components/StaticSlice";
+import LegacyVolumeViewer from "../components/LegacyVolumeViewer";
 import { ErrorBox, Loading, ModeTag, fmtDice, fmtTime, useAsync } from "../components/common";
 import { api, getRole, setRole, type DatasetsResponse, type ExerciseItem, type LabelInfo, type SlicePayload } from "../lib/api";
 import { b64ToBytes, bytesToB64 } from "../lib/mask";
@@ -217,13 +217,10 @@ function ExerciseRow({ e, open, onToggle, patch }: { e: AdminExercise; open: boo
   const [note, setNote] = useState(e.teaching_note);
   const [instr, setInstr] = useState(e.instructions);
   const [labels, setLabels] = useState<LabelRow[] | null>(null);
-  const [prev, setPrev] = useState<Record<number, SlicePayload & { answer_mask: string }>>({});
+  const [previewSlice, setPreviewSlice] = useState(e.target_slices[0]);
   useEffect(() => {
-    if (!open) return;
-    api.get<LabelRow[]>(`/api/admin/cases/${e.case_id}/labels`).then(setLabels);
-    Promise.all(e.target_slices.map((t) => api.get<SlicePayload & { answer_mask: string }>(`/api/admin/exercises/${e.id}/preview/${t}`)))
-      .then((ps) => setPrev(Object.fromEntries(ps.map((p) => [p.slice_index, p]))));
-  }, [open, e.id, e.case_id, e.target_slices, e.answer_label.id]);
+    if (open) api.get<LabelRow[]>(`/api/admin/cases/${e.case_id}/labels`).then(setLabels);
+  }, [open, e.case_id, e.answer_label.id]);
   const eligible = (labels ?? []).filter((l) => (l.source === "dataset_gt" && l.review_status === "verified") || (l.source === "reviewed_label" && l.review_status === "approved"));
   return (
     <>
@@ -241,12 +238,10 @@ function ExerciseRow({ e, open, onToggle, patch }: { e: AdminExercise; open: boo
       </tr>
       {open && (
         <tr className="detail-row"><td colSpan={7}>
-          <div className="admin-preview">
-            {e.target_slices.map((t) => prev[t] && (
-              <StaticSlice key={t} image={prev[t]} orientation={prev[t].orientation} caption={`目标切片 x=${t} · 评分答案轮廓`}
-                layers={[{ labels: b64ToBytes(prev[t].answer_mask), fill: { 1: COLORS.gt }, contours: [{ value: 1, color: COLORS.gtLine }] }]} />
-            ))}
-          </div>
+          <div className="target-chips">{e.target_slices.map(t =>
+            <button key={t} className={t===previewSlice ? "chip chip-active" : "chip"} onClick={()=>setPreviewSlice(t)}>目标切片 {t+1}</button>
+          )}</div>
+          <LegacyVolumeViewer key={e.answer_label.id} endpoint={`/api/admin/labels/${e.answer_label.id}/frames`} plane={e.plane} index={previewSlice} onSliceChange={setPreviewSlice} />
           <label className="field">题目说明<textarea value={instr} onChange={(ev) => setInstr(ev.target.value)} rows={3} /></label>
           <label className="field">教学说明（学生使用“提示三”时显示）<textarea value={note} onChange={(ev) => setNote(ev.target.value)} rows={6} data-testid="teaching-note-input" /></label>
           <div className="tool-row">
@@ -371,7 +366,7 @@ function Labels() {
   );
 }
 
-interface LabelSlice extends SlicePayload { mask: string; dataset_gt_mask?: string; dice_vs_dataset_gt?: number; label: LabelInfo }
+interface LabelSlice extends SlicePayload { total_slices:number; mask: string; dataset_gt_mask?: string; dice_vs_dataset_gt?: number; label: LabelInfo }
 
 function LabelEditor({ label, exercise, busy, onApprove, onReject, onSetAnswer, onSaved }: {
   label: LabelRow; exercise?: AdminExercise; busy: boolean;
@@ -391,6 +386,12 @@ function LabelEditor({ label, exercise, busy, onApprove, onReject, onSetAnswer, 
   const [err, setErr] = useState<string | null>(null);
   const viewer = useRef<SliceViewerHandle>(null);
   const editable = label.source === "auto_candidate" && label.review_status === "pending";
+  const currentSlice = sl?.slice_index === idx ? sl : null;
+  const navigationDisabled = dirty || saving || busy;
+  const changeSlice = (next:number) => {
+    if (navigationDisabled || !Number.isInteger(next)) return;
+    setIdx(Math.max(0, sl ? Math.min(sl.total_slices-1, next) : next));
+  };
 
   useEffect(() => {
     let active = true;
@@ -414,10 +415,10 @@ function LabelEditor({ label, exercise, busy, onApprove, onReject, onSetAnswer, 
     ? [{ labels: b64ToBytes(sl.dataset_gt_mask), palette: {}, contour: [{ value: 1, color: COLORS.gtLine }] }] : []), [sl, showGt, label.source]);
 
   const saveSlice = async () => {
-    if (!mask || !sl) return;
+    if (!mask || !currentSlice) return;
     setSaving(true); setErr(null);
     try {
-      await api.put(`/api/admin/labels/${label.id}/slices/${idx}`, { height: sl.height, width: sl.width, mask: bytesToB64(mask) });
+      await api.put(`/api/admin/labels/${label.id}/slices/${idx}`, { height: currentSlice.height, width: currentSlice.width, mask: bytesToB64(mask) });
       setDirty(false); setEvaluation(null); onSaved();
       setSl(await api.get<LabelSlice>(`/api/admin/labels/${label.id}/slices/${idx}?include_gt=${showGt}`));
     } catch (e) { setErr((e as Error).message); }
@@ -441,9 +442,9 @@ function LabelEditor({ label, exercise, busy, onApprove, onReject, onSetAnswer, 
       <p className="small muted">{label.notes}</p>
       <div className="tool-row">
         <label className="inline">切片 x =
-          <input type="number" min={0} value={idx} disabled={dirty || saving} onChange={(e) => setIdx(Math.max(0, Number(e.target.value)))} style={{ width: 70 }} />
+          <input type="number" min={0} max={sl ? sl.total_slices-1 : undefined} value={idx} disabled={navigationDisabled} onChange={(e) => changeSlice(Number(e.target.value))} style={{ width: 70 }} />
         </label>
-        {exercise?.target_slices.map((t) => <button key={t} disabled={dirty || saving} className={`chip ${t === idx ? "chip-active" : ""}`} onClick={() => setIdx(t)}>★ x={t}</button>)}
+        {exercise?.target_slices.map((t) => <button key={t} disabled={navigationDisabled} className={`chip ${t === idx ? "chip-active" : ""}`} onClick={() => changeSlice(t)}>★ x={t}</button>)}
         {showGt && sl?.dice_vs_dataset_gt !== undefined && label.source !== "dataset_gt" && <span className="small">本切片与数据集标注 Dice：<strong>{fmtDice(sl.dice_vs_dataset_gt)}</strong></span>}
         <label className="check"><input type="checkbox" checked={showGt} disabled={dirty || saving} onChange={(e) => setShowGt(e.target.checked)} /> 对照数据集标注轮廓（黄）</label>
       </div>
@@ -454,10 +455,13 @@ function LabelEditor({ label, exercise, busy, onApprove, onReject, onSetAnswer, 
       </div>
       {evaluation && <p className="notice">整例 Dice：{fmtDice(evaluation.dice)} · IoU：{fmtDice(evaluation.iou)}。{evaluation.note}</p>}
       <div className="editor-grid">
-        <SliceViewer ref={viewer} image={sl} wl={wl} mask={mask} maskVersion={ver} showMask editable={editable && !saving && !busy} tool={tool} brushSize={brush}
+        <LegacyVolumeViewer endpoint={`/api/admin/labels/${label.id}/frames?include_gt=${showGt && label.source!=="dataset_gt"}`} plane={sl?.plane || exercise?.plane || "sagittal"} index={idx}
+          onSliceChange={changeSlice} navigationDisabled={navigationDisabled || !sl} revision={sl ? ver : -1}>
+        <SliceViewer ref={viewer} image={currentSlice} wl={wl} mask={mask} maskVersion={ver} showMask editable={editable && !!currentSlice && !saving && !busy} tool={tool} brushSize={brush}
           overlays={overlays} orientation={sl?.orientation} maskFill={[220, 40, 160, 110]} maskLine="#ff4fc3"
           onStrokeEnd={(c) => { if (c) { setDirty(true); setVer((v) => v + 1); } }}
           label={editable ? "候选标签（可编辑，品红）" : "标签预览（只读）"} className="editor-viewer" />
+        </LegacyVolumeViewer>
         <div>
           {editable ? (
             <>

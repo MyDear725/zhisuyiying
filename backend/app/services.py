@@ -14,7 +14,7 @@ from . import datasets as dsm
 from . import db as dbm
 from .config import Settings, load_dataset_config
 from .imaging import (PLANE_ZH, MaskFormatError, decode_mask, encode_labels, encode_mask, extract_slice,
-                      n_slices, pack_blob, unpack_blob)
+                      n_slices, normalize_intensity, pack_blob, pack_label_layers, unpack_blob)
 from .retrieval import compute_feature, load_index
 from .scoring import METRIC_NOTE, aggregate, build_feedback, error_map, score_slice
 from .store import load_case
@@ -37,7 +37,10 @@ def _cfg(settings: Settings) -> dict:
 
 
 def _case_dataset(case_id: str) -> str:
-    return load_case(case_id).meta.get("dataset_id") or dsm.DEFAULT_DATASET_ID
+    meta = load_case(case_id).meta
+    if meta.get("private"):
+        raise ServiceError(403, "请通过私有数据集工作区打开该样本")
+    return meta.get("dataset_id") or dsm.DEFAULT_DATASET_ID
 
 
 def _ctx(settings: Settings, case_id: str, conn=None) -> tuple[Settings, dict]:
@@ -61,6 +64,7 @@ def slice_payload(case_id: str, plane: str, index: int) -> dict:
     return {
         "case_id": case_id, "plane": plane, "slice_index": index, "height": h, "width": w,
         "data": np.round(img, 2).ravel().tolist(),
+        "total_slices": n_slices(case.image.shape, plane),
         "p_low": case.meta["p_low"], "p_high": case.meta["p_high"],
         "vmin": case.meta["intensity_min"], "vmax": case.meta["intensity_max"],
         "spacing_mm": list(case.spacing2d(plane)),
@@ -666,6 +670,23 @@ def reference_slice(conn, settings: Settings, case_id: str, index: int) -> dict:
     p = slice_payload(case_id, plane, index)
     p["labels"] = encode_labels(load_case(case_id).label_slice(plane, index))
     return p
+
+
+def reference_frame(conn, case_id: str, plane: str, index: int | None) -> dict:
+    _require_reference(conn, case_id)
+    case = load_case(case_id)
+    total = n_slices(case.image.shape, plane)
+    index = total // 2 if index is None else index
+    if not 0 <= index < total:
+        raise ServiceError(404, "切片索引超出参考影像范围")
+    image = case.image_slice(plane, index)
+    gray = normalize_intensity(image, case.meta["p_low"], case.meta["p_high"])
+    height, width = gray.shape
+    return {
+        "plane": plane, "slice_index": index, "total": total, "width": width, "height": height,
+        "spacing": list(case.spacing2d(plane)), "orientation": case.orientation(plane),
+        "image": encode_labels(np.rint(gray * 255)), "label_layers": pack_label_layers(case.label_slice(plane, index)),
+    }
 
 
 # ================================================================ 管理：题目与统计

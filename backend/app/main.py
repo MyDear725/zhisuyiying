@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Iterator, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
@@ -9,8 +10,9 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import db as dbm
+from . import orthogonal
 from . import services as svc
-from . import imaging_routes
+from . import imaging_routes, private_datasets
 from .config import Settings, get_settings, load_dataset_config
 from .imaging import PLANE_ZH
 
@@ -28,7 +30,13 @@ class BodySizeLimit:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        limit = 513 * 1024**2 if scope.get("path") == "/api/admin/cases/import-target" and scope.get("method") == "POST" else self.max_bytes
+        limit = self.max_bytes
+        if scope.get("method") == "POST":
+            path = scope.get("path", "")
+            if path == "/api/admin/cases/import-target":
+                limit = 513 * 1024**2
+            elif re.fullmatch(r"/api/admin/imaging/private-datasets/private_[0-9a-f]{32}/samples", path):
+                limit = 1025 * 1024**2  # two 512 MiB NIfTIs plus multipart headers
         for k, v in scope.get("headers", []):
             if k == b"content-length" and v.isdigit() and int(v) > limit:
                 return await self._reject(send, int(v), limit)
@@ -238,6 +246,21 @@ def exercise_slice(ex_id: int, index: int, conn=Depends(conn_dep), settings: Set
     return svc.slice_payload(ex["case_id"], ex["plane"], index)
 
 
+ViewPlane = Literal["axial", "coronal", "sagittal"]
+
+
+@api.get("/exercises/{ex_id}/frames")
+def exercise_view(ex_id: int, plane: ViewPlane, slice_index: int | None = Query(None, ge=0), conn=Depends(conn_dep)):
+    return orthogonal.exercise_image(conn, ex_id, plane, slice_index)
+
+
+@api.get("/attempts/{attempt_id}/result/frames")
+def scored_view(attempt_id: int, plane: ViewPlane, slice_index: int | None = Query(None, ge=0),
+                layer: Literal["image", "gt_mask", "gt_parts", "student_mask", "error_map"] = "error_map",
+                conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return orthogonal.result_frame(conn, settings, attempt_id, plane, slice_index, layer)
+
+
 @api.get("/exercises/{ex_id}/attempts")
 def exercise_attempts(ex_id: int, conn=Depends(conn_dep)):
     return svc.exercise_attempts(conn, ex_id)
@@ -341,6 +364,12 @@ def ref_slice(case_id: str, index: int, conn=Depends(conn_dep), settings: Settin
     return svc.reference_slice(conn, settings, case_id, index)
 
 
+@api.get("/reference/cases/{case_id}/frames")
+def ref_frame(case_id: str, plane: Literal["axial", "coronal", "sagittal"],
+              slice_index: int | None = Query(None, ge=0), conn=Depends(conn_dep)):
+    return svc.reference_frame(conn, case_id, plane, slice_index)
+
+
 @api.get("/reference/cases/{case_id}/slices/{index}/similar")
 def ref_similar(case_id: str, index: int, k: int = Query(4, ge=1, le=12), conn=Depends(conn_dep),
                 settings: Settings = Depends(settings_dep)):
@@ -405,6 +434,13 @@ async def a_import_candidate(case_id: str, file: UploadFile = File(...), method:
                              conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
     data = await file.read()
     return svc.import_candidate(conn, settings, case_id, file.filename or "upload.nii.gz", data, method)
+
+
+@admin.get("/labels/{lv_id}/frames")
+def label_view(lv_id: int, plane: ViewPlane, slice_index: int | None = Query(None, ge=0),
+               mode: Literal["binary", "classes", "raw"] = "binary", include_gt: bool = False,
+               conn=Depends(conn_dep), settings: Settings = Depends(settings_dep)):
+    return orthogonal.label_frame(conn, settings, lv_id, plane, slice_index, mode, include_gt)
 
 
 @admin.get("/labels/{lv_id}/slices/{index}")
@@ -688,6 +724,7 @@ def label_export(lv_id: int, conn=Depends(conn_dep), settings: Settings = Depend
                     headers={"Content-Disposition": f'attachment; filename="annotation-{lv_id}.zip"'})
 
 imaging_routes.mount(admin, conn_dep, settings_dep)
+private_datasets.mount(admin, conn_dep, settings_dep)
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()

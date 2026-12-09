@@ -4,9 +4,21 @@
 
 在编辑器里，画布标明当前切片和类别。边界明确时，可以用画笔、橡皮或闭合轮廓直接修改。想让助手参与时，选择「补漏标」「去多标」或「修边界」，框住疑问区域。视觉模型根据专家指令、当前影像、已有轮廓和邻片视图，明确给出需要补画或擦除的区域坐标。本地执行器仅将模型指定的几何区域转换为预览，不重新运行图割决定边界，由标注者逐处决定是否接受。有配对参考标签时，还可以在保存前查看本片、本类的 Dice 变化。每次保存都可追溯，完成后可导出原始空间中的 NIfTI 标注。
 
-![OASIS 脑 MRI 冠状面第 97 片，当前类别 22 的轮廓、手绘工具和助手复核入口](docs/screenshots/34_multiorgan_annotation_workspace.png)
+![同一份合成脑 MRI 在三个切面显示全部标签，各结构按类别着色](docs/screenshots/guide/labels.webp)
 
-[三分钟多器官演示](docs/validation/multiorgan-demo.md) · [第 97 片的修改记录与局部 Dice 对照](docs/validation/manual-and-bijros.md) · [左心房 MRI 复核示例](docs/screenshots/33_multiorgan_cardiac_review.png)
+## 页面导览
+
+第一次使用可以沿着这条路径走一遍：在「数据集浏览」导入影像，到「参考影像」打开样本，检查三视图和三维表面，然后点「开始标注」。下图使用合成脑 MRI 和胸部 CT，完整图解还包括框选复核、标注版本、练习和评分。
+
+| 在档案中找到样本 | 查看样本的三维结构 |
+| --- | --- |
+| [![参考影像的数据集档案](docs/screenshots/guide/library.webp)](docs/interface-guide.md#library) | [![从参考标签生成三维表面，单独查看一类结构](docs/screenshots/guide/surface-label.webp)](docs/interface-guide.md#surface-label) |
+| 打开数据集卡片，按标注进度筛选病例。 | 有标签时可按结构查看；仅有影像时也可生成灰度表面。 |
+| **生成整例初稿** | **框选局部并复核** |
+| [![传统方法对合成胸部 CT 生成双肺初稿](docs/screenshots/guide/automatic.webp)](docs/interface-guide.md#automatic) | [![选中切片、修正类别和待复核区域](docs/screenshots/guide/review-box.webp)](docs/interface-guide.md#review-box) |
+| 选与任务匹配的方法，一次生成整例分割。 | 在当前切片框出问题，查看建议，再决定是否保存。 |
+
+[完整页面图解（23 张实机截图）](docs/interface-guide.md) · [三分钟多器官演示](docs/validation/multiorgan-demo.md) · [第 97 片的修改记录与 Dice 对照](docs/validation/manual-and-bijros.md)
 
 ## 从哪里开始
 
@@ -24,7 +36,7 @@ powershell -ExecutionPolicy Bypass -File .\start.ps1 -ImagingOnly -Port 8076
 
 打开「助手与模型」，点击「大模型助手」，填写备注名称、服务地址、模型名及服务需要的 API Key。历史表格支持测试连接、使用、停用、编辑和删除；不显示额度、IP 或时间字段。刷新或重启后仍保留配置与选择。
 
-启用的连接同时供历史编辑器的文字工具助手和新版工作台的视觉复核使用。视觉复核需要支持图像输入的模型。点击发送按钮、框选、重新复核或相邻片复核，均请求当前视觉模型，无需额外勾选，也没有本地规则替代路径。测试连接只测试文字接口，不代表视觉或工具调用能力已验证。没有启用历史连接时，视觉服务可继续使用下面的环境变量配置；内置操作指引仍可离线使用。
+启用的连接同时供历史编辑器的文字工具助手和新版工作台的视觉复核使用。视觉复核需要支持图像输入的模型。发送提问、框选和重新复核使用当前启用的视觉模型。导入的私有病例需要当次授权，才会向外部视觉服务发送视图。测试连接只测试文字接口，不代表视觉或工具调用能力已验证。没有启用历史连接时，视觉服务可继续使用下面的环境变量配置；内置操作指引仍可离线使用。
 
 配置和密钥保存在本机 `data/app.db`，密钥不会回传到历史列表或写入浏览器存储。该数据库含本机凭据，不应打包分享。编辑时密钥留空表示保留，勾选清除可移除已保存密钥。
 
@@ -52,6 +64,19 @@ powershell -ExecutionPolicy Bypass -File .\start.ps1 -ImagingOnly -HostAddr 192.
 
 队友在同一网络的浏览器打开 `http://192.168.1.20:8076/annotation`，即可共享这台主机上的病例和模型配置。若浏览器连不上，检查主机防火墙在专用网络上是否允许来自本地子网的 TCP 8076 连接。当前教师角色用于可信局域网演示，公网部署需要身份认证和 HTTPS。
 
+### 导入私有婴儿脑 MRI
+
+在「数据集浏览」点「导入数据集」，或直接访问本机服务的 `/annotation?import=private`。填写数据集名称、身体部位、MRI 序列和类别编号与名称。编号应与标签文件内的体素值一致，0 表示背景。
+
+可一次选择多个单通道三维 NIfTI 影像（`.nii` 或 `.nii.gz`）。每份影像可单独配一个整数标签文件，也可以批量匹配，例如 `infant-01.nii.gz` 和 `infant-01_seg.nii.gz`。无配对标签的样本也可标注。每份文件解压后最大 512 MiB，导入时会检查影像与标签的空间网格。数据存放在运行服务的主机。私有病例默认在本机处理，向已配置的外部视觉模型发送影像需要当次授权。
+
+已导入的数据集按身体部位进入导航球面。在「参考影像」按数据集名称打开档案，可按待标注、进行中或已完成筛选样本，并进入相应版本继续工作。打开病例后，轴位、冠状位、矢状位同时显示。在任一视图滚动或拖动切片滑块，三个切面会联动翻片。Ctrl＋滚轮缩放指针所在的视图。在「修正类别」选择「全部标签」查看当前版本的多色叠加，选择具体类别即可继续编辑。
+
+### 在样本详情生成 3D 模型
+
+从「参考影像」打开导入的样本，在三视图上方选择模型来源，点「生成 3D 模型」。只有 MRI 时，选择「原始影像（灰度）」并调节灰度阈值，查看该强度下的表面外形。有配对参考标签或已保存的标注版本时，选择相应来源，可以查看全部结构或单独显示一个类别。拖动模型可旋转，滚轮可缩放，「重置视角」可回到初始方位。生成和查看模型均在本机完成，标注进度只在编辑器中保存。[灰度表面示例](docs/interface-guide.md#surface-image) · [标签表面示例](docs/interface-guide.md#surface-label)
+
+
 ### 标注流程
 
 1. **选择起点**。点「从空白手动勾画」可直接打开空稿，无需模型或提示框。想要自动初稿，就在同一页选分割方法，点「一键分割整例」。每个方法列出实际覆盖的类别，成功后自动打开新版本。
@@ -64,6 +89,7 @@ powershell -ExecutionPolicy Bypass -File .\start.ps1 -ImagingOnly -HostAddr 192.
 | 选哪个任务 | 可选初稿及适用范围 |
 | --- | --- |
 | OASIS 衍生脑 MRI | BRBS 或 Bi-JROS。两者分别调用各自训练好的分割分支，直接为整例生成本地 13 个前景类别。Bi-JROS 提供原始输出和「原图网格判类」两种选项。OASIS 专用 nnU-Net v2 需要匹配这套标签的权重和发布清单。 |
+| 婴幼儿脑 T1 MRI（6–24 月） | 导入时填写月龄并使用配套的 26 类标签字典。Ours（MedSAM2 + Bi-JROS）根据月龄选择四组已有权重之一，生成整例分割。运行端需配置模型包和推理环境。 |
 | MSD 海马 MRI | nnU-Net v2 海马模型，区分前、后海马。 |
 | MSD 心脏 MRI | nnU-Net v2 左心房模型。 |
 | MSD 肺部 CT | nnU-Net v2 原发肺肿瘤模型。 |
@@ -88,11 +114,11 @@ powershell -ExecutionPolicy Bypass -File .\start.ps1 -ImagingOnly -HostAddr 192.
 
 页面显示操作范围和实际增删像素，确认后才保存，并将模型指令和保存计数记录到修订历史。等待模型期间若修订发生变化，旧建议会被拒绝。当前支持当前切片、当前类别的单步预览；复杂或多步骤指令需要拆分，不保证模型建议在解剖上正确。
 
-当前验证：完整后端测试 194 项通过、4 项因本机条件跳过，前端生产构建通过。使用千问 `qwen3-vl-plus` 对合成图进行真实请求，按指定三角形擦除 C1 的右上角，准确删除 36 个像素，C1 其余部分与 C2 均保留。自动测试确认：相同模型坐标在全黑和随机灰度图上的执行结果一致；旧 `refine` 指令被拒绝，空白手绘初稿也可以按模型坐标补画。以上验证针对指令执行一致性，不等于临床或医学分割准确率验证。
+此前对视觉指令执行链的验证使用千问 `qwen3-vl-plus` 对合成图进行真实请求，按指定三角形擦除 C1 的右上角，准确删除 36 个像素，C1 其余部分与 C2 均保留。自动测试确认：相同模型坐标在全黑和随机灰度图上的执行结果一致；旧 `refine` 指令被拒绝，空白手绘初稿也可以按模型坐标补画。以上验证针对指令执行一致性，不等于临床或医学分割准确率验证。
 
 ## 模型安装与验证
 
-传统肺野分割和轮廓坐标执行使用后端依赖，其余整卷方法需要与任务匹配的权重和推理环境。MSD 使用 `ZSYY_NNUNETV2_PYTHON` 和 `ZSYY_NNUNETV2_WEIGHTS`，TotalSegmentator 使用 `ZSYY_TOTALSEG_PYTHON` 和 `ZSYY_TOTALSEG_WEIGHTS`。MONAI 脾脏模型使用 `ZSYY_MONAI_PYTHON` 和 `ZSYY_MONAI_SPLEEN_WEIGHTS`。BRBS 使用 `ZSYY_BRBS_SOURCE` 和 `ZSYY_BRBS_CHECKPOINT`，解释器可沿用 `ZSYY_MODEL_PYTHON`。模型不可用时，页面展示原因。[部署手册](config/datasets/review_tasks/README.md) · [配置示例](.env.example)
+传统肺野分割和轮廓坐标执行使用后端依赖，其余整卷方法需要与任务匹配的权重和推理环境。MSD 使用 `ZSYY_NNUNETV2_PYTHON` 和 `ZSYY_NNUNETV2_WEIGHTS`，TotalSegmentator 使用 `ZSYY_TOTALSEG_PYTHON` 和 `ZSYY_TOTALSEG_WEIGHTS`。MONAI 脾脏模型使用 `ZSYY_MONAI_PYTHON` 和 `ZSYY_MONAI_SPLEEN_WEIGHTS`。BRBS 使用 `ZSYY_BRBS_SOURCE` 和 `ZSYY_BRBS_CHECKPOINT`，解释器可沿用 `ZSYY_MODEL_PYTHON`。婴幼儿脑 T1 的 Ours 方法使用 `ZSYY_OURS_PACKAGE` 指向解包后的模型目录，`ZSYY_OURS_PYTHON` 指向推理环境。模型不可用时，页面展示原因。[部署手册](config/datasets/review_tasks/README.md) · [配置示例](.env.example)
 
 评分时可将已核实的参考标签置于 `data/evaluation/<task_id>/<case_id>.nii.gz`。独立重叠通道使用 `data/evaluation/<task_id>/<case_id>/<标签值>.nii.gz`。既有配对数据也可作评分参考。若双方均为空则 Dice 无定义，前端可显示缺值；评分数据不进入候选生成和外部视觉请求。模型可用性、实图的覆盖范围、已知局限应分别核对。
 
@@ -105,12 +131,6 @@ npm.cmd run build
 
 [软件设计书](docs/superpowers/specs/2026-12-04-multiorgan-review-design-v2.md) · [开发计划](docs/superpowers/plans/2026-12-04-multiorgan-delivery-v2.md) · [接口契约](contracts/imaging-review/v2/README.md) · [真实病例纠错评估](docs/validation/review-ablation-v2.md) · [数据来源与许可](docs/07_数据来源引用与许可.md)
 
-## 历史标注和学习界面
+## 学习与教学
 
-「我的标注」还提供旧版本记录入口。原有数据集浏览、学习参考库和海马练习保留。下列截图展示已有工作区及学习资源。
-
-![既有 OASIS 标注工作区](docs/screenshots/30_oasis_annotation_workspace.png)
-
-![学习参考库](docs/screenshots/31_reference_library.png)
-
-![人体部位导航](docs/screenshots/32_dataset_atlas.png)
+学习者可在海马练习中勾画、提交、查看评分，并在学习记录里对比两次作答。教师可按病例查看档案和管理题库。已有标注版本从「我的标注」继续打开。[学习与教师界面图解](docs/interface-guide.md#teaching) · [我的标注](docs/interface-guide.md#records)

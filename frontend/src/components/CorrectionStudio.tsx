@@ -1,3 +1,4 @@
+import LegacyVolumeViewer from "./LegacyVolumeViewer";
 import { useEffect, useRef, useState } from "react";
 import { SliceViewer, type Tool } from "./SliceViewer";
 import AnnotationAssistant from "./AnnotationAssistant";
@@ -27,6 +28,7 @@ export default function CorrectionStudio({labelId,value,total,initial,initialMod
 }) {
  const binary=(classes:ClassFrame)=>b64ToBytes(classes.labels).map(v=>Number(v===value));
  const [frame,setFrame]=useState(initial);
+ const [requestedIndex,setRequestedIndex]=useState<number|null>(null);
  const [work,setWork]=useState(()=>binary(initial.classes));
  const [example,setExample]=useState<Example|null>(()=>initial.classes.revision>0?{
   image:initial.image,revision:initial.classes.revision,
@@ -182,6 +184,17 @@ export default function CorrectionStudio({labelId,value,total,initial,initialMod
   const msg=`已接受第 ${index+1} 片标签 ${value} 的修改，增加 ${d.added}、移除 ${d.removed} 像素。`;
   setHistory(old=>[...old,msg]);return msg;
  }
+ async function browse(next:number) {
+  if(next<0||next>=total||next===index)return "";
+  if(dirty||pending)throw new Error("请先保存或丢弃当前预览，再切换切片。");
+  setRequestedIndex(next);
+  try {
+   const [image,classes]=await Promise.all([api.get<SlicePayload>(`${path}/slices/${next}`),api.get<ClassFrame>(`${path}/classes/slices/${next}`)]);
+   resetReview(); setKnowledge(null); setBox(null); setShowBefore(false); setFrame({image,classes});
+   setWork(binary(classes)); undo.current=null; setVersion(v=>v+1);
+   return `已打开第 ${next+1} 片`;
+  } finally { setRequestedIndex(null); }
+ }
  async function neighbor(step:number){
   if(dirty||pending)throw new Error("先接受当前修改，再以它为示范。也可以丢弃本片建议。");
   if(!example)throw new Error("先示范并接受一次修改。");
@@ -280,11 +293,13 @@ export default function CorrectionStudio({labelId,value,total,initial,initialMod
  return <section className="panel"><header><button className="btn" disabled={busy} onClick={()=>dirty||pending?setConfirmExit(true):onClose(index)}>← 返回工作台</button>
  <h1>局部纠错 · 标签 {value}</h1><p>第 {index+1} / {total} 片</p></header>
  {confirmExit&&<p>当前预览还没保存。<button className="btn" onClick={()=>setConfirmExit(false)}>继续修改</button> <button className="btn" onClick={()=>onClose(index)}>丢弃预览并返回</button></p>}
- <div className="guided-edit-grid"><section className="image-stage"><SliceViewer image={frame.image} wl={defaultWL(frame.image)} mask={showBefore?base:work} maskVersion={version} maskFill={[255,199,52,140]} maskLine="#fff1a0" maskUnderOverlays showMask editable={!busy&&!showBefore&&!pending&&!((primary||cortex)&&tool==="box"&&dirty)} tool={tool} brushSize={brush}
+ <div className="guided-edit-grid"><section className="image-stage"><LegacyVolumeViewer endpoint={`${path}/frames?mode=classes`} plane={frame.image.plane} index={requestedIndex??index}
+ onSliceChange={next=>click(()=>browse(next))} navigationDisabled={busy||dirty||pending} layer="classes" label={value} revision={frame.classes.revision}>
+ <SliceViewer pixelAspect={frame.image.spacing_mm[0]/frame.image.spacing_mm[1]} image={requestedIndex===null ? frame.image : null} wl={defaultWL(frame.image)} mask={showBefore?base:work} maskVersion={version} maskFill={[255,199,52,140]} maskLine="#fff1a0" maskUnderOverlays showMask editable={!busy&&!showBefore&&!pending&&!((primary||cortex)&&tool==="box"&&dirty)} tool={tool} brushSize={brush}
  label={tool!=="box"||showBefore?undefined:busy?"正在生成预览…":pending?"青色虚线是你的框，黄框是待确认区域":boxFailed&&box?"框已保留，可重试":dirty?(box?"青色虚线是本次框选范围":"请查看本次修改预览"):"在影像上按住并拖出矩形，松开查看建议"}
  orientation={frame.image.orientation} overlays={showBefore?[]:[{labels:delta.colors,palette:{1:[0,225,128,220],2:[255,77,82,220]}},{labels:overlay,palette:{1:[255,165,35,210],2:[250,235,80,245],3:[170,125,225,160]},contour:[{value:2,color:"#fff"}]},...(knowledge?[{labels:knowledgeOverlay,palette:{1:[213,85,255,180] as [number,number,number,number],2:[229,80,255,230] as [number,number,number,number],3:[90,175,255,100] as [number,number,number,number]},contour:[{value:2,color:"#fff"},{value:3,color:"#fff"}]}]:[])]} className="guided-viewer" box={showBefore?null:box} focusBox={showBefore?null:focusedBounds} onBoxChange={selection=>{setBoxFailed(false);setBox(selection);}} onBoxComplete={selection=>click(()=>reviewBox(selection))}
  onPoint={(x,y)=>click(()=>proposePoint(x,y))} onStrokeStart={()=>{resetReview();setKnowledge(null);undo.current=work.slice();}} onStrokeCancel={()=>{if(undo.current)setWork(undo.current.slice());}}
- onStrokeEnd={()=>{for(let i=0;i<labels.length;i++)if(labels[i]&&labels[i]!==value)work[i]=0;setVersion(v=>v+1);}}/>{cortex&&dicePanel}</section>
+ onStrokeEnd={()=>{for(let i=0;i<labels.length;i++)if(labels[i]&&labels[i]!==value)work[i]=0;setVersion(v=>v+1);}}/></LegacyVolumeViewer>{cortex&&dicePanel}</section>
  <aside className="editor-tools">
  {review&&<CortexEvidencePanel evidence={review.result} choices={review.choices} focus={review.focus} disabled={busy||showBefore}
  onFocus={focus=>setReview({...review,focus})} onChoose={yes=>decide(review.choices.map((v,i)=>i===review.focus?yes:v))}
