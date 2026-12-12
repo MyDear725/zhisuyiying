@@ -127,7 +127,8 @@ test("imported head MRI shares the atlas and reference library, and resumes the 
   await expect(otherCard).toBeVisible();
   await otherCard.getByRole("link", {name:/infant-02/}).click();
   await expect(page.locator(".volume-pane canvas")).toHaveCount(3);
-  await expect(page.getByRole("button", {name:"叠加参考标签"})).toHaveCount(0);
+  await expect(page.getByLabel("3D 与切片来源")).toHaveValue("image");
+  await expect(page.getByLabel("显示标签")).toHaveCount(0);
   await page.getByRole("link", {name, exact:true}).click();
   await expect(cases).toHaveCount(2);
   await page.goto("/reference?private=" + encodeURIComponent(taskId));
@@ -139,10 +140,37 @@ test("imported head MRI shares the atlas and reference library, and resumes the 
   await page.goto(detail.pathname + "?private=" + encodeURIComponent(taskId));
   await expect(page).toHaveURL(detail.href);
   await expect(page.locator(".volume-pane canvas")).toHaveCount(3);
+  const source = page.getByLabel("3D 与切片来源");
+  await expect(source).toHaveValue("reference");
+  await source.selectOption("image");
+  await expect(page.getByLabel("显示标签")).toHaveCount(0);
   const refResponse=page.waitForResponse(r=>r.url().includes("/reference?") && new URL(r.url()).searchParams.get("plane")==="axial" && r.ok());
-  await page.getByRole("button",{name:"叠加参考标签"}).click();
+  await source.selectOption("reference");
   const gt=await (await refResponse).json();
   expect(Object.keys(gt.label_layers)).toContain("1001");
+  await page.getByRole("button",{name:"生成 3D 模型"}).click();
+  await expect(page.getByTestId("sample-surface-canvas")).toBeVisible();
+  const labelFilter = page.getByLabel("显示标签");
+  await expect(labelFilter).toHaveValue("all");
+  // Count the blue/green/orange fill on the image itself. The two orientation
+  // glyphs and the scale do not affect the count when changing labels.
+  const canvases = page.locator('.volume-pane[data-plane="axial"] canvas, [data-testid="sample-surface-canvas"]');
+  const colorCounts = () => canvases.evaluateAll(els => els.map(el => {
+    const c = el as HTMLCanvasElement;
+    const pixels = c.getContext("2d")!.getImageData(Math.floor(c.width*.1),Math.floor(c.height*.1),
+      Math.floor(c.width*.8),Math.floor(c.height*.8)).data;
+    let count = 0;
+    for (let i=0; i<pixels.length; i+=4)
+      if (Math.max(pixels[i],pixels[i+1],pixels[i+2])-Math.min(pixels[i],pixels[i+1],pixels[i+2])>37) count++;
+    return count;
+  }));
+  await expect.poll(async()=> (await colorCounts()).every(n=>n>200)).toBe(true);
+  const allColors = await colorCounts();
+  await labelFilter.selectOption("1001");
+  await expect(page.locator(".private-legend span")).toHaveCount(1);
+  await expect.poll(async()=> (await colorCounts()).every((n,i)=>n<allColors[i])).toBe(true);
+  await labelFilter.selectOption("all");
+  await expect.poll(colorCounts).toEqual(allColors);
   for(const plane of ["coronal","axial","sagittal"]) {
     const view=page.locator(`.volume-pane[data-plane="${plane}"]`);
     const pos=view.getByRole("slider");
@@ -185,6 +213,13 @@ test("imported head MRI shares the atlas and reference library, and resumes the 
   await selector.selectOption("2");
   await page.getByRole("button",{name:"完成这次标注"}).click();
   await expect(page.getByRole("heading",{name:"已完成的标注"})).toBeVisible();
+  await page.goto(detail.href);
+  await source.selectOption("version:" + version);
+  await expect(labelFilter).toHaveValue("all");
+  const versionSurface = page.waitForResponse(r=>r.url().includes("/surface?") && r.url().includes("version_id="+version) && r.ok());
+  await page.getByRole("button",{name:"生成 3D 模型"}).click();
+  const savedSurface=await (await versionSurface).json();
+  expect(savedSurface.meshes.map((m:{label:number})=>m.label).sort()).toEqual([1001,2]);
   await page.goto(archive);
   await page.getByRole("button",{name:/^已完成\s*1$/}).click();
   await expect(cases).toHaveCount(1);

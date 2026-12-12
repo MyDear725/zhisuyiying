@@ -74,7 +74,7 @@ powershell -ExecutionPolicy Bypass -File .\start.ps1 -ImagingOnly -HostAddr 192.
 
 ### 在样本详情生成 3D 模型
 
-从「参考影像」打开导入的样本，在三视图上方选择模型来源，点「生成 3D 模型」。只有 MRI 时，选择「原始影像（灰度）」并调节灰度阈值，查看该强度下的表面外形。有配对参考标签或已保存的标注版本时，选择相应来源，可以查看全部结构或单独显示一个类别。拖动模型可旋转，滚轮可缩放，「重置视角」可回到初始方位。生成和查看模型均在本机完成，标注进度只在编辑器中保存。[灰度表面示例](docs/interface-guide.md#surface-image) · [标签表面示例](docs/interface-guide.md#surface-label)
+从「参考影像」打开样本，有参考标签时默认叠加参考标签，否则优先显示最新标注版本。在「3D 与切片来源」切换来源，点「生成 3D 模型」。三视图和 3D 默认显示全部标签，同一结构使用同一种颜色。选择单个标签可以在四个视图中一起查看它。只有 MRI 时，可以先用灰度阈值观察表面外形；保存一份分割后即可按结构查看。拖动模型旋转，滚轮缩放，「重置视角」回到初始方位。[灰度表面示例](docs/interface-guide.md#surface-image) · [标签表面示例](docs/interface-guide.md#surface-label)
 
 
 ### 标注流程

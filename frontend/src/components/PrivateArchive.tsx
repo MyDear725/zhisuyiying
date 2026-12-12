@@ -74,7 +74,7 @@ export function PrivateSampleCard({ dataset, sample, featuredCover, showDataset,
       <div className="ex-body">
         <div className="ex-title">{sample.name}</div>
         {showDataset && <span className="ref-card-source">{dataset.name}</span>}
-        <span className="small muted"><span className={`state-dot st-${sample.status === "completed" ? "done" : sample.status}`}>{statusName[sample.status]}</span> · {sample.has_reference ? "有参考标签" : "仅影像"}</span>
+        <span className="small muted"><span className={`state-dot st-${sample.status === "completed" ? "done" : sample.status}`}>{statusName[sample.status]}</span> · {sample.has_reference ? "有参考标签" : sample.label_version_id != null ? "含标注版本" : "仅影像"}</span>
       </div>
     </Link>
     <Link className="private-sample-action" to={sampleUrl(dataset.task_id, sample, sample.label_version_id ?? undefined)}>
@@ -93,37 +93,61 @@ export function PrivateArchive({ taskId, caseId }: { taskId: string; caseId: str
 }
 
 function SampleDetail({ dataset, sample }: { dataset: PrivateDatasetDetail; sample: PrivateSample }) {
-  const [source, setSource] = useState<"image" | "reference">("image");
+  const [chosenSource, setChosenSource] = useState<string>();
+  const [selectedLabel, setSelectedLabel] = useState<number | null>(null);
   const label = Number(Object.keys(dataset.labels).find(value => Number(value) > 0));
   const versions = useAsync(async () => {
     const catalog = await api.get<Catalog>(base + "/imaging/tasks");
     return catalog.runs.filter(r => r.case_id === sample.case_id && r.task_id === dataset.task_id && r.label_version_id != null);
   }, [sample.case_id, dataset.task_id]);
+  const versionIds = [...new Set([sample.label_version_id, ...(versions.data ?? []).map(r => r.label_version_id)]
+    .map(Number).filter(id => Number.isSafeInteger(id) && id > 0))];
+  const source = chosenSource ?? (sample.has_reference ? "reference" : versionIds.length ? "version:" + versionIds[0] : "image");
+  const versionId = source.startsWith("version:") ? Number(source.slice(8)) : undefined;
+  const foregroundLabels = Object.entries(dataset.labels).filter(([id]) => Number(id) > 0);
 
   const loadFrame = useCallback(async (plane: VolumePlane, index: number | undefined, signal: AbortSignal) => {
-    const frame = await fetchFrame({ task_id: dataset.task_id, case_id: sample.case_id, label_value: label, plane, slice_index: index }, signal);
+    const frame = await fetchFrame({ task_id: dataset.task_id, case_id: sample.case_id, label_value: label, plane, slice_index: index,
+      display_only: true, label_version_id: versionId, include_labels: versionId !== undefined }, signal);
+    if (versionId !== undefined) return { ...frame, labelLayers: frame.layers };
     if (source !== "reference") return frame;
     const params = new URLSearchParams({ plane, slice_index: String(frame.slice_index) });
     const ref = await api.get<{ label_layers: Record<string,string>; width: number; height: number }>(
       datasetPath(dataset.task_id) + "/samples/" + encodeURIComponent(sample.case_id) + "/reference?" + params, signal);
     if (!ref.label_layers || ref.width !== frame.width || ref.height !== frame.height)
       throw new Error("参考标签与当前切面尺寸不匹配。");
-    return { ...frame, overlays: Object.values(unpackLabelLayers(ref.label_layers, frame.width * frame.height)) };
-  }, [dataset.task_id, sample.case_id, label, source]);
+    return { ...frame, labelLayers: unpackLabelLayers(ref.label_layers, frame.width * frame.height) };
+  }, [dataset.task_id, sample.case_id, label, source, versionId]);
 
   return <div className="page private-archive">
     <div className="crumbs"><Link to="/reference">学习参考库</Link><span>/</span><Link to={archiveUrl(dataset.task_id)}>{dataset.name}</Link><span>/</span>样本</div>
-    <header className="private-section-head"><div><h1>{sample.name}</h1><p className="muted">{dataset.series} · {statusName[sample.status]} · {sample.has_reference ? "含配套参考标签" : "仅影像"}</p></div>
+    <header className="private-section-head"><div><h1>{sample.name}</h1><p className="muted">{dataset.series} · {statusName[sample.status]} · {sample.has_reference ? "含配套参考标签" : versionIds.length ? "含标注版本" : "仅影像"}</p></div>
       <Link className="btn btn-primary" to={sampleUrl(dataset.task_id, sample, sample.label_version_id ?? undefined)}>
         {sample.label_version_id == null ? "开始标注" : "打开标注版本"}</Link></header>
-    <SampleSurface taskId={dataset.task_id} sample={sample} labels={dataset.labels}
-      versions={versions.data?.map(run => run.label_version_id) ?? []} />
-    {sample.has_reference && <div role="group" aria-label="显示内容" className="seg private-layer-switch">
-      <button aria-pressed={source === "image"} className={source === "image" ? "on" : ""} onClick={() => setSource("image")}>原始影像</button>
-      <button aria-pressed={source === "reference"} className={source === "reference" ? "on" : ""} onClick={() => setSource("reference")}>叠加参考标签</button></div>}
-    <VolumeViewer volumeKey={sample.case_id} loadFrame={loadFrame} />
-    <div className="legend private-legend">{Object.entries(dataset.labels).filter(([id]) => Number(id) > 0).map(([id, name]) =>
-      <span key={id}><i style={{ background: `rgb(${labelColor(Number(id)).slice(0, 3).join(",")})` }} />{id} · {name}</span>)}</div>
+    <SampleSurface taskId={dataset.task_id} sample={sample} selection={source} selectedLabel={source === "image" ? null : selectedLabel}
+      controls={<>
+        <label>3D 与切片来源
+          <select value={source} onChange={e => { setChosenSource(e.target.value); setSelectedLabel(null); }}>
+            <option value="image">原始影像（灰度）</option>
+            {sample.has_reference && <option value="reference">参考标签（GT）</option>}
+            {versionIds.map(id => {
+              const run = versions.data?.find(r => Number(r.label_version_id) === id);
+              return <option key={id} value={"version:" + id}>标注版本 #{id}{run && " · " + methodTitle(run.method_id)}</option>;
+            })}
+          </select>
+        </label>
+        {source !== "image" && <label>显示标签
+          <select value={selectedLabel ?? "all"} onChange={e => setSelectedLabel(e.target.value === "all" ? null : Number(e.target.value))}>
+            <option value="all">全部标签</option>
+            {foregroundLabels.map(([id, name]) => <option key={id} value={id}>{id} · {name}</option>)}
+          </select>
+        </label>}
+      </>} />
+    {source === "image" && !sample.has_reference && !versionIds.length &&
+      <p className="small muted">本例只有原始影像。点「开始标注」生成或保存分割后，即可查看各结构的颜色。</p>}
+    <VolumeViewer volumeKey={sample.case_id} loadFrame={loadFrame} visibleLabel={selectedLabel} />
+    {source !== "image" && <div className="legend private-legend">{foregroundLabels.filter(([id]) => selectedLabel === null || Number(id) === selectedLabel).map(([id, name]) =>
+      <span key={id}><i style={{ background: `rgb(${labelColor(Number(id)).slice(0, 3).join(",")})` }} />{id} · {name}</span>)}</div>}
     <section className="panel private-versions"><h2>标注版本</h2>
       {versions.loading && <Loading />}
       {versions.error && <ErrorBox error={versions.error} onRetry={versions.reload} />}

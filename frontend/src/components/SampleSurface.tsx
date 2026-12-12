@@ -2,22 +2,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { datasetPath, type PrivateSample } from "../lib/privateDatasets";
 import { createSurfaceRenderer, initialView, readSurface, type SurfaceModel, type SurfaceResponse, type SurfaceSource } from "../lib/sampleSurface";
-import { labelColor } from "../lib/volumeLabels";
 import { ErrorBox, Loading } from "./common";
 import "./SampleSurface.css";
 
 interface Props {
   taskId: string;
   sample: PrivateSample;
-  versions: (number | string)[];
-  labels: Record<string, string>;
+  selection: string;
+  selectedLabel: number | null;
+  controls: React.ReactNode;
 }
 
-export function SampleSurface({ taskId, sample, versions, labels }: Props) {
+export function SampleSurface({ taskId, sample, selection, selectedLabel, controls }: Props) {
   const [open, setOpen] = useState(false);
-  const versionIds = [...new Set([sample.label_version_id, ...versions].map(Number).filter(id => Number.isSafeInteger(id) && id > 0))];
-  const [choice, setChoice] = useState<string>();
-  const selection = choice ?? (sample.has_reference ? "reference" : versionIds.length ? "version:" + versionIds[0] : "image");
   const source: SurfaceSource = selection.startsWith("version:") ? "version" : selection === "reference" ? "reference" : "image";
   const [level, setLevel] = useState(25);
   const query = new URLSearchParams({ source });
@@ -29,13 +26,7 @@ export function SampleSurface({ taskId, sample, versions, labels }: Props) {
       <div><h2>三维表面模型</h2><p className="muted small">{source === "image"
         ? "按影像灰度阈值提取近似轮廓。" : source === "reference" ? "按参考标签重建各类别的分割表面。" : "按所选标注版本重建各类别的分割表面。"}</p></div>
       <div className="surface-actions">
-        <label>模型来源
-          <select aria-label="3D 模型来源" value={selection} onChange={e => setChoice(e.target.value)}>
-            <option value="image">原始影像（灰度）</option>
-            {sample.has_reference && <option value="reference">参考标签（GT）</option>}
-            {versionIds.map(id => <option key={id} value={"version:" + id}>标注版本 #{id}</option>)}
-          </select>
-        </label>
+        {controls}
         <button type="button" className={"btn " + (open ? "btn-ghost" : "btn-primary")} aria-expanded={open}
           onClick={() => setOpen(value => !value)}>{open ? "收起 3D 模型" : "生成 3D 模型"}</button>
       </div>
@@ -45,12 +36,12 @@ export function SampleSurface({ taskId, sample, versions, labels }: Props) {
         <input type="range" min={0} max={100} step={1} value={level} aria-label="灰度阈值"
           aria-valuetext={level + "%"} onChange={e => setLevel(Number(e.target.value))} /><span>{level}%</span>
       </label>}
-      <SurfaceResult key={selection} url={url} source={source} labels={labels} />
+      <SurfaceResult key={selection} url={url} source={source} selected={selectedLabel} />
     </>}
   </section>;
 }
 
-function SurfaceResult({ url, source, labels }: { url: string; source: SurfaceSource; labels: Props["labels"] }) {
+function SurfaceResult({ url, source, selected }: { url: string; source: SurfaceSource; selected: number | null }) {
   const [result, setResult] = useState<{ url: string; model: SurfaceModel; level?: number | null }>();
   const [failure, setFailure] = useState<{ url: string; error: string }>();
   const [attempt, setAttempt] = useState(0);
@@ -73,16 +64,15 @@ function SurfaceResult({ url, source, labels }: { url: string; source: SurfaceSo
   return <div aria-busy={pending}>
     {pending && <p className="small muted" role="status">正在更新模型{result.level != null && "，当前显示阈值 " + result.level + "%"}…</p>}
     {result.model.meshes.length > 0
-      ? <SurfaceCanvas model={result.model} source={source} labels={labels} />
+      ? <SurfaceCanvas model={result.model} selected={selected} />
       : !pending && <p role="status" className="surface-empty">{source === "image" ? "当前灰度阈值没有可显示的表面，请调整阈值。" : "此来源尚无可显示的前景标签。"}</p>}
   </div>;
 }
 
-function SurfaceCanvas({ model, source, labels }: { model: SurfaceModel; source: SurfaceSource; labels: Props["labels"] }) {
+function SurfaceCanvas({ model, selected }: { model: SurfaceModel; selected: number | null }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ x: number; y: number; id: number }>();
   const [view, setView] = useState(initialView);
-  const [selected, setSelected] = useState<number | null>(null);
   const [error, setError] = useState("");
   const draw = useRef<ReturnType<typeof createSurfaceRenderer>>();
   const latest = useRef({ model, view, selected });
@@ -124,7 +114,6 @@ function SurfaceCanvas({ model, source, labels }: { model: SurfaceModel; source:
     };
   }, [repaint, zoom]);
   useEffect(repaint, [model, view, selected, repaint]);
-  const focusColor = selected !== null ? labelColor(selected).slice(0, 3).join(",") : null;
   return <div className="surface-viewer">
     {error ? <p role="alert">{error}</p> : <>
       <canvas ref={canvas} tabIndex={0} data-testid="sample-surface-canvas" aria-label="可旋转的三维表面模型"
@@ -154,13 +143,8 @@ function SurfaceCanvas({ model, source, labels }: { model: SurfaceModel; source:
           e.preventDefault();
         }}>三维模型画布</canvas>
       <div className="surface-controls">
-        {source !== "image" && <label className="surface-label-select">
-          {focusColor && <i aria-hidden="true" style={{ background: "rgb(" + focusColor + ")" }} />}
-          显示标签<select aria-label="显示标签" value={selected ?? "all"}
-            onChange={e => setSelected(e.target.value === "all" ? null : Number(e.target.value))}>
-            <option value="all">全部标签</option>
-            {model.meshes.map(mesh => <option key={mesh.label} value={mesh.label}>{mesh.label} · {labels[mesh.label] ?? "未命名标签"}</option>)}
-          </select></label>}
+        {selected !== null && !model.meshes.some(mesh => mesh.label === selected) &&
+          <span role="status" className="small muted">此版本中没有该标签的体素。</span>}
         <div className="surface-zoom" role="group" aria-label="模型视角">
           <button type="button" className="btn btn-small" disabled={view.zoom <= 0.25} aria-label="缩小模型" onClick={() => zoom(1 / 1.25)}>−</button>
           <output aria-label="模型缩放比例">{Math.round(view.zoom * 100)}%</output>
