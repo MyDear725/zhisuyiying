@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { BrushIcon, EraserIcon, LassoTool01Icon } from "@hugeicons/core-free-icons";
@@ -28,39 +28,15 @@ interface SavedSource {id:string;box:Box;intent:ReviewAction;index:number;plane:
 const rules={1:[72,220,164,150],2:[228,92,154,150],3:[255,165,55,175],4:[176,129,255,170]} as Overlay["palette"];
 const outlines=[{value:1,color:"#7dffd2"},{value:2,color:"#ff9ac6"},{value:3,color:"#ffb73d"},{value:4,color:"#c9a7ff"}];
 
-const transparencyKey = "zsyy.imaging.buttonTransparency";
+const transparencyKey = "zsyy.imaging.labelTransparency";
 
-function ToolPanel({title, editable, pending, children}:{
-  title:string; editable:boolean; pending:boolean; children:ReactNode;
-}) {
-  // Keep slider updates inside the panel so dragging never redraws the image.
-  const [transparency, setTransparency] = useState(() => {
-    try {
-      const value = Number(localStorage.getItem(transparencyKey));
-      return Number.isInteger(value) && value >= 0 && value <= 100 ? value : 0;
-    } catch { return 0; }
-  });
-  const updateTransparency = (value:number) => {
-    setTransparency(value);
-    try { localStorage.setItem(transparencyKey, String(value)); } catch { /* Session only. */ }
-  };
-  const style = {
-    "--tool-fill": (100 - transparency) + "%",
-    "--tool-ink": transparency < 15 ? "white" : "#080d1a",
-    "--tool-hover-tint": transparency < 15 ? "#101935" : "white",
-  } as CSSProperties;
-  return <aside className="editor-tools imaging-controls" id="annotation-tools" tabIndex={-1}
-    style={style} ref={el=>{if(el)el.inert=pending;}}>
-    <h2>{title}</h2>
-    {editable && <label className="imaging-transparency">
-      按钮透明度
-      <input type="range" min={0} max={100} step={1} value={transparency}
-        aria-label="按钮透明度" aria-valuetext={transparency+"%"}
-        onChange={e=>updateTransparency(e.currentTarget.valueAsNumber)}/>
-      <span aria-hidden="true">{transparency}%</span>
-    </label>}
-    {children}
-  </aside>;
+function readLabelTransparency() {
+  try {
+    const stored = localStorage.getItem(transparencyKey);
+    const value = Number(stored);
+    if (stored && Number.isInteger(value) && value >= 0 && value <= 100) return value;
+  } catch { /* Storage may be unavailable. */ }
+  return 50;
 }
 
 interface EditProps {
@@ -96,6 +72,12 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
   const dirty=direct && brush.some(Boolean);
   const [comparison,setComparison]=useState("step");
   const [showMask,setShowMask]=useState(true);
+  const [transparency,setTransparency]=useState(readLabelTransparency);
+  function updateTransparency(value:number) {
+    setTransparency(value);
+    if(!allLabels) setShowMask(true);
+    try { localStorage.setItem(transparencyKey,String(value)); } catch { /* Session only. */ }
+  }
   const [busy,setBusy]=useState("");
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
@@ -323,7 +305,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       onPlane={(plane,i)=>onNavigate({...query,plane,slice_index:i})} indices={indices} onBrowse={onBrowse} nativeFrames={nativeFrames}
       tool={comparison==="step"?tool:"pan"} box={allLabels?null:box} focus={allLabels?null:regions.find(r=>r.region_id===focus)?.bbox}
       disabled={blocked || stale || pending || allLabels} brushSize={brushSize}
-      mask={comparison==="initial"?frame.saved:scratch} showMask={showMask} overlays={allLabels?undefined:overlay}
+      mask={comparison==="initial"?frame.saved:scratch} showMask={showMask} labelTransparency={transparency} overlays={allLabels?undefined:overlay}
       onBox={b=>{setBox(b);void requestModelForBox(b,intent);}} onStrokeStart={()=>setDrawing(true)}
       onStrokeEnd={changed=>{setDrawing(false);strokeEnd(changed);}} onStrokeCancel={()=>{setDrawing(false);scratch.set(composed.mask);}}>
       {!allLabels && <div className="imaging-legend"><span className="legend-current">
@@ -344,8 +326,16 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
         if(mounted.current)onSaved(null,false);
       })}>回退到所选修订</button></details>
     </div>
-  </div><ToolPanel pending={pending} editable={!readonly && !allLabels}
-    title={allLabels?"全部标签":readonly?"已完成的标注":direct?"手动勾画":"单框纠错"}>
+  </div><aside className="editor-tools imaging-controls" id="annotation-tools" tabIndex={-1}
+    ref={el=>{if(el)el.inert=pending;}}>
+    <h2>{allLabels?"全部标签":readonly?"已完成的标注":direct?"手动勾画":"单框纠错"}</h2>
+    <label className="imaging-transparency" title="向右拖动让切片上的标注变淡，100% 时隐藏标注">
+      标注透明度
+      <input type="range" min={0} max={100} step={1} value={transparency}
+        aria-label="标注透明度" aria-valuetext={transparency+"%"}
+        onChange={e=>updateTransparency(e.currentTarget.valueAsNumber)}/>
+      <span aria-hidden="true">{transparency}%</span>
+    </label>
     {allLabels ? <><p>选择具体的修正类别即可编辑该类标注。</p>
       <div className="imaging-label-key"><div>{Object.entries(labels).filter(([id])=>Number(id)>0).map(([id,name])=>
         <span key={id}><i style={{backgroundColor:"rgb("+labelColor(+id).slice(0,3).join(",")+")"}}/>{id} · {name}</span>)}</div></div></> : <>
@@ -459,7 +449,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       else discard();
       onRefresh();
     }}>{direct && dirty?"在最新修订上重新预览笔迹":"刷新当前修订并保留框"}</button>}
-  </>}</ToolPanel></div>;
+  </>}</aside></div>;
 }
 
 function remembered(key:string,task:ImagingTask,run:ImagingRun):SliceKey {

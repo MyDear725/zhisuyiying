@@ -1,5 +1,63 @@
 import { expect, test } from "@playwright/test";
 
+test("label transparency changes only the three slice overlays and persists across reloads", async ({page})=>{
+  const task={task_id:"alpha",name:"叠加测试",modality:"MRI",plane:"coronal",labels:{"1":"目标一","2":"目标二"}};
+  const run={run_id:"alpha",task_id:task.task_id,case_id:"synthetic",label_version_id:7,method_id:"bi_jros_direct"};
+  const mask=Buffer.alloc(64*64), bits=Buffer.alloc(mask.length/8);
+  for(let y=20;y<44;y++) for(let x=20;x<44;x++){
+    const i=y*64+x;
+    mask[i]=1;
+    bits[i>>3]|=1<<(i&7);
+  }
+  let reads=0;
+  const writes:string[]=[];
+  await page.route("**/api/**",async route=>{
+    const req=route.request(), url=new URL(req.url());
+    if(req.method()!=="GET") writes.push(url.pathname);
+    let response:unknown=[];
+    if(url.pathname.endsWith("/imaging/tasks")) response={tasks:[task],cases:[{...run,name:task.name}],runs:[run]};
+    if(url.pathname.endsWith("/history")) response={history:[]};
+    if(url.pathname.endsWith("/imaging/surface")) response={source:"image",meshes:[]};
+    if(url.pathname.endsWith("/imaging/frame")){
+      reads++;
+      response={width:64,height:64,total:64,plane:url.searchParams.get("plane"),slice_index:32,spacing:[1,1],revision:1,
+        image:Buffer.alloc(mask.length,100).toString("base64"),mask:mask.toString("base64"),label_layers:{1:bits.toString("base64")}};
+    }
+    await route.fulfill({json:response});
+  });
+  await page.addInitScript(()=>localStorage.setItem("zsyy.imaging.buttonTransparency","95"));
+  await page.goto("/annotation?tab=records&imaging_version=7&plane=coronal&slice=33&label=1");
+  const slider=page.getByRole("slider",{name:"标注透明度"});
+  await expect(slider).toHaveValue("50");
+  const canvases=page.locator(".volume-quad canvas[data-view]");
+  await expect(canvases).toHaveCount(3);
+  const colors=()=>canvases.evaluateAll(nodes=>nodes.map(node=>{
+    const c=node as HTMLCanvasElement;
+    return Array.from(c.getContext("2d")!.getImageData(c.width>>1,c.height>>1,1,1).data.slice(0,3));
+  }));
+  const buttonStyles=()=>page.locator("#annotation-tools .btn[aria-pressed]").evaluateAll(nodes=>nodes.map(n=>{
+    const s=getComputedStyle(n);
+    return [s.background,s.color,s.opacity];
+  }));
+  const original=await buttonStyles(), initialReads=reads;
+  expect(original.length).toBeGreaterThan(0);
+  await expect.poll(async()=> (await colors()).every(([r,g,b])=>r<g && g<b && b<255)).toBe(true);
+  await slider.fill("0");
+  await expect.poll(colors).toEqual(Array(3).fill([0,153,255]));
+  await slider.fill("100");
+  await expect.poll(colors).toEqual(Array(3).fill([100,100,100]));
+  expect(await buttonStyles()).toEqual(original);
+  await page.getByLabel("修正类别").selectOption("all");
+  await expect.poll(colors).toEqual(Array(3).fill([100,100,100]));
+  await slider.fill("0");
+  await expect.poll(colors).toEqual(Array(3).fill([74,208,185]));
+  expect(reads).toBe(initialReads);
+  await slider.fill("73");
+  await page.reload();
+  await expect(slider).toHaveValue("73");
+  expect(writes).toEqual([]);
+});
+
 test("wheel navigation keeps the current pixels and camera until the latest slice is ready", async ({ page }) => {
   const task = { task_id:"nav", name:"阅片测试", modality:"MRI", plane:"coronal", labels:{"1":"目标一","2":"目标二"} };
   const run = { run_id:"nav", task_id:task.task_id, case_id:"synthetic", label_version_id:7, method_id:"bi_jros_direct" };

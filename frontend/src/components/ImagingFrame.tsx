@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchFrame, frameUrl, integerBox, planes, type Box, type FrameQuery, type LoadedFrame, type Point } from "../lib/imaging";
 import { VolumeOverview } from "./VolumeOverview";
 import { SliceViewer, type Overlay, type SliceViewerHandle, type Tool } from "./SliceViewer";
+import type { RGBA } from "../lib/render";
 import type { ReactNode } from "react";
 import { dimensions, positionFor, volumePlanes, type VolumePosition } from "../lib/linkedSlices";
 import { VolumeViewer, grayWindow, pixelAspect, type VolumePlane, type PlaneIndices, type FrameGroup } from "./VolumeViewer";
@@ -81,7 +82,7 @@ function Thumbnail({query}:{query: FrameQuery}) {
 interface Props {
   query: FrameQuery; frame: LoadedFrame; onSlice: (index:number)=>void;
   onPlane?:(plane:VolumePlane,index:number)=>void; indices?:PlaneIndices; onBrowse?:(plane:VolumePlane,index:number)=>void;
-  nativeFrames:NativeFrames; allLabels?:boolean;
+  nativeFrames:NativeFrames; allLabels?:boolean; labelTransparency?:number;
   tool: Tool; box?: number[] | null; seed?: Point | null; focus?: Box | null;
   onBox?: (box: Box)=>void; onPoint?: (x:number,y:number)=>void; disabled?: boolean;
   requestedIndex?:number; navLocked?: boolean; mask?: Uint8Array; showMask?:boolean; overlays?:Overlay[]; brushSize?:number;
@@ -89,7 +90,7 @@ interface Props {
   children?: ReactNode;
 }
 export function ImagingFrame({query,frame,onSlice,tool,box,seed,focus,onBox,onPoint,disabled,navLocked,requestedIndex,mask,showMask,overlays,
-  brushSize,onStrokeStart,onStrokeEnd,onStrokeCancel,children,onPlane,indices,onBrowse,nativeFrames,allLabels=false}:Props) {
+  brushSize,onStrokeStart,onStrokeEnd,onStrokeCancel,children,onPlane,indices,onBrowse,nativeFrames,allLabels=false,labelTransparency=50}:Props) {
   const viewer = useRef<SliceViewerHandle>(null);
   const [drag,setDrag] = useState<number[] | null>(null);
   const [thumbs,setThumbs] = useState(false);
@@ -106,20 +107,32 @@ export function ImagingFrame({query,frame,onSlice,tool,box,seed,focus,onBox,onPo
     if(to[plane]!==position)onSlice(to[plane]);
   }
   function seek(i:number) {move(positionFor(size,target,plane,i));}
+  const highlight=useMemo(()=>{
+    const opacity=(100-labelTransparency)/100;
+    // Keep the edge readable over the fill, fading both completely at 100%.
+    const fill:RGBA=[0,153,255,Math.round(255*opacity)];
+    const line="rgba(66,190,255,"+Math.sqrt(opacity)+")";
+    return {fill,line};
+  },[labelTransparency]);
   const group=useMemo(()=>{
     const frames={} as FrameGroup;
     for(const p of volumePlanes) {
       const f=nativeFrames[p], selected=f.layers[query.label_value];
-      const layers=allLabels ? Object.values(f.layers) : showMask && selected ?
-        [{labels:selected.labels,palette:{1:[248,200,78,80] as [number,number,number,number]},contour:[{value:1,color:"#ffe187"}]}] : [];
+      const layers:Overlay[]=[];
+      const alpha=highlight.fill[3];
+      if(alpha && allLabels) {
+        for(const layer of Object.values(f.layers)) {
+          const [r,g,b]=layer.palette[1];
+          layers.push({...layer,palette:{1:[r,g,b,alpha]}});
+        }
+      } else if(alpha && showMask && selected) {
+        layers.push({labels:selected.labels,palette:{1:highlight.fill},contour:[{value:1,color:highlight.line}]});
+      }
       frames[p]={...f,overlays:layers};
     }
     return frames;
-  },[nativeFrames,query.label_value,showMask,allLabels]);
-  const visibleOverlays = useMemo(()=>[
-    ...(allLabels ? Object.values(frame.layers) : []),
-    ...(overlays ?? []),
-  ],[allLabels,frame.layers,overlays]);
+  },[nativeFrames,query.label_value,showMask,allLabels,highlight]);
+  const visibleOverlays=allLabels ? group[plane].overlays : overlays;
   const first = Math.min(Math.max(0,index-2), Math.max(0, frame.total-5));
   return <section className="image-stage imaging-stage" aria-label="原图切片">
     <VolumeViewer volumeKey={volumeKey} prepared={group}
@@ -131,8 +144,8 @@ export function ImagingFrame({query,frame,onSlice,tool,box,seed,focus,onBox,onPo
       <span><span className="sr-only">第 </span>{index+1} / {frame.total}<span className="sr-only"> 片</span></span>
     </header>
     <SliceViewer scaleWithContainer ref={viewer} className="guided-viewer" image={frame.gray} pixelAspect={pixelAspect(frame)} orientation={frame.orientation} wl={grayWindow}
-      mask={mask ?? frame.saved} maskVersion={frame.revision} showMask={!allLabels && !!showMask} maskFill={[248,200,78,65]}
-      maskLine="#ffe187" maskUnderOverlays editable={!allLabels && !disabled} tool={allLabels?"pan":tool} brushSize={brushSize ?? 3}
+      mask={mask ?? frame.saved} maskVersion={frame.revision} showMask={!allLabels && !!showMask && labelTransparency<100} maskFill={highlight.fill}
+      maskLine={highlight.line} maskUnderOverlays editable={!allLabels && !disabled} tool={allLabels?"pan":tool} brushSize={brushSize ?? 3}
       overlays={visibleOverlays} box={drag ?? box} focusBox={focus ?? (seed ? [seed[0]-.5,seed[1]-.5,seed[0]+1.5,seed[1]+1.5] : null)}
 
       onBoxChange={setDrag} onBoxCancel={()=>setDrag(null)} onBoxComplete={raw=>{setDrag(null);onBox?.(integerBox(raw,frame.width,frame.height));}}

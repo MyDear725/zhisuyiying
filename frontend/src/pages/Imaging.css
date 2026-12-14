@@ -113,7 +113,7 @@
 .imaging-strip [aria-pressed=true] { border-color: var(--sand); }
 .imaging-strip canvas { width: 100%; height: 56px; object-fit: contain; }
 .imaging-legend { gap: 13px; padding-top: 9px; padding-bottom: 3px; }
-.imaging-legend .legend-current { color: #ffe187; font-weight: 650; }
+.imaging-legend .legend-current { color: #42beff; font-weight: 650; }
 .imaging-legend span:nth-child(2) { color: #7dffd2; }
 .imaging-legend span:nth-child(3) { color: #ff9ac6; }
 .imaging-legend span:nth-child(4) { color: #ffb73d; }
@@ -158,7 +158,7 @@
     border: 0;
     padding: 0;
     background: transparent;
-    --track: linear-gradient(90deg, var(--tool-accent), transparent),
+    --track: linear-gradient(90deg, #0099ff, transparent),
       repeating-conic-gradient(#d2d9e7 0 25%, white 0 50%) 0 0 / 8px 8px;
   }
   .imaging-transparency input::-webkit-slider-runnable-track {
@@ -180,13 +180,8 @@
     box-shadow: 0 0 0 1px #1558ed50, 0 2px 5px #15336633;
   }
 }
-.imaging-controls .btn[aria-pressed], .imaging-controls .imaging-consent .btn {
-  --tool-paint: color-mix(in srgb, var(--tool-accent) var(--tool-fill), transparent);
-  /* Direct manipulation should follow the thumb without a delayed colour transition. */
-  transition-property: border-color;
-}
 .imaging-controls .btn[aria-pressed="false"] {
-  background-color: color-mix(in srgb, var(--panel) var(--tool-fill), transparent);
+  background-color: var(--panel);
 }
 .imaging-controls .btn:is([data-action="eraser"],[data-action="remove"],.imaging-cancel) {
   --tool-accent: var(--tool-remove);
@@ -195,26 +190,26 @@
 .imaging-controls .imaging-cancel:hover:not(:disabled) {
   color: color-mix(in srgb, var(--tool-accent) 80%, #101935);
   border-color: color-mix(in srgb, var(--tool-accent) 55%, white);
-  background: color-mix(in srgb, var(--tool-accent) calc(var(--tool-fill) * .08), transparent);
+  background: color-mix(in srgb, var(--tool-accent) 8%, var(--panel));
   box-shadow: none;
 }
 .imaging-controls .imaging-consent .imaging-actions { margin-top: 12px; }
 .imaging-controls .imaging-cancel {
   color: #b61c35;
   border-color: #efbcc3;
-  background: color-mix(in srgb, #fff7f7 var(--tool-fill), transparent);
+  background: #fff7f7;
 }
 .imaging-page .imaging-controls .btn[aria-pressed="true"],
 .imaging-page .imaging-controls .imaging-consent .btn-primary,
 .imaging-controls .imaging-cancel:active:not(:disabled) {
-  color: var(--tool-ink);
-  background: linear-gradient(180deg, rgb(255 255 255 / calc(var(--tool-fill) * .05)), rgb(0 0 0 / calc(var(--tool-fill) * .05))), var(--tool-paint);
+  color: white;
+  background: linear-gradient(180deg, rgb(255 255 255 / 5%), rgb(0 0 0 / 5%)), var(--tool-accent);
   border-color: color-mix(in srgb, var(--tool-accent) 88%, #101935);
-  box-shadow: inset 0 0 0 1px var(--tool-accent), 0 3px 8px -3px color-mix(in srgb, var(--tool-paint) 46%, transparent);
+  box-shadow: inset 0 0 0 1px var(--tool-accent), 0 3px 8px -3px color-mix(in srgb, var(--tool-accent) 46%, transparent);
 }
 .imaging-controls .btn[aria-pressed="true"]:hover:not(:disabled),
 .imaging-controls .imaging-consent .btn-primary:hover:not(:disabled) {
-  background-color: color-mix(in srgb, color-mix(in srgb, var(--tool-accent) 90%, var(--tool-hover-tint)) var(--tool-fill), transparent);
+  background-color: color-mix(in srgb, var(--tool-accent) 90%, #101935);
 }
 .imaging-controls .btn[aria-pressed]:focus-visible,
 .imaging-controls .imaging-consent .btn:focus-visible {

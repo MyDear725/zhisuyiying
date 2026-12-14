@@ -206,7 +206,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     }
   }, [image, props.pixelAspect, fit]);
 
-  useLayoutEffect(() => { paint(); }, [image, wl.window, wl.level, mask, maskVersion, showMask, overlays, props.box, props.focusBox, paint]);
+  useLayoutEffect(() => { paint(); }, [image, wl.window, wl.level, mask, maskVersion, showMask, props.maskFill, props.maskLine, overlays, props.box, props.focusBox, paint]);
 
   // 尺寸变化：更新画布像素尺寸，并保持视图中心对应的图像位置不变
   useLayoutEffect(() => {
