@@ -15,6 +15,7 @@ import { ImagingEvidence, SelectionScore } from "../components/ImagingEvidence";
 import type { Overlay, Tool } from "../components/SliceViewer";
 import type { ReviewAction } from "../lib/reviewCommand";
 import type { OpenVersion } from "./ImagingStart";
+import { OursLearning } from "../components/OursLearning";
 
 interface Neighbor {source:string;box:Box;intent:ReviewAction;instruction?:string;advice?:string}
 interface ModelAnswer {
@@ -30,6 +31,7 @@ const rules={1:[72,220,164,150],2:[228,92,154,150],3:[255,165,55,175],4:[176,129
 const outlines=[{value:1,color:"#7dffd2"},{value:2,color:"#ff9ac6"},{value:3,color:"#ffb73d"},{value:4,color:"#c9a7ff"}];
 
 interface EditProps {
+  ours:boolean; onOpen:OpenVersion;
   indices:PlaneIndices; onBrowse:(plane:VolumePlane,index:number)=>void; nativeFrames:NativeFrames;
   privateCase:boolean; pending:boolean; switchingContext:boolean; allLabels:boolean; labels:Record<string,string>; requestedIndex?:number;
   frame:LoadedFrame; query:FrameQuery; neighbor:Neighbor|null; lastSource:SavedSource|null;
@@ -37,7 +39,7 @@ interface EditProps {
   onRefresh:()=>void; history:HistoryItem[]; historyError:string; onReopen:(version:Version)=>void; onLock:(locked:boolean)=>void;
   direct:boolean; onDirect:(value:boolean)=>void; onDirty:(value:boolean)=>void;
 }
-function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh,history,historyError,onReopen,onLock,direct,onDirect,onDirty,
+function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh,history,historyError,onReopen,onLock,direct,onDirect,onDirty,ours,onOpen,
   indices,onBrowse,nativeFrames,privateCase,pending,switchingContext,allLabels,labels,requestedIndex}:EditProps) {
   const [box,setBox]=useState<Box|null>(neighbor?.box ?? frame.last_review_box ?? null);
   const initialBoxes=useMemo(()=>draftBoxes(frame,query),[frame,query.label_value]);
@@ -420,7 +422,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       </fieldset>
       <button className="btn" disabled={blocked||changed} onClick={()=>action("finish",async()=>{
         await api.post(versionPath+"/finish",{expected_revision:frame.revision});if(mounted.current)onRefresh();
-      })}>完成这次标注</button></>}
+      })}>{ours?"仅完成标注，不微调":"完成这次标注"}</button></>}
     <button className="btn" disabled={!!busy || dirty} onClick={()=>action("export",async()=>{
       const response=await fetch(versionPath+"/export",{headers:{"X-Demo-Role":getRole()}});
       if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.detail || "下载失败 ("+response.status+")");}
@@ -438,7 +440,11 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       else discard();
       onRefresh();
     }}>{direct && dirty?"在最新修订上重新预览笔迹":"刷新当前修订并保留框"}</button>}
-  </>}</aside></div>;
+  </>}
+    {ours && <OursLearning key={versionPath+"-"+frame.revision} path={versionPath+"/learning"}
+      revision={frame.revision} completed={readonly} onOpen={onOpen} onRefresh={onRefresh} action={action}
+      disabled={!!busy || pending || switchingContext || stale} unsaved={pendingEdit || dirty || changed}/>}
+  </aside></div>;
 }
 
 function remembered(key:string,task:ImagingTask,run:ImagingRun):SliceKey {
@@ -518,7 +524,7 @@ export default function ImagingEditor({task,run,onOpen}:{task:ImagingTask;run:Im
     {id:lastEdit.edit_id,box:lastEdit.box,intent:lastEdit.edit_goal ?? lastEdit.intent,index:lastEdit.slice_index,
       plane:lastEdit.plane,label:lastEdit.label_value}:null;
   return <div className="guided-editor imaging-page"><header className="editor-heading"><div><span className="eyebrow">{task.modality} · {task.name}</span>
-    <h1>{run.case_id}</h1><p>{manualVersion?"初稿来源":"初稿方法"} · {methodTitle(run.method_id)} · 标注版本 #{run.label_version_id}</p></div><Link className="btn" to="/annotation?tab=records">返回我的标注</Link></header>
+    <h1>{run.case_id}</h1><p>{manualVersion?"初稿来源":"初稿方法"} · {methodTitle(run.method_id)}{run.metadata?.generation && " · 微调第 "+run.metadata.generation+" 轮"} · 标注版本 #{run.label_version_id}</p></div><Link className="btn" to="/annotation?tab=records">返回我的标注</Link></header>
     <div className="imaging-fields imaging-context"><label className="field">编辑切面<select aria-label="切面" disabled={locked||dirty} value={location.plane} onChange={e=>navigate({...location,plane:e.target.value,slice_index:indices[e.target.value as VolumePlane] ?? shown?.planes?.[e.target.value as VolumePlane].slice_index})}>
       {Object.entries(planes).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
       <label className="field">修正类别<select aria-label="修正类别" disabled={locked||dirty} value={allLabels?"all":location.label_value} onChange={e=>{
@@ -529,6 +535,7 @@ export default function ImagingEditor({task,run,onOpen}:{task:ImagingTask;run:Im
       {Object.entries(task.labels).filter(([id])=>Number(id)>0).map(([id,n])=><option key={id} value={id}>{id} · {n}</option>)}</select></label></div>
     {result.error && <div className="guide-error" role="alert">{result.error} <button className="btn" onClick={()=>setReload(v=>v+1)}>重新读取</button></div>}
     {frame && shown?.planes ? <fieldset className="imaging-frame-state" aria-busy={!result.frame}><EditSlice query={displayed} frame={frame} onNavigate={navigate}
+      ours={run.method_id==="ours_medsam2_bijros"} onOpen={onOpen}
       pending={!result.frame} switchingContext={location.plane!==displayed.plane || location.label_value!==displayed.label_value}
       requestedIndex={location.plane===displayed.plane ? location.slice_index : undefined}
       allLabels={allLabels} labels={task.labels}
@@ -545,7 +552,8 @@ export default function ImagingEditor({task,run,onOpen}:{task:ImagingTask;run:Im
       {run.metadata.training_overlap && <p>{({reference_seen:"本例在模型训练的有标签参考清单中。",unlabelled_seen:"本例在模型训练的无标签清单中。"} as Record<string,string>)[run.metadata.training_overlap] ?? "本例与模型训练清单的关联待核对。"}</p>}
       {run.metadata.geometry && <p>原生体积 {(run.metadata.geometry.orig_shape ?? run.metadata.geometry.shape)?.join(" × ")}，
         标准方向体素间距 {run.metadata.geometry.spacing_mm?.map(v=>Number(v.toFixed(3))).join(" × ")} mm</p>}
-      {run.metadata.checkpoint_sha256 && <p className="small">权重 SHA-256 · {run.metadata.checkpoint_sha256}</p>}
+      {run.metadata.checkpoint_sha256 && <p className="small">基座 SHA-256 · {run.metadata.checkpoint_sha256}</p>}
+      {run.metadata.head_sha256 && <p className="small">第 {run.metadata.generation} 轮微调输出层 SHA-256 · {run.metadata.head_sha256}</p>}
     </details>}
   </div>;
 }

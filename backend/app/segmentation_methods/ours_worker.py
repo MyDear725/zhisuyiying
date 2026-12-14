@@ -1,4 +1,4 @@
-"""Image-only worker for the user-provided frozen four-age MedSAM2/BI-JROS release."""
+"""Isolated Ours runtime. Only the adapt command reads an approved annotation."""
 import hashlib
 import json
 import sys
@@ -20,7 +20,7 @@ def main():
         from sam2.modeling.backbones.image_encoder import FpnNeck, ImageEncoder
         from sam2.modeling.position_encoding import PositionEmbeddingSine
         return
-    if command != "predict":
+    if command not in ("predict", "adapt", "export"):
         raise ValueError("unknown worker command")
     group, original, work_name = args
     work = Path(work_name)
@@ -38,8 +38,28 @@ def main():
     model = PairModel("medsam2_frozen", seed=cfg["seed"], chunk=cfg["chunk"])
     model.load_state_dict(state["model"], strict=True)
     del state
+    head = model.Seg_Decoder.outc.conv
+    adapter = work / "head.npz"
+    if adapter.exists():
+        with np.load(adapter, allow_pickle=False) as data:
+            if data["group"].item() != group:
+                raise ValueError("wrong age group")
+            head.load_state_dict({k: torch.from_numpy(data[k]) for k in ("weight", "bias")}, strict=True)
+        if not all(torch.isfinite(v).all() for v in head.parameters()):
+            raise ValueError("invalid adapter")
+    if command == "export":
+        if not adapter.exists():
+            raise ValueError("missing adapter")
+        torch.save({"model": model.state_dict(), "config": {k: cfg[k] for k in ("seed", "chunk", "age_group")},
+                    "adapted_from_epoch": 200, "head_sha256": hashlib.sha256(adapter.read_bytes()).hexdigest()},
+                   work / "model.pt")
+        return
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model.to(device).eval().requires_grad_(False)
+    if command == "adapt":
+        from ours_head import adapt
+        adapt(model, original, work, group, device)
+        return
     output = work / "prediction.nii.gz"
     record = infer_one(model, Path(original), output, device)
     result, source = nib.load(output), nib.load(original)
@@ -50,6 +70,8 @@ def main():
             raise ValueError("native header mismatch")
     receipt = {k: record[k] for k in ("native_shape", "orientation", "present_labels",
                                       "missing_foreground_labels", "foreground_voxels", "seconds")}
+    if adapter.exists():
+        receipt["head_sha256"] = hashlib.sha256(adapter.read_bytes()).hexdigest()
     receipt["native_prediction_sha256"] = hashlib.sha256(np.asarray(result.dataobj).tobytes()).hexdigest()
     receipt["device_name"] = torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU"
     receipt.update(checkpoint_epoch=200, device=str(device), framework="PyTorch " + str(torch.__version__),

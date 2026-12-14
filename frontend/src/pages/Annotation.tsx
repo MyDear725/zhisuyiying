@@ -123,7 +123,7 @@ export default function Annotation() {
     {records && <><section className="panel record-list imaging-records"><h2>CT / MRI 标注</h2>
       {catalog?.runs.map((r:ImagingRun)=><button key={r.run_id+"/"+r.label_version_id} className="record-card" disabled={r.label_version_id==null} onClick={()=>open(r)}>
         <span><strong>{catalog.cases.find(c=>c.case_id===r.case_id && c.task_id===r.task_id)?.name || r.case_id}</strong>
-          <small>{catalog.tasks.find(t=>t.task_id===r.task_id)?.name} · {methodTitle(r.method_id)} · 版本 #{r.label_version_id}</small></span>
+          <small>{catalog.tasks.find(t=>t.task_id===r.task_id)?.name} · {methodTitle(r.method_id)}{r.metadata?.generation && " · 微调第 "+r.metadata.generation+" 轮"} · 版本 #{r.label_version_id}</small></span>
           <span>{r.completed?"查看完成版":"继续标注"} →</span></button>)}
       {catalog?.runs.length===0 && <p>暂无标注版本。<Link to="/annotation">开始新标注</Link></p>}</section>
       <LegacyRecords version={null}/></>}

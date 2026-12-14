@@ -1,4 +1,5 @@
 """Frozen four-age MedSAM2 + 3D adapter + BI-JROS infant T1 inference."""
+import hashlib
 import json
 import os
 import subprocess
@@ -46,14 +47,16 @@ def age_group(months):
 
 
 def _sample(settings, case):
-    tid = case.meta["dataset_id"]
+    sample = sample_index(settings, case.meta["dataset_id"]).get(case.case_id)
+    return sample if isinstance(sample, dict) else {}
+
+
+def sample_index(settings, tid):
     path = settings.data_dir / "private_datasets" / tid / "samples.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
-        if data["schema_version"] == 1 and data["task_id"] == tid:
-            row = data["samples"].get(case.case_id)
-            if isinstance(row, dict):
-                return row
+        if data["schema_version"] == 1 and data["task_id"] == tid and isinstance(data["samples"], dict):
+            return data["samples"]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
     return {}
@@ -106,7 +109,26 @@ def availability(case, settings):
                   (package / "infer.py").stat().st_mtime_ns)
 
 
-def predict(case, settings):
+def run_update_worker(command, group, original, work):
+    if command not in ("adapt", "export"):
+        raise ValueError(command)
+    python, package = _paths()
+    if not _LOCK.acquire(blocking=False):
+        raise ServiceError(409, "模型正在处理另一项任务，请稍后重试")
+    try:
+        proc = subprocess.run([str(python), str(WORKER), command, str(package.resolve()), group,
+                               str(original), str(work)], capture_output=True, timeout=900, creationflags=NO_WINDOW)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ServiceError(503, "Ours 微调或导出超时，请检查模型运行环境") from exc
+    finally:
+        _LOCK.release()
+    if proc.returncode:
+        if b"FloatingPointError" in proc.stdout:
+            raise ServiceError(409, "本轮未通过训练损失或历史样本检查，未发布新权重")
+        raise ServiceError(503, "Ours 微调或导出失败，请核对运行环境、显存和标注网格")
+
+
+def predict(case, settings, *, update=None):
     reason = availability(case, settings)
     if reason:
         raise ServiceError(409, reason)
@@ -119,6 +141,12 @@ def predict(case, settings):
         original = _native(settings, case)
         with tempfile.TemporaryDirectory(prefix="zsy-ours-") as temp:
             work = Path(temp)
+            if update is not None:
+                if (update["age_group"] != group or update["task_id"] != case.meta["dataset_id"]
+                        or update["base_sha"] != CHECKPOINTS[group]
+                        or hashlib.sha256(update["head"]).hexdigest() != update["head_sha"]):
+                    raise ServiceError(409, "微调权重与当前影像或基座不匹配")
+                (work / "head.npz").write_bytes(update["head"])
             try:
                 proc = subprocess.run([str(python), str(WORKER), "predict", str(package.resolve()), group,
                                        str(original), str(work)], capture_output=True, timeout=900,
@@ -139,11 +167,18 @@ def predict(case, settings):
                     or not np.allclose(affine_mm, case.meta["canonical_affine"], rtol=0, atol=1e-4)):
                 raise ServiceError(503, "Ours 输出与平台影像网格或标签不匹配")
             meta = json.loads((work / "receipt.json").read_text(encoding="utf-8"))
+            if update is not None:
+                if meta.get("head_sha256") != update["head_sha"]:
+                    raise ServiceError(503, "推理进程未确认加载本轮权重")
+                meta.update(learning_round=update["id"], generation=update["generation"],
+                            weights_source="Ours · 医生精修后第 " + str(update["generation"]) + " 轮",
+                            fine_tuned=True)
         overlap = sample.get("training_overlap")
         meta.update(age_months=sample["age_months"], age_group=group, checkpoint_sha256=CHECKPOINTS[group],
                     encoder_sha256=ENCODER_SHA256, label_values=list(range(27)),
                     training_overlap=overlap if overlap in ("reference_seen", "unlabelled_seen") else "unverified",
-                    reference_label_used_at_inference=False, training_used=False)
+                    reference_label_used_at_inference=False, training_used=update is not None,
+                    current_case_used_for_update=False)
         return volume, meta
     finally:
         _LOCK.release()

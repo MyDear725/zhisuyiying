@@ -29,3 +29,18 @@ CREATE TABLE IF NOT EXISTS imaging_private_datasets (
  created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS imaging_versions_by_case ON imaging_versions(case_id,task_id,id DESC);
+
+-- Each published round is an immutable snapshot. A failed attempt can be resubmitted.
+CREATE TABLE IF NOT EXISTS imaging_learning (
+ id INTEGER PRIMARY KEY, task_id TEXT NOT NULL, age_group TEXT NOT NULL, base_sha TEXT NOT NULL,
+ source_id INTEGER NOT NULL REFERENCES imaging_versions(id), source_revision INTEGER NOT NULL,
+ source_case TEXT NOT NULL, source_sha TEXT NOT NULL, next_case TEXT, next_id INTEGER REFERENCES imaging_versions(id),
+ parent_id INTEGER REFERENCES imaging_learning(id), generation INTEGER NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('queued','training','predicting','published','failed')),
+ created_at TEXT NOT NULL, expires REAL NOT NULL, reason TEXT, head BLOB, head_sha TEXT, memory BLOB, receipt TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS learning_one_active ON imaging_learning(task_id,age_group)
+ WHERE status IN ('queued','training','predicting');
+CREATE UNIQUE INDEX IF NOT EXISTS learning_once ON imaging_learning(task_id,source_case)
+ WHERE status='published';
+CREATE INDEX IF NOT EXISTS learning_by_source ON imaging_learning(source_id,id DESC);

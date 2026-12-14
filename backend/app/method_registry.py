@@ -96,7 +96,7 @@ def list_methods(case_id,task_id,conn,settings):
     return [_card(method,case,task,settings) for method in task["methods"]]
 
 
-def run_method(case_id,task_id,method_id,prompt,conn,settings):
+def run_method(case_id,task_id,method_id,prompt,conn,settings,*,ours_update=None):
     case,task = _context(case_id,task_id,conn)
     if method_id not in task["methods"]:
         raise ServiceError(422,"所选方法不适用于本任务")
@@ -112,7 +112,8 @@ def run_method(case_id,task_id,method_id,prompt,conn,settings):
         if method_id == lung_threshold.METHOD:
             volume,metadata = lung_threshold.predict(case)
         elif method_id == ours_medsam2.METHOD:
-            volume,metadata = ours_medsam2.predict(case,settings)
+            volume,metadata = (ours_medsam2.predict(case,settings) if ours_update is None else
+                               ours_medsam2.predict(case,settings,update=ours_update))
         else:
             volume,metadata = pretrained.predict(case,task,method_id)
         result = {"volume":volume,"metadata":metadata,"coverage":{"scope":"volume","plane":task["plane"],

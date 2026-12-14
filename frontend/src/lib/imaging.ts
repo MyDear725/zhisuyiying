@@ -13,7 +13,7 @@ export interface ImagingTask {
 export interface ImagingCase { case_id: string; task_id: string; name: string; dataset_id?: string }
 export interface ImagingRun {
   run_id: string; case_id: string; task_id: string; method_id: string; label_version_id: Version;
-  metadata?:{age_months?:number; age_group?:string; training_overlap?:string; run_mode?:string; elapsed_seconds?:number; geometry?:{orig_shape?:number[]; shape?:number[]; spacing_mm?:number[]}; weights_source?:string; checkpoint_sha256?:string};
+  metadata?:{age_months?:number; age_group?:string; generation?:number; head_sha256?:string; training_overlap?:string; run_mode?:string; elapsed_seconds?:number; geometry?:{orig_shape?:number[]; shape?:number[]; spacing_mm?:number[]}; weights_source?:string; checkpoint_sha256?:string};
   completed?: boolean; status?: string; error?: string; reason?:string; detail?:string; plane?:string; resume_slice?: number; resume_class?: number; resume_plane?: string;
 }
 export interface Catalog { tasks: ImagingTask[]; cases: ImagingCase[]; runs: ImagingRun[] }

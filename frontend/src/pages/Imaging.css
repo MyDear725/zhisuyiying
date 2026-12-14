@@ -318,6 +318,15 @@
   background: transparent;
 }
 .imaging-controls .imaging-finish-section { gap: 12px; }
+.imaging-controls .ours-learning { gap: 11px; background: var(--panel-2); }
+.ours-learning p, .ours-learning label, .ours-learning details {
+  font-size: 14px; line-height: 1.6; margin: 0; overflow-wrap: anywhere; min-width: 0;
+}
+.ours-learning .ours-round { color: var(--navy); font-weight: 650; }
+.ours-learning .ours-confirm { display: flex; align-items: flex-start; gap: 9px; cursor: pointer; }
+.ours-learning .ours-confirm input { margin-top: 4px; height: 16px; width: 16px; flex: none; }
+.ours-learning select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.ours-learning .btn { white-space: normal; }
 
 /* Keep review text and actions on one consistent type scale. */
 .imaging-controls .imaging-finish-section,

@@ -268,7 +268,9 @@ def execute(settings, body, sig, whole_volume_targets=None):
 
 
 def mount(admin, conn_dep, settings_dep):
+    from . import ours_learning
     router = APIRouter()
+    ours_learning.mount(router, conn_dep, settings_dep, _engine_lock)
 
     @router.get("/imaging/tasks")
     def catalog(conn=Depends(conn_dep)):

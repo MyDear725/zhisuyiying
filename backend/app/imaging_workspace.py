@@ -7,7 +7,7 @@ import json
 import time
 import uuid
 import zlib
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 import numpy as np
 
@@ -58,7 +58,8 @@ def store_content(conn, arrays):
     ).lastrowid
 
 
-def new_run(conn, rid, case_id, task_id, method, plane, data, coverage, metadata, sig, creation_request_id=None):
+def new_run(conn, rid, case_id, task_id, method, plane, data, coverage, metadata, sig, creation_request_id=None,
+            *, in_transaction=False):
     arrays = {int(k): v for k, v in data.items()} if isinstance(data, dict) else {0: data}
     if not arrays or any(a.ndim != 3 or a.dtype.kind not in "biu" for a in arrays.values()):
         fail(422, "模型结果必须是三维整数标签或独立标签通道")
@@ -71,7 +72,9 @@ def new_run(conn, rid, case_id, task_id, method, plane, data, coverage, metadata
             arrays = {0: arrays[0].astype(np.uint8)}
     elif any(k <= 0 or not np.isin(a, [0, 1]).all() for k, a in arrays.items()):
         fail(422, "独立标签通道必须使用正整数类别编号和二值掩膜")
-    with write(conn):
+    if in_transaction and not conn.in_transaction:
+        raise RuntimeError("missing outer transaction")
+    with nullcontext() if in_transaction else write(conn):
         if creation_request_id:
             existing = replay(conn, creation_request_id, sig)
             if existing:
