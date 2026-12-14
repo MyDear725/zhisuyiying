@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { BrushIcon, EraserIcon, LassoTool01Icon } from "@hugeicons/core-free-icons";
@@ -27,6 +27,41 @@ const directionTitles:Record<string,string>={all:"各方向",left:"图上左侧"
 interface SavedSource {id:string;box:Box;intent:ReviewAction;index:number;plane:string;label:number;instruction?:string;advice?:string}
 const rules={1:[72,220,164,150],2:[228,92,154,150],3:[255,165,55,175],4:[176,129,255,170]} as Overlay["palette"];
 const outlines=[{value:1,color:"#7dffd2"},{value:2,color:"#ff9ac6"},{value:3,color:"#ffb73d"},{value:4,color:"#c9a7ff"}];
+
+const transparencyKey = "zsyy.imaging.buttonTransparency";
+
+function ToolPanel({title, editable, pending, children}:{
+  title:string; editable:boolean; pending:boolean; children:ReactNode;
+}) {
+  // Keep slider updates inside the panel so dragging never redraws the image.
+  const [transparency, setTransparency] = useState(() => {
+    try {
+      const value = Number(localStorage.getItem(transparencyKey));
+      return Number.isInteger(value) && value >= 0 && value <= 100 ? value : 0;
+    } catch { return 0; }
+  });
+  const updateTransparency = (value:number) => {
+    setTransparency(value);
+    try { localStorage.setItem(transparencyKey, String(value)); } catch { /* Session only. */ }
+  };
+  const style = {
+    "--tool-fill": (100 - transparency) + "%",
+    "--tool-ink": transparency < 15 ? "white" : "#080d1a",
+    "--tool-hover-tint": transparency < 15 ? "#101935" : "white",
+  } as CSSProperties;
+  return <aside className="editor-tools imaging-controls" id="annotation-tools" tabIndex={-1}
+    style={style} ref={el=>{if(el)el.inert=pending;}}>
+    <h2>{title}</h2>
+    {editable && <label className="imaging-transparency">
+      按钮透明度
+      <input type="range" min={0} max={100} step={1} value={transparency}
+        aria-label="按钮透明度" aria-valuetext={transparency+"%"}
+        onChange={e=>updateTransparency(e.currentTarget.valueAsNumber)}/>
+      <span aria-hidden="true">{transparency}%</span>
+    </label>}
+    {children}
+  </aside>;
+}
 
 interface EditProps {
   indices:PlaneIndices; onBrowse:(plane:VolumePlane,index:number)=>void; nativeFrames:NativeFrames;
@@ -309,18 +344,18 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
         if(mounted.current)onSaved(null,false);
       })}>回退到所选修订</button></details>
     </div>
-  </div><aside className="editor-tools imaging-controls" id="annotation-tools" tabIndex={-1} ref={el=>{if(el)el.inert=pending;}}>
-    {allLabels ? <><h2>全部标签</h2><p>选择具体的修正类别即可编辑该类标注。</p>
+  </div><ToolPanel pending={pending} editable={!readonly && !allLabels}
+    title={allLabels?"全部标签":readonly?"已完成的标注":direct?"手动勾画":"单框纠错"}>
+    {allLabels ? <><p>选择具体的修正类别即可编辑该类标注。</p>
       <div className="imaging-label-key"><div>{Object.entries(labels).filter(([id])=>Number(id)>0).map(([id,name])=>
         <span key={id}><i style={{backgroundColor:"rgb("+labelColor(+id).slice(0,3).join(",")+")"}}/>{id} · {name}</span>)}</div></div></> : <>
-    <h2>{readonly?"已完成的标注":direct?"手动勾画":"单框纠错"}</h2>
     {readonly&&<button className="btn btn-primary" disabled={!!busy} onClick={()=>action("reopen",async()=>{
       const result=await api.post<{label_version_id:Version}>(versionPath+"/reopen",{request_id:requestId("reopen/"+query.label_version_id)});
       if(mounted.current)onReopen(result.label_version_id);})}>继续修改 · 派生草稿</button>}
     {!readonly&&<>
       <section className="imaging-manual-tools imaging-control-section" aria-label="手绘工具">
         <h3>手绘工具</h3><div className="imaging-tool-strip">{([["brush","画笔",BrushIcon],["eraser","橡皮",EraserIcon],["contour","闭合轮廓",LassoTool01Icon]] as const).map(([v,title,icon])=>
-          <button className="btn" key={v} aria-pressed={direct && tool===v} disabled={blocked||stale} onClick={()=>chooseDirect(v)}><HugeiconsIcon icon={icon} size={19} aria-hidden/>{title}</button>)}</div>
+          <button className="btn" key={v} data-action={v} aria-pressed={direct && tool===v} disabled={blocked||stale} onClick={()=>chooseDirect(v)}><HugeiconsIcon icon={icon} size={19} aria-hidden/>{title}</button>)}</div>
         {direct && <>
           {(tool==="brush"||tool==="eraser") && <label className="field">笔刷直径 · {brushSize} px<input type="range" min={1} max={30} value={brushSize} onChange={e=>setBrushSize(+e.target.value)}/></label>}
           <div className="imaging-actions"><button className="btn btn-primary" disabled={blocked||stale||!dirty} onClick={()=>saveManual(false)}>保存本片</button>
@@ -334,7 +369,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       <h3>助手复核</h3>
       <fieldset className="imaging-review-actions" disabled={dirty} aria-label="助手复核工具">
       <div className="imaging-actions" aria-label="纠错意图">{Object.entries(intents).map(([v,title])=>
-        <button className="btn" key={v} disabled={blocked} aria-pressed={!direct && (intent==="widen"?"add":intent==="remove_component"?"remove":intent)===v} onClick={()=>{chooseReview();const next=v as Intent;setIntent(next);if(box)void requestModelForBox(box,next,true);}}>{title}</button>)}</div>
+        <button className="btn" key={v} data-action={v} disabled={blocked} aria-pressed={!direct && (intent==="widen"?"add":intent==="remove_component"?"remove":intent)===v} onClick={()=>{chooseReview();const next=v as Intent;setIntent(next);if(box)void requestModelForBox(box,next,true);}}>{title}</button>)}</div>
       <form className="imaging-command" onSubmit={e=>{e.preventDefault();void askModel();}}>
         <label className="field">用自己的话说明意图<input value={instruction} maxLength={240} placeholder="例如：这块少了一块" disabled={blocked||stale} onChange={e=>setInstruction(e.target.value)}/></label>
         <div className="imaging-actions"><button className="btn btn-primary" type="submit" disabled={blocked||stale||!instruction.trim()}>发送给视觉模型 API</button>
@@ -342,9 +377,9 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
         {privateCase && consentRequest && <div className="imaging-consent" role="group" aria-label="私有病例外发确认">
           <strong>允许将这次复核发送到已配置的视觉模型 API？</strong>
           <p>将发送当前及相邻切片的视图、标注和本次指令：{consentRequest.text}</p>
-          <div className="imaging-actions"><button className="btn" type="button" disabled={blocked||stale}
+          <div className="imaging-actions"><button className="btn btn-primary" type="button" disabled={blocked||stale}
             onClick={()=>void askModel(consentRequest.roi,consentRequest.text,consentRequest.advice,true)}>仅本次同意并发送</button>
-            <button className="btn" type="button" onClick={()=>setConsentRequest(null)}>取消发送</button></div>
+            <button className="btn imaging-cancel" type="button" onClick={()=>setConsentRequest(null)}>取消发送</button></div>
         </div>}
         {modelAnswer && <div aria-label="视觉模型 API 回复" role="status">
           <strong>{modelAnswer.model} · API 回复</strong><p>{modelAnswer.reply}</p>
@@ -393,7 +428,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
         <div className="imaging-actions"><button className="btn" disabled={blocked||stale} onClick={()=>{setSelected([]);setBrush(new Uint8Array(frame.saved.length));}}>全部保持原样</button>
           {regions.some(r=>r.status==="needs_review") && <button className="btn" disabled={blocked||stale}
             onClick={()=>setSelected(regions.filter(r=>r.add.some(Boolean)||r.remove.some(Boolean)).map(r=>r.region_id))}>预览全部可修改区域</button>}
-          {(["brush","eraser"] as const).map(v=><button className="btn" key={v} aria-pressed={tool===v} disabled={blocked||stale}
+          {(["brush","eraser"] as const).map(v=><button className="btn" key={v} data-action={v} aria-pressed={tool===v} disabled={blocked||stale}
             onClick={()=>{setTool(v);setComparison("step");setShowMask(true);}}>{v==="brush"?"画笔补入":"画笔擦除"}</button>)}</div>
         {(tool==="brush" || tool==="eraser") && <label className="field">笔刷直径 · {brushSize} px<input type="range" min={1} max={30} value={brushSize} onChange={e=>setBrushSize(+e.target.value)}/></label>}
         <SelectionScore score={scored} error={evaluation.key===selectionKey?evaluation.error ?? "":""} loading={!!selection}/>
@@ -424,7 +459,7 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
       else discard();
       onRefresh();
     }}>{direct && dirty?"在最新修订上重新预览笔迹":"刷新当前修订并保留框"}</button>}
-  </>}</aside></div>;
+  </>}</ToolPanel></div>;
 }
 
 function remembered(key:string,task:ImagingTask,run:ImagingRun):SliceKey {

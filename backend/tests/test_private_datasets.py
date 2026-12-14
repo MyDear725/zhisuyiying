@@ -258,6 +258,59 @@ def test_sample_surfaces_follow_geometry_and_saved_revision(client):
     assert len(decode_surface(edited["meshes"][0])[1]) == 8
 
 
+@pytest.mark.parametrize("private", [False, True])
+def test_editor_surface_uses_image_or_exact_saved_revision(client, private):
+    pair, canonical = files()
+    task = create(client) if private else "msd_task04_hippocampus"
+
+    def upload(request_id):
+        if private:
+            reply = client.post(f"{BASE}/{task}/samples", files=pair,
+                                data={"request_id": request_id}, headers=TEACHER)
+        else:
+            reply = client.post(ADMIN + "/cases/import-target", headers=TEACHER,
+                                data={"task_id": task}, files={"image": pair["image"]})
+        reply.raise_for_status()
+        return reply.json()["case_id"]
+
+    context = {"task_id": task, "case_id": upload("first")}
+    url = ADMIN + "/imaging/surface"
+    image_query = context | {"source": "image"}
+    assert client.get(url, params=image_query).status_code == 403
+    response = client.get(url, params=image_query, headers=TEACHER)
+    assert response.status_code == 200 and "no-store" in response.headers["cache-control"]
+    result = response.json()
+    assert result["level"] == 25 and result["coordinate_system"] == "RAS" and result["units"] == "mm"
+    mesh, = result["meshes"]
+    assert mesh["label"] == 0
+    decode_surface(mesh)
+    higher = client.get(url, params=image_query | {"level": 65}, headers=TEACHER).json()
+    assert higher["meshes"][0]["vertices"] != mesh["vertices"]
+    for invalid in ({"source": "reference"}, {"level": 101}, {"source": "version"}, {"view_revision": 0}):
+        assert client.get(url, params=image_query | invalid, headers=TEACHER).status_code == 422
+
+    draft = client.post(ADMIN + "/imaging/manual-drafts", json=context | {"request_id": "draft"}, headers=TEACHER)
+    vid = draft.json()["label_version_id"]
+    query = context | {"source": "version", "label_version_id": vid}
+    label = 1001 if private else 1
+    saved = client.post(f"{ADMIN}/imaging/versions/{vid}/manual-edits", headers=TEACHER, json={
+        "expected_revision": 0, "plane": "axial", "slice_index": 2, "label_value": label,
+        "request_id": "single-voxel", "manual_add": {"bbox": [0, 0, 1, 1],
+        "mask": encode_mask(np.ones((1, 1), np.uint8))}})
+    saved.raise_for_status()
+    current = client.get(url, params=query, headers=TEACHER).json()
+    assert current["revision"] == 1 and current["version_id"] == vid
+    painted, = current["meshes"]
+    assert painted["label"] == label
+    voxel = nib.affines.apply_affine(np.linalg.inv(canonical.affine), decode_surface(painted)[0])
+    np.testing.assert_allclose(voxel[:, 2].min(), 1.5, atol=1e-4)
+    np.testing.assert_allclose(voxel[:, 2].max(), 2.5, atol=1e-4)
+    original = client.get(url, params=query | {"view_revision": 0}, headers=TEACHER).json()
+    assert original["revision"] == 0 and original["meshes"] == []
+    for invalid in ({"view_revision": 2}, {"case_id": upload("second")}, {"level": 10}):
+        assert client.get(url, params=query | invalid, headers=TEACHER).status_code == 422
+
+
 def test_surface_budget_handles_noise_oblique_axes_and_constant_data(monkeypatch):
     from app import sample_surfaces as surfaces
     monkeypatch.setattr(surfaces, "MAX_FACES", 1500)

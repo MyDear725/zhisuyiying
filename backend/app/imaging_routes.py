@@ -6,11 +6,11 @@ import time
 from typing import Literal
 
 import numpy as np
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import db, imaging_workspace as ws, manual_drawing
+from . import db, imaging_workspace as ws, manual_drawing, sample_surfaces
 from .imaging import PLANES, encode_mask, n_slices, extract_slice, normalize_intensity, pack_label_layers
 from .method_registry import task_for
 from .services import ServiceError
@@ -372,6 +372,52 @@ def mount(admin, conn_dep, settings_dep):
     @router.get("/segmentation/runs/{run_id}")
     def status(run_id: str, conn=Depends(conn_dep)):
         return run_status(conn, run_id)
+
+    @router.get("/imaging/surface")
+    def surface(
+        response: Response,
+        case_id: str,
+        task_id: str,
+        source: Literal["image", "version"],
+        label_version_id: int | None = Query(default=None, ge=1),
+        view_revision: int | None = Query(default=None, ge=0),
+        level: float | None = Query(default=None, ge=0, le=100),
+        conn=Depends(conn_dep),
+    ):
+        """Render the editor's image or an immutable saved revision, never the reference."""
+        case_task(conn, case_id, task_id)
+        revision = None
+        if source == "version":
+            if label_version_id is None or level is not None:
+                ws.fail(422, "标注表面需要指定标注版本，不能指定灰度阈值")
+            v = ws.version(conn, label_version_id)
+            if (v["case_id"], v["task_id"]) != (case_id, task_id):
+                ws.fail(422, "选中版本与病例不一致")
+            revision = v["revision"] if view_revision is None else view_revision
+            if revision > v["revision"]:
+                ws.fail(422, "三维预览的修订编号无效")
+        else:
+            if label_version_id is not None or view_revision is not None:
+                ws.fail(422, "原图表面不使用标注版本或修订编号")
+            level = sample_surfaces.DEFAULT_LEVEL if level is None else level
+
+        row = conn.execute("SELECT affine_json,p_low,p_high,dataset_id FROM cases WHERE case_id=?",
+                           (case_id,)).fetchone()
+        affine = np.asarray(json.loads(row["affine_json"]), dtype=float)
+        with sample_surfaces.surface_slots:
+            if source == "image":
+                try:
+                    case = load_image_case(case_id)
+                except FileNotFoundError:
+                    ws.fail(404, "未找到病例的原图文件")
+                if case.case_id != case_id or case.meta.get("dataset_id", row["dataset_id"]) != row["dataset_id"]:
+                    ws.fail(404, "未找到与所选病例匹配的影像")
+                meshes = sample_surfaces.image_meshes(case.image, affine, row["p_low"], row["p_high"], level)
+            else:
+                meshes = sample_surfaces.label_meshes(ws.volume(conn, label_version_id, revision), affine)
+        response.headers["Cache-Control"] = "private, no-store"
+        return {"source": source, "level": level, "version_id": label_version_id, "revision": revision,
+                "coordinate_system": "RAS", "units": "mm", "meshes": meshes}
 
     @router.get("/imaging/frame")
     def frame(

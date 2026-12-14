@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { planes } from "../lib/imaging";
 import { LinkedSliceContext, bounded, dimensions, positionFor, volumePlanes, type PlaneIndices, type VolumePlane, type VolumePosition } from "../lib/linkedSlices";
 import type { Orientation } from "../lib/api";
@@ -23,11 +23,25 @@ function indicesOf(frames:FrameGroup):VolumePosition {
   return {axial:frames.axial.slice_index,coronal:frames.coronal.slice_index,sagittal:frames.sagittal.slice_index};
 }
 
+type ViewId = VolumePlane | "surface";
+
+function ExpandButton({title, expanded, toggle}: {title:string; expanded:boolean; toggle:()=>void}) {
+  const label = expanded ? "还原四宫格" : "展开" + title + "视图";
+  return <button type="button" className="volume-expand" aria-expanded={expanded}
+    aria-label={label} title={expanded ? "还原四宫格 (Esc)" : label} onClick={toggle}>
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={expanded ? "M21 3l-7 7m0-6v6h6M3 21l7-7m-6 0h6v6" : "M14 10l7-7m-7 0h7v7M10 14l-7 7m7 0H3v-7"}/>
+    </svg>
+  </button>;
+}
+
 interface PaneProps {
+  cellClass?: string; expandButton?: ReactNode;
   plane:VolumePlane; index:number; frame:VolumeFrame; go:(i:number)=>void;
   onActivate?:(i:number)=>void; locked:boolean; waiting:boolean; visibleLabel?:number | null; loadingSource?:boolean;
 }
-function PlanePane({plane,index,frame,go,onActivate,locked,waiting,visibleLabel,loadingSource}:PaneProps) {
+function PlanePane({plane,index,frame,go,onActivate,locked,waiting,visibleLabel,loadingSource,cellClass="",expandButton}:PaneProps) {
   const viewer=useRef<SliceViewerHandle>(null);
   const title=planes[plane];
   const overlays=useMemo(()=>{
@@ -37,11 +51,12 @@ function PlanePane({plane,index,frame,go,onActivate,locked,waiting,visibleLabel,
     const layer = frame.labelLayers[visibleLabel];
     return layer ? [layer] : [];
   },[frame, visibleLabel, loadingSource]);
-  return <section className="volume-pane" data-plane={plane} aria-label={title+"视图"}>
+  return <section className={"volume-pane"+cellClass} data-plane={plane} aria-label={title+"视图"}>
     <header><strong>{title}</strong><span>{frame.slice_index+1} / {frame.total}</span>
       {onActivate && <button type="button" disabled={locked || waiting} onClick={()=>onActivate(frame.slice_index)} aria-label={"切换到"+title}>切换</button>}
+      {expandButton}
     </header>
-    <SliceViewer ref={viewer} image={frame.gray} wl={frame.wl ?? grayWindow} canvasTestId={"volume-canvas-"+plane}
+    <SliceViewer scaleWithContainer={!!expandButton} ref={viewer} image={frame.gray} wl={frame.wl ?? grayWindow} canvasTestId={"volume-canvas-"+plane}
       pixelAspect={pixelAspect(frame)} orientation={frame.orientation} overlays={overlays}
       mask={null} showMask={false} maskVersion={0} editable={false} tool="pan" brushSize={1}/>
     <footer><input aria-label={title+"切片位置"} type="range" min={0} max={frame.total-1} value={index}
@@ -53,11 +68,11 @@ function PlanePane({plane,index,frame,go,onActivate,locked,waiting,visibleLabel,
 interface ViewerProps {
   volumeKey:string; prepared?:FrameGroup; loadFrame?:VolumeFrameLoader; initialIndices?:PlaneIndices; indices?:PlaneIndices;
   onSlice?:(plane:VolumePlane,index:number)=>void; onMove?:(pos:VolumePosition)=>void;
-  activePlane?:VolumePlane; activeContent?:ReactNode;
+  activePlane?:VolumePlane; activeContent?:ReactNode; overview?:ReactNode;
   onActivatePlane?:(plane:VolumePlane,index:number)=>void; disableActivation?:boolean; visibleLabel?:number | null;
 }
 
-export function VolumeViewer({volumeKey,prepared,loadFrame,initialIndices,indices,onSlice,onMove,activePlane,activeContent,onActivatePlane,disableActivation=false,visibleLabel}:ViewerProps) {
+export function VolumeViewer({volumeKey,prepared,loadFrame,initialIndices,indices,onSlice,onMove,activePlane,activeContent,overview,onActivatePlane,disableActivation=false,visibleLabel}:ViewerProps) {
   const [local,setLocal]=useState<PlaneIndices>(initialIndices ?? {});
   const [loaded,setLoaded]=useState<{group:FrameGroup;source:VolumeFrameLoader;key:string}>();
   const [error,setError]=useState("");
@@ -118,16 +133,44 @@ export function VolumeViewer({volumeKey,prepared,loadFrame,initialIndices,indice
   const hasActive=!!activePlane && !!activeContent;
   const order=useMemo(()=>hasActive ? [activePlane!,...volumePlanes.filter(p=>p!==activePlane)] : volumePlanes,[activePlane,hasActive]);
   const loadingSource = visibleLabel !== undefined && !!loaded && loaded.source !== loadFrame;
-  return <div className={"volume-viewer"+(hasActive?" has-active":"")} aria-label="三平面浏览" aria-busy={waiting || loadingSource || (!group && !error)}>
+  const quad = hasActive && !!overview;
+  const [expanded,setExpanded] = useState<ViewId | null>(null);
+  useLayoutEffect(()=>{setExpanded(null);},[volumeKey]);
+  useLayoutEffect(()=>{
+    // When the user changes editing plane, keep a maximized slice on the new editor.
+    setExpanded(id=>id && id!=="surface" ? activePlane ?? null : id);
+  },[activePlane]);
+  useEffect(()=>{
+    if (!expanded) return;
+    function restore(event:KeyboardEvent) {
+      if (event.key==="Escape" && !event.defaultPrevented) setExpanded(null);
+    }
+    window.addEventListener("keydown",restore);
+    return ()=>window.removeEventListener("keydown",restore);
+  },[expanded]);
+  function cellClass(id:ViewId) {
+    if (!quad) return "";
+    return " volume-cell"+(expanded===id?" is-expanded":expanded?" is-concealed":"");
+  }
+  function expandButton(id:ViewId) {
+    return quad && <ExpandButton title={id==="surface"?"3D 全景":planes[id]} expanded={expanded===id}
+      toggle={()=>setExpanded(current=>current===id?null:id)}/>;
+  }
+  return <div className={"volume-viewer"+(hasActive?" has-active":"")+(quad?" volume-quad":"")}
+    aria-label={quad?"四宫格影像浏览":"三平面浏览"} aria-busy={waiting || loadingSource || (!group && !error)}>
     {error && <div role="alert" className="volume-pane-state">{error}<button onClick={()=>setRetry(x=>x+1)}>重新读取</button></div>}
     {group && displayed && target ? order.map(p=>{
       const frame=group[p];
       return <LinkedSliceContext.Provider key={p} value={advance}>
-        {hasActive && p===activePlane ? <div className="volume-active" data-plane={p}>{activeContent}</div> :
-          <PlanePane plane={p} frame={frame} index={target[p]} go={i=>seek(p,i)} locked={disableActivation} waiting={waiting} visibleLabel={visibleLabel} loadingSource={loadingSource}
+        {hasActive && p===activePlane ? <div className={"volume-active"+cellClass(p)} data-plane={p}>
+          {activeContent}{expandButton(p)}
+        </div> :
+          <PlanePane cellClass={cellClass(p)} expandButton={expandButton(p)} plane={p} frame={frame} index={target[p]} go={i=>seek(p,i)} locked={disableActivation} waiting={waiting} visibleLabel={visibleLabel} loadingSource={loadingSource}
             onActivate={onActivatePlane && (i=>onActivatePlane(p,i))}/>}
       </LinkedSliceContext.Provider>;
     }) : !error && <p role="status">正在读取三视图…</p>}
-    <p className="volume-hint">三视图联动 · 滚轮同步翻片。Ctrl＋滚轮缩放。</p>
+    {quad ? <section className={"volume-overview"+cellClass("surface")} aria-label="3D 全景视图">
+      {overview}{expandButton("surface")}
+    </section> : <p className="volume-hint">三视图联动 · 滚轮同步翻片。Ctrl＋滚轮缩放。</p>}
   </div>;
 }

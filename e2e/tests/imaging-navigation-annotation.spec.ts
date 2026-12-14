@@ -4,6 +4,7 @@ test("wheel navigation keeps the current pixels and camera until the latest slic
   const task = { task_id:"nav", name:"阅片测试", modality:"MRI", plane:"coronal", labels:{"1":"目标一","2":"目标二"} };
   const run = { run_id:"nav", task_id:task.task_id, case_id:"synthetic", label_version_id:7, method_id:"bi_jros_direct" };
   const requests:number[] = [];
+  const surfaces:string[] = [];
   const writes:string[] = [];
   let release!:()=>void;
   const hold = new Promise<void>(resolve=>{release=resolve;});
@@ -16,6 +17,12 @@ test("wheel navigation keeps the current pixels and camera until the latest slic
     let response:unknown=[];
     if(path.endsWith("/imaging/tasks")) response={tasks:[task],cases:[{...run,name:"阅片测试"}],runs:[run]};
     else if(path.endsWith("/history")) response={history:[]};
+    else if(path.endsWith("/imaging/surface")) {
+      surfaces.push(url.search);
+      response={source:"image",level:25,meshes:[{label:0,
+        vertices:Buffer.from(new Float32Array([0,0,0, 10,0,0, 0,10,0]).buffer).toString("base64"),
+        faces:Buffer.from(new Uint32Array([0,1,2]).buffer).toString("base64")}]};
+    }
     else if(path.endsWith("/imaging/frame")) {
       const plane=url.searchParams.get("plane")!;
       const total=plane==="sagittal"?160:plane==="axial"?224:192;
@@ -40,6 +47,38 @@ test("wheel navigation keeps the current pixels and camera until the latest slic
     c.getContext("2d")!.getImageData(c.width>>1,c.height>>1,1,1).data[0]);
   await expect.poll(centerPixel).toBe(116);
   await expect(page.locator(".volume-pane canvas[data-view]")).toHaveCount(2);
+  const grid=page.locator(".volume-quad");
+  const cells=grid.locator(".volume-cell");
+  await expect(cells).toHaveCount(4);
+  await expect(grid.getByTestId("sample-surface-canvas")).toBeVisible();
+  const before=await grid.boundingBox();
+  const positions=await cells.evaluateAll(nodes=>nodes.map(n=>{
+    const {x,y,width,height}=n.getBoundingClientRect();
+    return {x,y,width,height};
+  }));
+  const [edit,upper,lower,overview]=positions;
+  expect(edit.x).toBe(overview.x);
+  expect(upper.x).toBe(lower.x);
+  expect(edit.y).toBe(upper.y);
+  expect(overview.y).toBe(lower.y);
+  expect(upper.x).toBeGreaterThan(edit.x);
+  expect(overview.y).toBeGreaterThan(edit.y);
+  for (let i=0;i<4;i++) {
+    const cell=cells.nth(i);
+    const toggle=cell.locator(".volume-expand");
+    const originalCanvas=await cell.locator("canvas").elementHandle();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded","true");
+    await expect(grid.locator(".volume-cell:visible")).toHaveCount(1);
+    const area=await cell.boundingBox();
+    expect(area!.width).toBeGreaterThan(before!.width * .95);
+    expect(area!.height).toBeGreaterThan(before!.height * .95);
+    expect(await grid.boundingBox()).toEqual(before);
+    if(i%2) await page.keyboard.press("Escape");
+    else await toggle.click();
+    await expect(grid.locator(".volume-cell:visible")).toHaveCount(4);
+    expect(await originalCanvas!.evaluate(c=>c.isConnected)).toBeTruthy();
+  }
   await page.getByRole("button",{name:"放大",exact:true}).click();
   await main.hover();
   const original=await main.elementHandle();
@@ -65,7 +104,7 @@ test("wheel navigation keeps the current pixels and camera until the latest slic
     await expect(sideHeader("sagittal")).toContainText("83 / 160");
     await expect(sideHeader("axial")).toContainText("115 / 224");
     // This fixture has only grey image pixels. None of the three linked canvases should paint a coloured locator.
-    const hasLocator=await page.locator(".volume-viewer canvas").evaluateAll(nodes=>nodes.some(node=>{
+    const hasLocator=await grid.locator("canvas[data-view]").evaluateAll(nodes=>nodes.some(node=>{
       const canvas=node as HTMLCanvasElement;
       const pixels=canvas.getContext("2d")!.getImageData(0,0,canvas.width,canvas.height).data;
       for(let i=0;i<pixels.length;i+=4)if(pixels[i+1]-pixels[i]>20 && pixels[i+2]-pixels[i]>20)return true;
@@ -91,5 +130,6 @@ test("wheel navigation keeps the current pixels and camera until the latest slic
   await expect(side.locator("header")).toContainText("98 /");
   await expect(counter).toContainText("82 / 160");
   await expect(sideHeader("axial")).toContainText("114 / 224");
+  expect(surfaces).toHaveLength(1);
   expect(writes).toEqual([]);
 });

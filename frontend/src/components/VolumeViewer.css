@@ -26,3 +26,181 @@
   .volume-active {grid-column:1/-1;grid-row:auto;}
   .volume-pane > header,.volume-pane > footer {gap:4px;padding-inline:4px;}
 }
+
+/* Keep all canvases mounted. A maximized cell spans the same two tracks on each axis. */
+.imaging-stage .volume-quad.has-active {
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  height: clamp(540px, 78vh, 940px);
+  gap: 4px;
+  padding: 4px;
+  background: #29353e;
+}
+.volume-quad > .volume-cell {
+  position: relative;
+  container-type: inline-size;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #0c141b;
+  border-radius: 5px;
+  color: #f0f6fa;
+  font-size: 12px;
+}
+.volume-quad > .volume-active { grid-area: 1 / 1; }
+.volume-quad > .volume-pane { grid-area: 1 / 2; }
+.volume-quad > .volume-pane + .volume-pane { grid-area: 2 / 2; }
+.volume-quad > .volume-overview { grid-area: 2 / 1; }
+.volume-quad > .volume-cell.is-concealed { visibility: hidden; pointer-events: none; }
+.imaging-stage .volume-quad > .volume-cell.is-expanded { grid-area: 1 / 1 / 3 / 3; z-index: 1; }
+.imaging-stage .volume-quad .volume-cell > .viewer,
+.imaging-stage .volume-quad .volume-cell .viewer-canvas-wrap {
+  flex: 1 1 0;
+  height: auto !important;
+  min-height: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.volume-quad .volume-cell > header,
+.volume-quad .volume-cell > footer,
+.volume-quad .surface-controls {
+  display: flex;
+  flex-flow: row nowrap;
+  flex: 0 0 38px;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 10px;
+  gap: 7px;
+  margin: 0;
+  color: #bbceda;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.volume-quad .volume-cell > header { padding-right: 43px; background: #111d26; }
+.volume-quad .volume-cell > header strong { font-size: 13px; color: #f3f8fb; }
+.volume-quad .volume-active > header { background: #14283b; box-shadow: inset 3px 0 #5aa6ff; }
+.volume-quad .volume-cell > .volume-main-tools { justify-content: center; }
+.volume-quad .volume-cell input[type=range] { flex: 1; width: 0; min-width: 0; margin: 0; accent-color: #83cfc2; }
+.volume-quad .volume-cell button,
+.volume-quad .volume-cell select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #364752;
+  border-radius: 6px;
+  background: #21303b;
+  color: #e0edf4;
+  min-width: 27px;
+  min-height: 27px;
+  height: 27px;
+  padding: 0 7px;
+  font-weight: 500;
+  line-height: 1.2;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.volume-quad .volume-cell .volume-expand {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: #d5eaff;
+}
+.volume-quad .volume-cell button:not(:disabled):hover,
+.volume-quad .volume-cell .volume-expand[aria-expanded=true] {
+  background: #1c64cf;
+  border-color: #559dff;
+  color: white;
+}
+.volume-quad .volume-cell :is(button, select, input, canvas):focus-visible {
+  outline: 2px solid #84bcff;
+  outline-offset: -2px;
+}
+
+/* The surface and slice toolbars have the same height. Share the bottom row
+   between the reconstruction threshold and the renderer's zoom controls. */
+.volume-quad > .volume-overview {
+  display: grid;
+  grid-template: 38px minmax(0, 1fr) 38px / minmax(0, 1fr) auto;
+}
+.volume-quad .volume-overview > header { grid-area: 1 / 1 / 2 / 3; }
+.volume-quad .volume-overview select { width: auto; margin-left: auto; padding: 0 4px; color-scheme: dark; }
+.volume-quad .surface-result, .volume-quad .surface-viewer { display: contents; }
+.volume-quad .surface-viewer canvas {
+  grid-area: 2 / 1 / 3 / 3;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+.volume-quad .surface-controls { grid-area: 3 / 2; }
+.volume-quad .surface-zoom { flex-wrap: nowrap; gap: 5px; }
+.volume-quad .surface-zoom output { min-width: 4.5ch; font-size: 12px; }
+.volume-quad .surface-hint { display: none; }
+.volume-quad .volume-level {
+  grid-area: 3 / 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  min-width: 0;
+  padding-left: 10px;
+  color: #bbceda;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.volume-quad .volume-level span:last-child { min-width: 4ch; text-align: right; }
+.volume-quad .volume-overview :is(.state, .surface-empty, [role=alert]) {
+  grid-area: 2 / 1 / 3 / 3;
+  align-self: center;
+  justify-content: center;
+  max-height: 100%;
+  overflow: auto;
+  margin: 0;
+  padding: 10px;
+  text-align: center;
+  font-size: 12px;
+}
+.volume-quad .volume-overview :is(.state-loading,.surface-empty) { color: #cedae3; }
+.volume-quad .surface-result > p.small {
+  position: absolute;
+  inset: 38px 0 auto;
+  padding: 4px 8px;
+  color: #e0edf4;
+  background: #101b26de;
+  font-size: 12px;
+  margin: 0;
+  pointer-events: none;
+}
+
+@container (max-width: 335px) {
+  .volume-quad .surface-zoom output, .volume-quad .volume-level span:first-child { display: none; }
+  .volume-quad .volume-cell > footer, .volume-quad .surface-controls { gap: 4px; padding-inline: 5px; }
+  .volume-quad .volume-cell button { padding-inline: 5px; }
+  .volume-quad .volume-level { padding-left: 6px; gap: 3px; }
+}
+@container (max-width: 235px) {
+  .volume-quad .volume-pane > header > span,
+  .volume-quad .surface-zoom button[aria-label] { display: none; }
+  .volume-quad .volume-cell > header { gap: 4px; padding-inline: 6px 38px; }
+  .volume-quad .volume-cell > header strong { font-size: 12px; }
+  .volume-quad .volume-cell > footer button { min-width: 24px; padding-inline: 3px; }
+  .volume-quad .volume-overview select { min-width: 0; flex-shrink: 1; }
+}
+@container (max-width: 178px) {
+  .volume-quad .volume-active > header > span, .volume-quad .volume-level span,
+  .volume-quad .volume-pane > footer button:first-of-type { display: none; }
+  .volume-quad .volume-overview select { width: 44px; padding: 0; }
+  .volume-quad .volume-cell > footer { gap: 2px; padding-inline: 2px; }
+}
+@media (max-width: 680px) {
+  .imaging-stage .volume-quad.has-active { height: clamp(448px, 67vh, 660px); gap: 3px; padding: 3px; }
+}

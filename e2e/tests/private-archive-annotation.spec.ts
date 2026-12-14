@@ -209,7 +209,9 @@ test("imported head MRI shares the atlas and reference library, and resumes the 
   const shown=await (await allFrame).json();
   expect(Object.keys(shown.label_layers).sort()).toEqual(["1001","2"]);
   await expect(page.getByRole("button",{name:"画笔",exact:true})).toHaveCount(0);
-  await expect(page.locator(".volume-viewer canvas")).toHaveCount(3);
+  await expect(page.locator(".volume-quad canvas[data-view]")).toHaveCount(3);
+  await page.getByLabel("三维显示来源").selectOption("version");
+  await expect(page.locator(".volume-overview canvas")).toBeVisible();
   await selector.selectOption("2");
   await page.getByRole("button",{name:"完成这次标注"}).click();
   await expect(page.getByRole("heading",{name:"已完成的标注"})).toBeVisible();

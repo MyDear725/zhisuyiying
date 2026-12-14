@@ -41,7 +41,7 @@ export function SampleSurface({ taskId, sample, selection, selectedLabel, contro
   </section>;
 }
 
-function SurfaceResult({ url, source, selected }: { url: string; source: SurfaceSource; selected: number | null }) {
+export function SurfaceResult({ url, source, selected }: { url: string; source: SurfaceSource; selected: number | null }) {
   const [result, setResult] = useState<{ url: string; model: SurfaceModel; level?: number | null }>();
   const [failure, setFailure] = useState<{ url: string; error: string }>();
   const [attempt, setAttempt] = useState(0);
@@ -61,7 +61,7 @@ function SurfaceResult({ url, source, selected }: { url: string; source: Surface
   if (failure?.url === url) return <ErrorBox error={failure.error} onRetry={() => setAttempt(n => n + 1)} />;
   if (!result) return <Loading text="正在生成 3D 模型…" />;
   const pending = result.url !== url;
-  return <div aria-busy={pending}>
+  return <div className="surface-result" aria-busy={pending}>
     {pending && <p className="small muted" role="status">正在更新模型{result.level != null && "，当前显示阈值 " + result.level + "%"}…</p>}
     {result.model.meshes.length > 0
       ? <SurfaceCanvas model={result.model} selected={selected} />
@@ -116,7 +116,7 @@ function SurfaceCanvas({ model, selected }: { model: SurfaceModel; selected: num
   useEffect(repaint, [model, view, selected, repaint]);
   return <div className="surface-viewer">
     {error ? <p role="alert">{error}</p> : <>
-      <canvas ref={canvas} tabIndex={0} data-testid="sample-surface-canvas" aria-label="可旋转的三维表面模型"
+      <canvas ref={canvas} tabIndex={0} data-testid="sample-surface-canvas" aria-label="可旋转的三维表面模型" title="拖动旋转，滚轮缩放"
         onPointerDown={e => {
           if (e.button !== 0 || !e.isPrimary) return;
           e.currentTarget.focus({ preventScroll: true });

@@ -41,6 +41,7 @@ interface Props {
   onStrokeCancel?: () => void;      // 双指手势打断笔画时回滚
   onSliceStep?: (step:number) => void;
   canvasTestId?: string;
+  scaleWithContainer?: boolean;
   onBlockedDraw?: () => void;       // 不可编辑时尝试绘制
   className?: string;
   box?: number[] | null;
@@ -213,6 +214,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     if (!wrap || !cv) return;
     const resize = () => {
       const r = wrap.getBoundingClientRect();
+      if (!r.width || !r.height) return;
       const dpr = window.devicePixelRatio || 1;
       const old = cssSize.current;
       if(old.w===r.width && old.h===r.height && cv.width===Math.round(r.width*dpr) && cv.height===Math.round(r.height*dpr)) return;
@@ -224,7 +226,16 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
       if (!fitted.current) fit();
       else if (old.w && old.h) {
         const v = view.current;
-        view.current = { ...v, ox: v.ox + (r.width - old.w) / 2, oy: v.oy + (r.height - old.h) / 2 };
+        const p = propsRef.current;
+        // Preserve the same image centre and zoom relative to fit in both grid and expanded views.
+        let ratio = 1;
+        if (p.scaleWithContainer && p.image) {
+          const { width, height } = p.image;
+          const fitScale = (w:number,h:number) => fitView(w,h,width,height,p.pixelAspect ?? 1).scale;
+          ratio = fitScale(r.width,r.height) / fitScale(old.w,old.h);
+        }
+        view.current = { scale:v.scale * ratio,
+          ox:r.width/2 + (v.ox - old.w/2)*ratio, oy:r.height/2 + (v.oy - old.h/2)*ratio };
       }
       paint();
     };

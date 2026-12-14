@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchFrame, frameUrl, integerBox, planes, type Box, type FrameQuery, type LoadedFrame, type Point } from "../lib/imaging";
+import { VolumeOverview } from "./VolumeOverview";
 import { SliceViewer, type Overlay, type SliceViewerHandle, type Tool } from "./SliceViewer";
 import type { ReactNode } from "react";
 import { dimensions, positionFor, volumePlanes, type VolumePosition } from "../lib/linkedSlices";
@@ -92,6 +93,7 @@ export function ImagingFrame({query,frame,onSlice,tool,box,seed,focus,onBox,onPo
   const viewer = useRef<SliceViewerHandle>(null);
   const [drag,setDrag] = useState<number[] | null>(null);
   const [thumbs,setThumbs] = useState(false);
+  const volumeKey = JSON.stringify([query.task_id,query.case_id,query.label_version_id]);
   const index = frame.slice_index;
   const position = requestedIndex ?? index;
   const plane=query.plane as VolumePlane;
@@ -120,20 +122,27 @@ export function ImagingFrame({query,frame,onSlice,tool,box,seed,focus,onBox,onPo
   ],[allLabels,frame.layers,overlays]);
   const first = Math.min(Math.max(0,index-2), Math.max(0, frame.total-5));
   return <section className="image-stage imaging-stage" aria-label="原图切片">
-    <VolumeViewer volumeKey={query.case_id} prepared={group} indices={target} onMove={move} activePlane={plane}
+    <VolumeViewer volumeKey={volumeKey} prepared={group}
+      overview={<VolumeOverview key={volumeKey}
+        query={query} revision={frame.revision}/>} indices={target} onMove={move} activePlane={plane}
       disableActivation={navLocked} onActivatePlane={onPlane} activeContent={<>
-    <div className="image-stage-top"><span>{planes[query.plane] ?? query.plane} · 第 {index+1} / {frame.total} 片</span>
-      <div><button type="button" onClick={()=>viewer.current?.zoomBy(1.25)}>放大</button>
-      <button type="button" onClick={()=>viewer.current?.zoomBy(.8)}>缩小</button>
-      <button type="button" onClick={()=>viewer.current?.actualSize()} title="最小平面像素按一个屏幕 CSS 像素显示">1:1</button>
-      <button type="button" onClick={()=>viewer.current?.fit()}>适应窗口</button></div></div>
-    <SliceViewer ref={viewer} className="guided-viewer" image={frame.gray} pixelAspect={pixelAspect(frame)} orientation={frame.orientation} wl={grayWindow}
+    <header className="image-stage-top">
+      <strong>{planes[query.plane] ?? query.plane}</strong>
+      <span><span className="sr-only">第 </span>{index+1} / {frame.total}<span className="sr-only"> 片</span></span>
+    </header>
+    <SliceViewer scaleWithContainer ref={viewer} className="guided-viewer" image={frame.gray} pixelAspect={pixelAspect(frame)} orientation={frame.orientation} wl={grayWindow}
       mask={mask ?? frame.saved} maskVersion={frame.revision} showMask={!allLabels && !!showMask} maskFill={[248,200,78,65]}
       maskLine="#ffe187" maskUnderOverlays editable={!allLabels && !disabled} tool={allLabels?"pan":tool} brushSize={brushSize ?? 3}
       overlays={visibleOverlays} box={drag ?? box} focusBox={focus ?? (seed ? [seed[0]-.5,seed[1]-.5,seed[0]+1.5,seed[1]+1.5] : null)}
 
       onBoxChange={setDrag} onBoxCancel={()=>setDrag(null)} onBoxComplete={raw=>{setDrag(null);onBox?.(integerBox(raw,frame.width,frame.height));}}
       onPoint={onPoint} onStrokeStart={onStrokeStart} onStrokeEnd={onStrokeEnd} onStrokeCancel={onStrokeCancel}/>
+    <footer className="volume-main-tools">
+      <button type="button" aria-label="缩小" title="缩小" onClick={()=>viewer.current?.zoomBy(.8)}>−</button>
+      <button type="button" aria-label="放大" title="放大" onClick={()=>viewer.current?.zoomBy(1.25)}>＋</button>
+      <button type="button" onClick={()=>viewer.current?.actualSize()} title="最小平面像素按一个屏幕 CSS 像素显示">1:1</button>
+      <button type="button" aria-label="适应窗口" onClick={()=>viewer.current?.fit()}>适应</button>
+    </footer>
     </>}/>
     {children}
     <div className="slice-navigation"><button disabled={navLocked || position===0} onClick={()=>seek(position-1)}>上一片</button>
