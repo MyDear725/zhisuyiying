@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchFrame, frameUrl, integerBox, planes, type Box, type FrameQuery, type LoadedFrame, type Point } from "../lib/imaging";
 import { VolumeOverview } from "./VolumeOverview";
 import { SliceViewer, type Overlay, type SliceViewerHandle, type Tool } from "./SliceViewer";
-import type { RGBA } from "../lib/render";
+import { grayCanvas } from "../lib/render";
+import { currentLabelStyle } from "../lib/volumeLabels";
+import { prepareSliceCanvas, sliceDisplay } from "../lib/sliceDisplay";
 import type { ReactNode } from "react";
 import { dimensions, positionFor, volumePlanes, type VolumePosition } from "../lib/linkedSlices";
 import { VolumeViewer, grayWindow, pixelAspect, type VolumePlane, type PlaneIndices, type FrameGroup } from "./VolumeViewer";
@@ -63,18 +65,9 @@ function Thumbnail({query}:{query: FrameQuery}) {
   useEffect(()=>{
     if (!frame || !ref.current) return;
     const canvas = ref.current;
-    const source=document.createElement("canvas");
-    source.width=frame.width;source.height=frame.height;
-    const raw=source.getContext("2d");
-    if (!raw) return;
-    const img = raw.createImageData(frame.width,frame.height);
-    frame.gray.data.forEach((v,i) => { img.data.fill(v,4*i,4*i+3); img.data[i*4+3]=255; });
-    raw.putImageData(img,0,0);
-    const aspect=pixelAspect(frame);
-    const scale=144/Math.max(frame.width,frame.height*aspect);
-    canvas.width=Math.max(1,Math.round(frame.width*scale));
-    canvas.height=Math.max(1,Math.round(frame.height*aspect*scale));
-    canvas.getContext("2d")?.drawImage(source,0,0,canvas.width,canvas.height);
+    const layout=sliceDisplay(frame.plane,frame.width,frame.height,pixelAspect(frame));
+    const ctx=prepareSliceCanvas(canvas,layout,144/Math.max(layout.width,layout.height));
+    ctx.drawImage(grayCanvas(frame.gray,grayWindow),0,0);
   },[frame]);
   return error ? <span title={error}>读取失败</span> : <canvas ref={ref} aria-hidden="true"/>;
 }
@@ -107,13 +100,7 @@ export function ImagingFrame({query,frame,onSlice,tool,box,seed,focus,onBox,onPo
     if(to[plane]!==position)onSlice(to[plane]);
   }
   function seek(i:number) {move(positionFor(size,target,plane,i));}
-  const highlight=useMemo(()=>{
-    const opacity=(100-labelTransparency)/100;
-    // Keep the edge readable over the fill, fading both completely at 100%.
-    const fill:RGBA=[0,153,255,Math.round(255*opacity)];
-    const line="rgba(66,190,255,"+Math.sqrt(opacity)+")";
-    return {fill,line};
-  },[labelTransparency]);
+  const highlight=useMemo(()=>currentLabelStyle(labelTransparency),[labelTransparency]);
   const group=useMemo(()=>{
     const frames={} as FrameGroup;
     for(const p of volumePlanes) {
@@ -125,17 +112,15 @@ export function ImagingFrame({query,frame,onSlice,tool,box,seed,focus,onBox,onPo
           const [r,g,b]=layer.palette[1];
           layers.push({...layer,palette:{1:[r,g,b,alpha]}});
         }
-      } else if(alpha && showMask && selected) {
-        layers.push({labels:selected.labels,palette:{1:highlight.fill},contour:[{value:1,color:highlight.line}]});
       }
-      frames[p]={...f,overlays:layers};
+      frames[p]={...f,overlays:layers,currentMask:!allLabels && showMask ? selected?.labels : undefined};
     }
     return frames;
   },[nativeFrames,query.label_value,showMask,allLabels,highlight]);
   const visibleOverlays=allLabels ? group[plane].overlays : overlays;
   const first = Math.min(Math.max(0,index-2), Math.max(0, frame.total-5));
   return <section className="image-stage imaging-stage" aria-label="原图切片">
-    <VolumeViewer volumeKey={volumeKey} prepared={group}
+    <VolumeViewer volumeKey={volumeKey} prepared={group} labelTransparency={labelTransparency}
       overview={<VolumeOverview key={volumeKey}
         query={query} revision={frame.revision}/>} indices={target} onMove={move} activePlane={plane}
       disableActivation={navLocked} onActivatePlane={onPlane} activeContent={<>

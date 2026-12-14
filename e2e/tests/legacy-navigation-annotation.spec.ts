@@ -88,6 +88,9 @@ test("practice keeps the three slices linked and saves a stroke under its origin
 
 test("legacy correction protects edits and restores all positions after a failed slice read", async ({page})=>{
   const pixels=32*32, zero=Buffer.alloc(pixels).toString("base64");
+  const region=Buffer.alloc(pixels);
+  for(let y=4;y<12;y++)region.fill(1,y*32+4,y*32+12);
+  const labels=region.toString("base64");
   const item={id:"synthetic",dataset_id:"legacy",plane:"sagittal",initial_slice:9,n_slices:32,shape:[32,32,32]};
   const run={id:"legacy",case_id:item.id,method:"bi_jros",label_version_id:3,label_values:[1,2]};
   let failSlice=false;
@@ -102,9 +105,9 @@ test("legacy correction protects edits and restores all positions after a failed
     else if(path.endsWith("/imaging/tasks"))json={runs:[],tasks:[],cases:[]};
     else if(path.endsWith("/frames")){
       const i=Number(url.searchParams.get("slice_index")??16);
-      json={case_id:item.id,slice_index:i,gray:Buffer.alloc(pixels,100+i).toString("base64"),width:32,height:32,total:32,spacing:[1,1],labels:zero};
+      json={case_id:item.id,slice_index:i,gray:Buffer.alloc(pixels,100+i).toString("base64"),width:32,height:32,total:32,spacing:[1,1],labels};
     } else if(path.endsWith("/preview-dice"))json={available:false,reason:"合成病例不含参考标签"};
-    else if(path.includes("/classes/slices/"))json={labels:zero,width:32,height:32,revision:1};
+    else if(path.includes("/classes/slices/"))json={labels,width:32,height:32,revision:1};
     else if(path.includes("/slices/")){
       const i=Number(path.split("/").pop());
       if(failSlice && i===12){status=503;json={detail:"模拟读取失败"};}
@@ -115,8 +118,19 @@ test("legacy correction protects edits and restores all positions after a failed
     await route.fulfill({status,json}).catch(()=>{});
   });
 
-  await page.goto("/annotation?tab=records&version=3&slice=10&label=1");
+  await page.goto("/annotation?tab=records");
+  await page.locator(".record-card").filter({hasText:"bi_jros"}).click();
   const main=page.locator(".volume-active canvas");
+  const blueViews=()=>page.locator(".volume-viewer canvas[data-view]").evaluateAll(nodes=>nodes.filter(node=>{
+    const c=node as HTMLCanvasElement;
+    const pixels=c.getContext("2d")!.getImageData(0,0,c.width,c.height).data;
+    for(let i=0;i<pixels.length;i+=4) if(pixels[i+2]-pixels[i]>60) return true;
+    return false;
+  }).length);
+  await expect.poll(blueViews).toBe(3);
+  await page.getByLabel("标注透明度").fill("100");
+  await expect.poll(blueViews).toBe(0);
+  await page.getByLabel("标注透明度").fill("50");
   const pane=page.locator(".volume-pane[data-plane=axial]");
   const axial=pane.getByRole("slider");
   const coronal=page.locator(".volume-pane[data-plane=coronal]").getByRole("slider");
@@ -130,6 +144,7 @@ test("legacy correction protects edits and restores all positions after a failed
   await page.getByRole("button",{name:"丢弃本片修改",exact:true}).click();
   await page.getByRole("button",{name:"少画了一块",exact:true}).click();
   await expect(page.getByRole("heading",{name:"局部纠错 · 标签 1"})).toBeVisible();
+  await expect.poll(blueViews).toBe(3);
   await expect(axial).toBeEnabled();
   await main.hover();
   await page.mouse.wheel(0,100);

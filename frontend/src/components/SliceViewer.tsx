@@ -1,8 +1,9 @@
 // 交互式切片查看/勾画组件
 // view.scale 是每列占用的 CSS 像素。每行占用 scale × (行间距/列间距)。
 // 影像、叠加和指针命中都使用原生体素坐标。
-import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
 import { LinkedSliceContext } from "../lib/linkedSlices";
+import { displayOrientation, sliceDisplay } from "../lib/sliceDisplay";
 import type { Orientation } from "../lib/api";
 import { fillContour, paintDisk, paintLine } from "../lib/mask";
 import { COLORS, grayCanvas, labelCanvas, strokeContour, type GrayImage, type RGBA, type WindowLevel } from "../lib/render";
@@ -55,13 +56,17 @@ interface Props {
 
 interface View { scale: number; ox: number; oy: number }
 
-function fitView(w:number,h:number,width:number,height:number,aspect:number): View {
-  const scale=Math.min(w/width,h/(height*aspect))*0.94;
-  return {scale,ox:(w-width*scale)/2,oy:(h-height*scale*aspect)/2};
+function fitView(w:number,h:number,{width,height}:ReturnType<typeof sliceDisplay>): View {
+  const scale=Math.min(w/width,h/height)*0.94;
+  return {scale,ox:(w-width*scale)/2,oy:(h-height*scale)/2};
+}
+
+function screenMatrix({scale,ox,oy}:View,layout:ReturnType<typeof sliceDisplay>) {
+  return new DOMMatrix().translateSelf(ox,oy).scaleSelf(scale).multiplySelf(layout.matrix);
 }
 
 export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceViewer(props, ref) {
-  const { image, wl, mask, maskVersion, showMask, editable, tool, overlays, orientation } = props;
+  const { image, wl, mask, maskVersion, showMask, editable, tool, overlays } = props;
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ scale: 1, ox: 0, oy: 0 });
@@ -71,6 +76,12 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
   const raf = useRef(0);
   const contour=useRef<{x:number;y:number}[]>([]);
   const linked=useContext(LinkedSliceContext);
+  const plane=linked?.plane;
+  const orientation=displayOrientation(plane,props.orientation);
+  const layout=useMemo(()=>sliceDisplay(plane,image?.width ?? 0,image?.height ?? 0,props.pixelAspect),
+    [plane,image?.width,image?.height,props.pixelAspect]);
+  const layoutRef=useRef(layout);
+  layoutRef.current=layout;
   const linkedRef=useRef(linked);
   linkedRef.current=linked;
   const propsRef = useRef(props);
@@ -78,8 +89,6 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
 
   // ---------------------------------------------------------------- 绘制
   const paint = useCallback(() => {
-    const cv0 = canvasRef.current, img0 = propsRef.current.image;
-    if (cv0 && img0) cv0.dataset.view = JSON.stringify({ ...view.current, scaleY:view.current.scale*(propsRef.current.pixelAspect ?? 1), w: img0.width, h: img0.height });
     const cv = canvasRef.current;
     const p = propsRef.current;
     if (!cv) return;
@@ -91,17 +100,20 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     if (!p.image || !imgCanvas.current) return;
     const w = p.image.width, h = p.image.height;
     const aspect=p.pixelAspect ?? 1;
+    const geometry=layoutRef.current;
     let { scale, ox, oy } = view.current;
     const bounds = cssSize.current;
     // A retained pan can place an entire image outside the viewer.
-    if (bounds.w && bounds.h && (ox >= bounds.w || oy >= bounds.h || ox + w * scale <= 0 || oy + h * scale * aspect <= 0)) {
-      view.current = fitView(bounds.w,bounds.h,w,h,aspect);
+    if (bounds.w && bounds.h && (ox >= bounds.w || oy >= bounds.h || ox + geometry.width * scale <= 0 || oy + geometry.height * scale <= 0)) {
+      view.current = fitView(bounds.w,bounds.h,geometry);
       ({scale,ox,oy}=view.current);
       fitted.current = true;
-      cv.dataset.view = JSON.stringify({ ...view.current, scaleY:scale*aspect, w, h });
     }
     const scaleY=scale*aspect;
-    ctx.setTransform(dpr * scale, 0, 0, dpr * scaleY, dpr * ox, dpr * oy);
+    const matrix=screenMatrix(view.current,geometry);
+    const {a,b,c,d,e,f}=matrix;
+    cv.dataset.view=JSON.stringify({scale,ox,oy,scaleY,w,h,matrix:[a,b,c,d,e,f]});
+    ctx.setTransform(dpr*a,dpr*b,dpr*c,dpr*d,dpr*e,dpr*f);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(imgCanvas.current, 0, 0);
     const lw = 1.6 / Math.max(scale,scaleY);
@@ -122,7 +134,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     }
     if (!p.maskUnderOverlays) drawMask();
     // 边框位置沿用相同变换，线宽和虚线长度以屏幕像素表示。
-    ctx.setTransform(dpr,0,0,dpr,dpr*ox,dpr*oy);
+    ctx.scale(1/scale,1/scaleY);
     if(contour.current.length){
       ctx.beginPath();
       for(const [index,point] of contour.current.entries()){
@@ -158,7 +170,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     const p = propsRef.current;
     const { w, h } = cssSize.current;
     if (!p.image || !w || !h) return;
-    view.current = fitView(w,h,p.image.width,p.image.height,p.pixelAspect ?? 1);
+    view.current = fitView(w,h,layoutRef.current);
     fitted.current = true;
     draw();
   }, [draw]);
@@ -167,7 +179,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     const p=propsRef.current;
     const {w,h}=cssSize.current;
     if (!p.image || !w || !h) return requested;
-    const fittedScale=fitView(w,h,p.image.width,p.image.height,p.pixelAspect ?? 1).scale;
+    const fittedScale=fitView(w,h,layoutRef.current).scale;
     // On a narrow screen a correctly fitted thick-slice volume may already be below 0.5.
     return Math.max(Math.min(0.5,fittedScale/4),Math.min(Math.max(120,fittedScale*8),requested));
   }, []);
@@ -198,15 +210,15 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
   const lastDims = useRef("");
   useLayoutEffect(() => {
     if (!image) return; // 加载中不重置视图，切换切片时保留缩放/平移
-    const d = `${image.case_id}:${image.width}x${image.height}:${props.pixelAspect ?? 1}`;
+    const d = `${image.case_id}:${plane}:${image.width}x${image.height}:${props.pixelAspect ?? 1}`;
     if (d !== lastDims.current) {
       lastDims.current = d;
       fitted.current = false;
       fit();
     }
-  }, [image, props.pixelAspect, fit]);
+  }, [image, plane, props.pixelAspect, fit]);
 
-  useLayoutEffect(() => { paint(); }, [image, wl.window, wl.level, mask, maskVersion, showMask, props.maskFill, props.maskLine, overlays, props.box, props.focusBox, paint]);
+  useLayoutEffect(() => { paint(); }, [image, layout, wl.window, wl.level, mask, maskVersion, showMask, props.maskFill, props.maskLine, overlays, props.box, props.focusBox, paint]);
 
   // 尺寸变化：更新画布像素尺寸，并保持视图中心对应的图像位置不变
   useLayoutEffect(() => {
@@ -230,8 +242,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
         // Preserve the same image centre and zoom relative to fit in both grid and expanded views.
         let ratio = 1;
         if (p.scaleWithContainer && p.image) {
-          const { width, height } = p.image;
-          const fitScale = (w:number,h:number) => fitView(w,h,width,height,p.pixelAspect ?? 1).scale;
+          const fitScale = (w:number,h:number) => fitView(w,h,layoutRef.current).scale;
           ratio = fitScale(r.width,r.height) / fitScale(old.w,old.h);
         }
         view.current = { scale:v.scale * ratio,
@@ -269,8 +280,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   const toImage = (pt: { x: number; y: number }) => {
-    const v = view.current;
-    return {x:(pt.x-v.ox)/v.scale, y:(pt.y-v.oy)/(v.scale*(propsRef.current.pixelAspect ?? 1))};
+    return screenMatrix(view.current,layoutRef.current).inverse().transformPoint(pt);
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -397,7 +407,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
   const onWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
     if (pointers.current.size) return;
-    const step=linkedRef.current ?? propsRef.current.onSliceStep;
+    const step=linkedRef.current?.advance ?? propsRef.current.onSliceStep;
     if (step && !e.ctrlKey && !e.metaKey) {
       if (e.deltaY) step(Math.sign(e.deltaY));
       return;

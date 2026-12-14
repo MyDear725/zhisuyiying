@@ -10,6 +10,7 @@ import { base, compose, decodeRegion, draftBoxes, intents, message, methodTitle,
 import { ImagingFrame, useFrame, type NativeFrames } from "../components/ImagingFrame";
 import type { PlaneIndices, VolumePlane } from "../components/VolumeViewer";
 import { labelColor } from "../lib/volumeLabels";
+import { useLabelTransparency } from "../lib/useLabelTransparency";
 import { ImagingEvidence, SelectionScore } from "../components/ImagingEvidence";
 import type { Overlay, Tool } from "../components/SliceViewer";
 import type { ReviewAction } from "../lib/reviewCommand";
@@ -27,17 +28,6 @@ const directionTitles:Record<string,string>={all:"各方向",left:"图上左侧"
 interface SavedSource {id:string;box:Box;intent:ReviewAction;index:number;plane:string;label:number;instruction?:string;advice?:string}
 const rules={1:[72,220,164,150],2:[228,92,154,150],3:[255,165,55,175],4:[176,129,255,170]} as Overlay["palette"];
 const outlines=[{value:1,color:"#7dffd2"},{value:2,color:"#ff9ac6"},{value:3,color:"#ffb73d"},{value:4,color:"#c9a7ff"}];
-
-const transparencyKey = "zsyy.imaging.labelTransparency";
-
-function readLabelTransparency() {
-  try {
-    const stored = localStorage.getItem(transparencyKey);
-    const value = Number(stored);
-    if (stored && Number.isInteger(value) && value >= 0 && value <= 100) return value;
-  } catch { /* Storage may be unavailable. */ }
-  return 50;
-}
 
 interface EditProps {
   indices:PlaneIndices; onBrowse:(plane:VolumePlane,index:number)=>void; nativeFrames:NativeFrames;
@@ -72,11 +62,10 @@ function EditSlice({frame,query,neighbor,lastSource,onNavigate,onSaved,onRefresh
   const dirty=direct && brush.some(Boolean);
   const [comparison,setComparison]=useState("step");
   const [showMask,setShowMask]=useState(true);
-  const [transparency,setTransparency]=useState(readLabelTransparency);
+  const [transparency,setTransparency]=useLabelTransparency();
   function updateTransparency(value:number) {
     setTransparency(value);
     if(!allLabels) setShowMask(true);
-    try { localStorage.setItem(transparencyKey,String(value)); } catch { /* Session only. */ }
   }
   const [busy,setBusy]=useState("");
   const [error,setError]=useState("");

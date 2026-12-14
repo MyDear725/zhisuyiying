@@ -1,5 +1,6 @@
 import LegacyVolumeViewer from "../components/LegacyVolumeViewer";
-import { labelColor } from "../lib/volumeLabels";
+import { currentLabelStyle, labelColor } from "../lib/volumeLabels";
+import { useLabelTransparency } from "../lib/useLabelTransparency";
 import ReviewComparison from "../components/ReviewComparison";
 import CorrectionStudio from "../components/CorrectionStudio";
 import type { CorrectionMode } from "../lib/correction";
@@ -56,7 +57,8 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished,onVe
  const [showReference,setShowReference]=useState(false);
  const [showMask,setShowMask]=useState(true);
  const [showOtherLabels,setShowOtherLabels]=useState(true);
- const [highlightOpacity,setHighlightOpacity]=useState(65);
+ const [transparency,setTransparency]=useLabelTransparency();
+ const highlight=useMemo(()=>currentLabelStyle(transparency),[transparency]);
  const undo=useRef<Uint8Array|null>(null);const viewer=useRef<SliceViewerHandle>(null);const guard=useRef(false);
  const [savedSlices,setSavedSlices]=useState<number[]>([]);
  const [displayWL,setDisplayWL]=useState<{window:number;level:number}|null>(null);
@@ -194,7 +196,7 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished,onVe
  if(showAll&&classSlice&&showMask)overlays.push({labels:b64ToBytes(classSlice.labels),palette:modelColors});
  if(showMulti&&rawLabels)overlays.push({labels:b64ToBytes(rawLabels),palette:modelColors});
  if(showReference&&slice?.dataset_gt_mask)overlays.push({labels:b64ToBytes(slice.dataset_gt_mask),palette:{},contour:[{value:1,color:"#f0d38c"}]});
- if(correction&&slice&&classSlice)return <CorrectionStudio datasetId={item.dataset_id} labelId={labelId} value={selectedClass} total={item.n_slices} medsam={medsam&&run.method!=="bi_jros"} initialMode={correction} initialBox={startWithBox} method={run.method} initial={{image:slice,classes:classSlice}}
+ if(correction&&slice&&classSlice)return <CorrectionStudio transparency={transparency} setTransparency={setTransparency} datasetId={item.dataset_id} labelId={labelId} value={selectedClass} total={item.n_slices} medsam={medsam&&run.method!=="bi_jros"} initialMode={correction} initialBox={startWithBox} method={run.method} initial={{image:slice,classes:classSlice}}
  previous={lastEdit.current?.index===index&&lastEdit.current.value===selectedClass&&lastEdit.current.revision===classSlice.revision?lastEdit.current.before:undefined}
  onClose={i=>{setCorrection(null);setClassSlice(null);setSlice(null);setMask(null);setQueue(null);setIndex(i);setReload(v=>v+1);setShowMulti(false);setShowAll(false);setTool("brush");setNotice("已返回工作台，可以继续检查当前类别。");}}/>;
  return <div className="guided-editor">
@@ -214,18 +216,19 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished,onVe
   <div className="guided-edit-grid"><section ref={imageStage} className="image-stage"><div className="image-stage-top"><span>{item.plane==="coronal"?"冠状面":"矢状面"} · 第 {index+1} / {item.n_slices} 片</span><button onClick={()=>viewer.current?.fit()}>适应窗口</button></div>
    <LegacyVolumeViewer endpoint={`/api/admin/labels/${labelId}/frames?mode=${isBiJros?(showMulti?"raw":"classes"):"binary"}&include_gt=${showReference}`}
     plane={item.plane} index={index} onSliceChange={changeSlice} navigationDisabled={busy||dirty||!slice} revision={reload+ (classSlice?.revision??0)}
-    layer={showMask?(isBiJros?"classes":"binary"):"image"} label={isBiJros&&!showMulti&&!showAll?selectedClass:undefined} palette={isBiJros?modelColors:undefined}>
+    layer={showMask?(isBiJros?"classes":"binary"):"image"} label={!showMulti&&!showAll?(isBiJros?selectedClass:1):undefined}
+    labelTransparency={transparency} palette={isBiJros?modelColors:undefined}>
    <SliceViewer ref={viewer} pixelAspect={slice?slice.spacing_mm[0]/slice.spacing_mm[1]:1} image={slice} wl={wl} mask={mask} maskVersion={version} showMask={showMask&&!showMulti&&!showAll} editable={!busy&&!finished&&!showMulti&&!showAll} tool={tool} brushSize={brush} box={box} onBoxChange={setBox} onBoxComplete={segment}
    onStrokeStart={()=>{setIslandDiff(null);undo.current=mask?.slice()??null;}} onStrokeCancel={()=>{if(undo.current){setMask(undo.current.slice());setVersion(v=>v+1);}}}
-    onStrokeEnd={changed=>{if(changed){if(isBiJros&&classSlice&&mask){const labels=b64ToBytes(classSlice.labels);for(let i=0;i<mask.length;i++)if(labels[i]!==0&&labels[i]!==selectedClass)mask[i]=0;}setFlow("review");setDirty(true);setVersion(v=>v+1);}}} orientation={slice?.orientation} overlays={overlays} className="guided-viewer" maskFill={isBiJros?[255,199,52,Math.round(highlightOpacity*255/100)]:undefined} maskLine={isBiJros?"#fff1a0":undefined} label={showAll?"全部已保存标签 · 只读":showMulti?"Bi-JROS 原始多类预测 · 只读查看":finished?"已确认轮廓":tool==="box"?"拖出矩形框，松手开始AI勾画":"直接在影像上修正轮廓"}/>
+    onStrokeEnd={changed=>{if(changed){if(isBiJros&&classSlice&&mask){const labels=b64ToBytes(classSlice.labels);for(let i=0;i<mask.length;i++)if(labels[i]!==0&&labels[i]!==selectedClass)mask[i]=0;}setFlow("review");setDirty(true);setVersion(v=>v+1);}}} orientation={slice?.orientation} overlays={overlays} className="guided-viewer" maskFill={highlight.fill} maskLine={highlight.line} label={showAll?"全部已保存标签 · 只读":showMulti?"Bi-JROS 原始多类预测 · 只读查看":finished?"已确认轮廓":tool==="box"?"拖出矩形框，松手开始AI勾画":"直接在影像上修正轮廓"}/>
    </LegacyVolumeViewer>
    <div className="slice-navigation"><button disabled={busy||!slice||index===0} onClick={()=>changeSlice(index-1)}>上一片</button><input aria-label="切片位置" type="range" min={0} max={item.n_slices-1} value={index} disabled={busy||!slice} onChange={e=>changeSlice(Number(e.target.value))}/><button disabled={busy||!slice||index===item.n_slices-1} onClick={()=>changeSlice(index+1)}>下一片</button></div><SliceNavigator caseId={item.id} total={item.n_slices} index={index} onSelect={changeSlice} disabled={busy||!slice} saved={savedSlices}/></section>
    <aside className="editor-tools"><h2>{finished?"结果已保存":"调整轮廓"}</h2>{isBiJros&&<label className="field">修正类别<select aria-label="修正类别" disabled={busy||dirty||!classSlice} value={showAll?"all":selectedClass} onChange={e=>{const value=e.target.value;void action(async()=>{if(value==="all"){requireSaved();setShowMulti(false);setShowAll(true);setShowMask(true);setTool("pan");}else await chooseClass(Number(value));});}}><option value="all">全部标签（叠加查看）</option>{Object.keys(modelColors).map(v=><option key={v} value={v}>标签 {v}{run.method==="bi_jros" && item.dataset_id==="oasis_local" && v==="22"?" · 大脑皮层":""}</option>)}</select><span className="small">只修改选中类别，不覆盖其他类别。调整类别交界时，先擦除原类别，再切换类别补画。</span></label>}
-    {isBiJros&&!showMulti&&!showAll&&showMask&&<section className="label-highlight" aria-label="当前标签显示">
-     <strong><i/>当前标签 {selectedClass}</strong>
-     <p>{mask&&!mask.some(Boolean)?"当前切片没有此标签的轮廓。":"金色区域及浅黄色边线表示当前标签。"}</p>
-     <label className="field">高亮强度 {highlightOpacity}%<input aria-label="当前标签高亮强度" type="range" min={20} max={90} step={5} value={highlightOpacity} onChange={e=>setHighlightOpacity(Number(e.target.value))}/></label>
-     <label className="check"><input type="checkbox" checked={showOtherLabels} onChange={e=>setShowOtherLabels(e.target.checked)}/>显示其他标签（淡色）</label>
+    {!showMulti&&!showAll&&showMask&&<section className="label-highlight" aria-label="当前标签显示">
+     <strong><i/>当前标签 {isBiJros?selectedClass:""}</strong>
+     <p>{mask&&!mask.some(Boolean)?"当前切片没有此标签的轮廓。":"亮蓝色区域和边线表示当前标签。"}</p>
+     <label className="imaging-transparency">标注透明度<input aria-label="标注透明度" type="range" min={0} max={100} step={1} value={transparency} onChange={e=>setTransparency(e.target.valueAsNumber)}/><span>{transparency}%</span></label>
+     {isBiJros&&<label className="check"><input type="checkbox" checked={showOtherLabels} onChange={e=>setShowOtherLabels(e.target.checked)}/>显示其他标签（淡色）</label>}
     </section>}
     {!finished&&!showAll&&<><p className="muted small">{isBiJros?"选择类别后，可以补漏标、去多标或重画边界。":run.method==="medsam"?"当前是单目标框选，每片保存一个轮廓。要按类别修改 OASIS，请返回影像列表，选择 Bi-JROS 新建标注。":"用画笔补画，用橡皮去掉多余部分。"}</p>{isBiJros&&<>
      {(usesAtlas?(classSlice?.multiverseg||medsam):item.dataset_id==="oasis_local"&&selectedClass===22)&&<button className="btn btn-primary" disabled={busy||!classSlice} onClick={()=>void action(()=>openCorrection(usesAtlas?"reshape":"add",true))}>{usesAtlas?"AI 框选修正":"框选并复核皮层"}</button>}

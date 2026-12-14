@@ -1,5 +1,25 @@
 import { expect, test } from "@playwright/test";
 
+test("an outdated records list reloads the current build once before editing",async({page})=>{
+  let documents=0, checks=0;
+  await page.route("**/api/**",route=>route.fulfill({json:route.request().url().endsWith("/imaging/tasks")
+    ? {tasks:[],cases:[],runs:[]} : []}));
+  await page.route("**/annotation?tab=records",async route=>{
+    documents++;
+    await route.continue();
+  });
+  await page.route("**/index.html",async route=>{
+    checks++;
+    if(checks===1)await route.fulfill({contentType:"text/html",body:'<script type="module" src="/assets/new-build.js"></script>'});
+    else await route.continue();
+  });
+  await page.goto("/annotation?tab=records",{waitUntil:"domcontentloaded"});
+  await expect.poll(()=>documents).toBe(2);
+  await expect(page.locator(".imaging-records")).toBeVisible();
+  await expect.poll(()=>checks).toBe(2);
+  expect(documents).toBe(2);
+});
+
 test("label transparency changes only the three slice overlays and persists across reloads", async ({page})=>{
   const task={task_id:"alpha",name:"叠加测试",modality:"MRI",plane:"coronal",labels:{"1":"目标一","2":"目标二"}};
   const run={run_id:"alpha",task_id:task.task_id,case_id:"synthetic",label_version_id:7,method_id:"bi_jros_direct"};
@@ -16,6 +36,7 @@ test("label transparency changes only the three slice overlays and persists acro
     if(req.method()!=="GET") writes.push(url.pathname);
     let response:unknown=[];
     if(url.pathname.endsWith("/imaging/tasks")) response={tasks:[task],cases:[{...run,name:task.name}],runs:[run]};
+    if(url.pathname.endsWith("/assistant/capabilities")) response={assistants:[],engines:[]};
     if(url.pathname.endsWith("/history")) response={history:[]};
     if(url.pathname.endsWith("/imaging/surface")) response={source:"image",meshes:[]};
     if(url.pathname.endsWith("/imaging/frame")){
@@ -26,7 +47,9 @@ test("label transparency changes only the three slice overlays and persists acro
     await route.fulfill({json:response});
   });
   await page.addInitScript(()=>localStorage.setItem("zsyy.imaging.buttonTransparency","95"));
-  await page.goto("/annotation?tab=records&imaging_version=7&plane=coronal&slice=33&label=1");
+  const entry=await page.goto("/annotation?tab=records");
+  expect(entry?.headers()["cache-control"]).toContain("no-store");
+  await page.locator(".imaging-records .record-card").filter({hasText:"叠加测试"}).click();
   const slider=page.getByRole("slider",{name:"标注透明度"});
   await expect(slider).toHaveValue("50");
   const canvases=page.locator(".volume-quad canvas[data-view]");

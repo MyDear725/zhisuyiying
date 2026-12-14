@@ -2,6 +2,13 @@ import type { Overlay } from "../components/SliceViewer";
 import { b64ToBytes } from "./mask";
 import type { RGBA } from "./render";
 
+export function currentLabelStyle(transparency:number) {
+  const opacity=(100-transparency)/100;
+  // Keep the edge readable over the fill, fading both completely at 100%.
+  const fill:RGBA=[0,153,255,Math.round(255*opacity)];
+  return {fill,line:"rgba(66,190,255,"+Math.sqrt(opacity)+")"};
+}
+
 const swatches = [
   [74, 208, 185], [246, 154, 105], [119, 167, 248], [228, 126, 172],
   [173, 210, 114], [184, 145, 239], [250, 205, 112], [95, 194, 226],

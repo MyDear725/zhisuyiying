@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, type SlicePayload } from "../lib/api";
 import { b64ToBytes } from "../lib/mask";
 import { defaultWL, grayCanvas, labelCanvas } from "../lib/render";
+import { prepareSliceCanvas, sliceDisplay } from "../lib/sliceDisplay";
 
 interface ComparisonFrame {
  index: number;
@@ -15,8 +16,7 @@ function FrameImage({frame, value}: {frame:ComparisonFrame; value:number}) {
  useEffect(()=>{
   const canvas=ref.current;
   if(!canvas)return;
-  canvas.width=frame.image.width;canvas.height=frame.image.height;
-  const ctx=canvas.getContext("2d")!;
+  const ctx=prepareSliceCanvas(canvas,sliceDisplay(frame.image.plane,frame.image.width,frame.image.height));
   ctx.drawImage(grayCanvas(frame.image,defaultWL(frame.image)),0,0);
   ctx.drawImage(labelCanvas(frame.labels,frame.image.width,frame.image.height,{[value]:[255,178,65,190]}),0,0);
  },[frame,value]);

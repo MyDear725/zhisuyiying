@@ -22,4 +22,4 @@ export function positionFor(size:VolumePosition, known:PlaneIndices, anchor?:Vol
   const at = (p:VolumePlane)=>bounded(p===anchor && index!=null ? index : (known[p] ?? Math.floor(size[p]/2))+delta,size[p]);
   return {sagittal:at("sagittal"),coronal:at("coronal"),axial:at("axial")};
 }
-export const LinkedSliceContext = createContext<((delta:number)=>void) | null>(null);
+export const LinkedSliceContext = createContext<{plane:VolumePlane; advance:(delta:number)=>void} | null>(null);

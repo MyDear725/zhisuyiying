@@ -134,6 +134,7 @@
   --tool-remove: #d51e3d;
 }
 .imaging-transparency {
+  --tool-accent: #1558ed;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) 4ch;
   align-items: center;

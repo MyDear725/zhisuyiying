@@ -13,6 +13,33 @@ export interface Capabilities {
   engines:{id:string;name:string;configured:boolean;note:string}[];
   recommendation:string;llm_model:string;vision_configured?:boolean;vision_model?:string;
 }
+
+// A records tab can outlive a deployment. Only replace a stale list, never an open editor.
+function useCurrentRecordsBuild(onList:boolean) {
+  useEffect(()=>{
+    if(!onList)return;
+    const entry=document.querySelector<HTMLScriptElement>('script[type="module"][src^="/assets/"]');
+    if(!entry)return;
+    const controller=new AbortController();
+    async function checkBuild(){
+      if(document.hidden)return;
+      const before=window.location.href;
+      try {
+        const response=await fetch("/index.html",{cache:"no-store",signal:controller.signal});
+        if(!response.ok)return;
+        const html=new DOMParser().parseFromString(await response.text(),"text/html");
+        const next=html.querySelector('script[type="module"][src^="/assets/"]')?.getAttribute("src");
+        if(next && next!==entry?.getAttribute("src") && !controller.signal.aborted && before===window.location.href){
+          window.location.reload();
+        }
+      } catch { /* A transient network error must not block the list. */ }
+    }
+    void checkBuild();
+    document.addEventListener("visibilitychange",checkBuild);
+    return ()=>{controller.abort();document.removeEventListener("visibilitychange",checkBuild);};
+  },[onList]);
+}
+
 function LegacyRecords({version}:{version:string|null}) {
   const [params,setParams]=useSearchParams();
   const [cases,setCases]=useState<AnnotationCase[]>([]);
@@ -63,6 +90,7 @@ export default function Annotation() {
   const records=params.get("tab")==="records";
   const legacy=records?params.get("version"):null;
   const version=params.get("imaging_version");
+  useCurrentRecordsBuild(records && !legacy && !version);
   const [catalog,setCatalog]=useState<Catalog|null>(null);
   const [error,setError]=useState("");
   const [reload,setReload]=useState(0);

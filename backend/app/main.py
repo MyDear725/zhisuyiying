@@ -771,9 +771,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if full_path.startswith("api/"):
                 raise HTTPException(404, "接口不存在")
             target = (dist / full_path).resolve()
-            if full_path and target.is_file() and str(target).startswith(str(dist.resolve())):
+            if full_path and target.is_file() and target != index_html.resolve() and str(target).startswith(str(dist.resolve())):
                 return FileResponse(target)
-            return FileResponse(index_html)
+            # All SPA routes must resolve the current build's hashed JS and CSS.
+            return FileResponse(index_html, headers={"Cache-Control": "no-store"})
 
     return BodySizeLimit(app, settings.max_body_bytes)  # type: ignore[return-value]
 

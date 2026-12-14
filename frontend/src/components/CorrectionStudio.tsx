@@ -7,6 +7,7 @@ import CortexEvidencePanel, {type CortexEvidence, type Decision} from "./CortexE
 import { api, ApiError, type SlicePayload } from "../lib/api";
 import { b64ToBytes, bytesToB64 } from "../lib/mask";
 import { defaultWL } from "../lib/render";
+import { currentLabelStyle } from "../lib/volumeLabels";
 import { applyBox, difference, transferEdit, type CorrectionMode } from "../lib/correction";
 
 export interface ClassFrame {labels:string; height:number; width:number; revision:number; point_review?:boolean; multiverseg?:boolean}
@@ -22,10 +23,12 @@ interface KnowledgeRegion {
 interface KnowledgeCheck {available:boolean;reason:string;flag_mask:string;flagged_added:number;flagged_removed:number;unavailable_regions:number;regions:KnowledgeRegion[];revision:number;source:string}
 const modes = {add:"补漏标",remove:"去多标",reshape:"重画边界"} as const;
 
-export default function CorrectionStudio({labelId,value,total,initial,initialMode,initialBox,method,datasetId,previous,medsam,onClose}:{
+export default function CorrectionStudio({labelId,value,total,initial,initialMode,initialBox,method,datasetId,previous,medsam,onClose,transparency,setTransparency}:{
+ transparency:number;setTransparency:(value:number)=>void;
  labelId:number;value:number;total:number;initial:Frame;initialMode:CorrectionMode;initialBox:boolean;method:string;datasetId:string;
  previous?:Uint8Array;medsam:boolean;onClose:(index:number)=>void;
 }) {
+ const highlight=currentLabelStyle(transparency);
  const binary=(classes:ClassFrame)=>b64ToBytes(classes.labels).map(v=>Number(v===value));
  const [frame,setFrame]=useState(initial);
  const [requestedIndex,setRequestedIndex]=useState<number|null>(null);
@@ -294,8 +297,8 @@ export default function CorrectionStudio({labelId,value,total,initial,initialMod
  <h1>局部纠错 · 标签 {value}</h1><p>第 {index+1} / {total} 片</p></header>
  {confirmExit&&<p>当前预览还没保存。<button className="btn" onClick={()=>setConfirmExit(false)}>继续修改</button> <button className="btn" onClick={()=>onClose(index)}>丢弃预览并返回</button></p>}
  <div className="guided-edit-grid"><section className="image-stage"><LegacyVolumeViewer endpoint={`${path}/frames?mode=classes`} plane={frame.image.plane} index={requestedIndex??index}
- onSliceChange={next=>click(()=>browse(next))} navigationDisabled={busy||dirty||pending} layer="classes" label={value} revision={frame.classes.revision}>
- <SliceViewer pixelAspect={frame.image.spacing_mm[0]/frame.image.spacing_mm[1]} image={requestedIndex===null ? frame.image : null} wl={defaultWL(frame.image)} mask={showBefore?base:work} maskVersion={version} maskFill={[255,199,52,140]} maskLine="#fff1a0" maskUnderOverlays showMask editable={!busy&&!showBefore&&!pending&&!((primary||cortex)&&tool==="box"&&dirty)} tool={tool} brushSize={brush}
+ onSliceChange={next=>click(()=>browse(next))} navigationDisabled={busy||dirty||pending} layer="classes" label={value} labelTransparency={transparency} revision={frame.classes.revision}>
+ <SliceViewer pixelAspect={frame.image.spacing_mm[0]/frame.image.spacing_mm[1]} image={requestedIndex===null ? frame.image : null} wl={defaultWL(frame.image)} mask={showBefore?base:work} maskVersion={version} maskFill={highlight.fill} maskLine={highlight.line} maskUnderOverlays showMask editable={!busy&&!showBefore&&!pending&&!((primary||cortex)&&tool==="box"&&dirty)} tool={tool} brushSize={brush}
  label={tool!=="box"||showBefore?undefined:busy?"正在生成预览…":pending?"青色虚线是你的框，黄框是待确认区域":boxFailed&&box?"框已保留，可重试":dirty?(box?"青色虚线是本次框选范围":"请查看本次修改预览"):"在影像上按住并拖出矩形，松开查看建议"}
  orientation={frame.image.orientation} overlays={showBefore?[]:[{labels:delta.colors,palette:{1:[0,225,128,220],2:[255,77,82,220]}},{labels:overlay,palette:{1:[255,165,35,210],2:[250,235,80,245],3:[170,125,225,160]},contour:[{value:2,color:"#fff"}]},...(knowledge?[{labels:knowledgeOverlay,palette:{1:[213,85,255,180] as [number,number,number,number],2:[229,80,255,230] as [number,number,number,number],3:[90,175,255,100] as [number,number,number,number]},contour:[{value:2,color:"#fff"},{value:3,color:"#fff"}]}]:[])]} className="guided-viewer" box={showBefore?null:box} focusBox={showBefore?null:focusedBounds} onBoxChange={selection=>{setBoxFailed(false);setBox(selection);}} onBoxComplete={selection=>click(()=>reviewBox(selection))}
  onPoint={(x,y)=>click(()=>proposePoint(x,y))} onStrokeStart={()=>{resetReview();setKnowledge(null);undo.current=work.slice();}} onStrokeCancel={()=>{if(undo.current)setWork(undo.current.slice());}}
@@ -343,7 +346,8 @@ export default function CorrectionStudio({labelId,value,total,initial,initialMod
  {primary&&tool==="box"&&mode==="reshape"&&<button className="btn" disabled={busy||dirty||showBefore} onClick={()=>click(()=>reviewBox([0,0,frame.image.width,frame.image.height]))}>预览整片边界</button>}
  <details hidden={!primary||!alternate||mode!=="remove"||tool!=="point"}><summary>比较另一种去多标建议</summary><label>点选模型<select aria-label="点选模型" disabled={busy||dirty} value={pointEngine} onChange={e=>{setPointEngine(e.target.value as typeof pointEngine);setNote("请点一下需要去除的位置。");}}><option value="multiverseg">MultiverSeg（默认）</option><option value="nninteractive">nnInteractive（三维）</option></select></label></details>
  <label>笔刷大小 {brush}<input type="range" min={1} max={12} value={brush} onChange={e=>setBrush(Number(e.target.value))}/></label>
- <p role="status">{busy?"正在生成或保存结果…":note}</p><button className="btn" aria-pressed={showBefore} onClick={()=>setShowBefore(v=>!v)}>{showBefore?"返回修改预览":"对照修改前"}</button><p>金色为当前标签 · 绿色新增 {delta.added} 像素 · 红色移除 {delta.removed} 像素</p>
+ <p role="status">{busy?"正在生成或保存结果…":note}</p><button className="btn" aria-pressed={showBefore} onClick={()=>setShowBefore(v=>!v)}>{showBefore?"返回修改预览":"对照修改前"}</button><p>亮蓝色为当前标签 · 绿色新增 {delta.added} 像素 · 红色移除 {delta.removed} 像素</p>
+ <label className="imaging-transparency">标注透明度<input aria-label="标注透明度" type="range" min={0} max={100} step={1} value={transparency} onChange={e=>setTransparency(e.target.valueAsNumber)}/><span>{transparency}%</span></label>
  <button className="btn" disabled={busy||pending||!undo.current} onClick={()=>{if(undo.current)replace(undo.current.slice());}}>撤销上一步</button>
  <button className="btn" disabled={busy||(!dirty&&!review)} onClick={()=>{replace(base);setBox(null);undo.current=null;setNote("已丢弃本片预览。");}}>丢弃预览</button>
  {example&&<section><label>延续第 {example.image.slice_index+1} 片标签 {value} 的修改

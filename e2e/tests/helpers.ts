@@ -4,7 +4,7 @@ import path from "node:path";
 export const SHOTS = path.resolve(__dirname, "../../docs/screenshots");
 export const TEACHER = { "X-Demo-Role": "teacher" };
 
-export interface View { scale: number; ox: number; oy: number; w: number; h: number }
+export interface View { scale: number; ox: number; oy: number; w: number; h: number; matrix: number[] }
 
 export async function getView(page: Page): Promise<View> {
   const canvas = page.getByTestId("slice-canvas").first();
@@ -16,7 +16,8 @@ export async function getView(page: Page): Promise<View> {
 export async function toClient(page: Page, x: number, y: number) {
   const v = await getView(page);
   const box = (await page.getByTestId("slice-canvas").first().boundingBox())!;
-  return { x: box.x + v.ox + (x + 0.5) * v.scale, y: box.y + v.oy + (y + 0.5) * v.scale };
+  const [a,b,c,d,e,f]=v.matrix;
+  return { x: box.x + a*(x+.5) + c*(y+.5) + e, y: box.y + b*(x+.5) + d*(y+.5) + f };
 }
 
 export function decode(b64: string): Uint8Array {

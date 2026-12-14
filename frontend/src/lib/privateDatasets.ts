@@ -1,6 +1,7 @@
 import { api, getRole, setRole } from "./api";
 import { base, fetchFrame } from "./imaging";
 import { grayCanvas } from "./render";
+import { prepareSliceCanvas, sliceDisplay } from "./sliceDisplay";
 
 export const privateBase = base + "/imaging/private-datasets";
 
@@ -57,11 +58,10 @@ export async function loadDatasetCover(dataset: PrivateDataset, signal?:AbortSig
   const gray=grayCanvas(frame.gray,{window:255,level:127.5});
   const [dy,dx]=frame.spacing ?? [1,1];
   const aspect=dy>0 && dx>0 ? dy/dx : 1;
-  const scale=320/Math.max(frame.width,frame.height*aspect);
+  const layout=sliceDisplay("axial",frame.width,frame.height,aspect);
   const cover=document.createElement("canvas");
-  cover.width=Math.max(1,Math.round(frame.width*scale));
-  cover.height=Math.max(1,Math.round(frame.height*aspect*scale));
-  cover.getContext("2d")?.drawImage(gray,0,0,cover.width,cover.height);
+  const ctx=prepareSliceCanvas(cover,layout,320/Math.max(layout.width,layout.height));
+  ctx.drawImage(gray,0,0);
   return cover.toDataURL("image/png");
 }
 
