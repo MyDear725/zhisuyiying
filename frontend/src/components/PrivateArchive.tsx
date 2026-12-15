@@ -73,6 +73,7 @@ export function PrivateSampleCard({ dataset, sample, featuredCover, showDataset,
       </div>
       <div className="ex-body">
         <div className="ex-title">{sample.name}</div>
+        {sample.age_months && <span className="small muted">{sample.age_months} 月龄 · {sample.weight_group}</span>}
         {showDataset && <span className="ref-card-source">{dataset.name}</span>}
         <span className="small muted"><span className={`state-dot st-${sample.status === "completed" ? "done" : sample.status}`}>{statusName[sample.status]}</span> · {sample.has_reference ? "有参考标签" : sample.label_version_id != null ? "含标注版本" : "仅影像"}</span>
       </div>
@@ -121,7 +122,7 @@ function SampleDetail({ dataset, sample }: { dataset: PrivateDatasetDetail; samp
 
   return <div className="page private-archive">
     <div className="crumbs"><Link to="/reference">学习参考库</Link><span>/</span><Link to={archiveUrl(dataset.task_id)}>{dataset.name}</Link><span>/</span>样本</div>
-    <header className="private-section-head"><div><h1>{sample.name}</h1><p className="muted">{dataset.series} · {statusName[sample.status]} · {sample.has_reference ? "含配套参考标签" : versionIds.length ? "含标注版本" : "仅影像"}</p></div>
+    <header className="private-section-head"><div><h1>{sample.name}</h1><p className="muted">{dataset.series}{sample.age_months && " · "+sample.age_months+" 月龄 · "+sample.weight_group} · {statusName[sample.status]} · {sample.has_reference ? "含配套参考标签" : versionIds.length ? "含标注版本" : "仅影像"}</p></div>
       <Link className="btn btn-primary" to={sampleUrl(dataset.task_id, sample, sample.label_version_id ?? undefined)}>
         {sample.label_version_id == null ? "开始标注" : "打开标注版本"}</Link></header>
     <SampleSurface taskId={dataset.task_id} sample={sample} selection={source} selectedLabel={source === "image" ? null : selectedLabel}

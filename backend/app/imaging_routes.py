@@ -492,6 +492,7 @@ def mount(admin, conn_dep, settings_dep):
             "orientation": case.orientation(plane), "spacing": case.spacing2d(plane),
             "revision": revision, "mask": encode_mask(mask),
             "private_case": bool(task.get("private")),
+            "infant_review": bool(task.get("ours_t1")),
         }
         if include_labels:
             view["label_layers"] = layers
@@ -554,6 +555,7 @@ def mount(admin, conn_dep, settings_dep):
             ws.rect(body.box, im.shape)
         context = slice_context(case, v, task, pl, i, val)
         regions = []
+        prior = None
         if body.preview_id:
             p = conn.execute("SELECT * FROM imaging_previews WHERE id=? AND version_id=? AND revision=?",
                              (body.preview_id, v["id"], v["revision"])).fetchone()
@@ -562,9 +564,19 @@ def mount(admin, conn_dep, settings_dep):
             ctx = json.loads(p["context"])
             if (ctx["plane"], ctx["slice_index"], ctx["label_value"], ctx["box"]) != (pl, i, val, body.box):
                 ws.fail(409, "候选预览与当前框、切片或类别不匹配。")
-            regions = json.loads(p["result"])["regions"][:12]
+            prior = json.loads(p["result"])
+            regions = prior["regions"][:12]
         neighbors = [{"offset":k-i, "image":case.image_slice(pl,k)} for k in (i-1, i+1)
                      if 0 <= k < n_slices(case.image.shape, pl)]
+        if task.get("ours_t1"):
+            from .review_agent import infant
+            if not body.box or not prior or prior.get("run_mode") not in ("infant_local", "infant_vision"):
+                ws.fail(422, "请先在本机生成婴幼儿脑候选，再请视觉模型复核。")
+            result = infant.rank(prior, body.message, ctx, im, mask, neighbors, resolve_config(conn))
+            ws.writable(ws.version(conn, body.label_version_id), body.expected_revision)
+            reviewed = ctx | {"consent_external": True, "candidate_review": result["execution"]}
+            result["preview"] = ws.remember(conn, reviewed, result["preview"])
+            return result | {"base_revision": v["revision"]}
         result = ask_about_slice(body.message, context, im, mask, body.box, neighbors, regions,
                                  config=resolve_config(conn), previous_advice=body.previous_advice)
         # A provider call can outlive a concurrent save; never apply a plan to a newer draft.
@@ -590,7 +602,7 @@ def mount(admin, conn_dep, settings_dep):
         return result | {"base_revision":v["revision"]}
 
     @router.post("/corrections/preview")
-    def preview(body: Preview, conn=Depends(conn_dep)):
+    def preview(body: Preview, conn=Depends(conn_dep), settings=Depends(settings_dep)):
         from .review_agent import propose
         from .review_agent.vision import resolve_config
 
@@ -664,6 +676,18 @@ def mount(admin, conn_dep, settings_dep):
         if anchors:
             ctx.update(verified_bilateral_localization=True, orientation_verified=True)
             images.update(anchors)
+        if task.get("ours_t1"):
+            from .review_agent import infant
+            from .segmentation_methods import ours_medsam2 as ours
+            if body.mode != "local":
+                ws.fail(422, "请先在本机生成候选，再单次授权视觉复核。")
+            group = json.loads(v["metadata"]).get("age_group")
+            if group not in {entry[2] for entry in ours.AGES}:
+                profile = ours.sample_index(settings, body.task_id, conn).get(body.case_id, {})
+                group = ours.age_group(profile.get("age_months"))
+            proposed = infant.refine(propose(ctx, images), ctx, images, group)
+            return ws.remember(conn, body.model_dump() | {"candidate_review": {
+                "tool": "infant_local", "region_ids": proposed["recommended_ids"]}}, proposed)
         proposed = propose(ctx, images, vision_config=resolve_config(conn))
         return ws.remember(conn, body.model_dump(), proposed)
 

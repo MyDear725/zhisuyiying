@@ -223,6 +223,9 @@ def compose(conn, body):
         apply_patch(after, reg, "remove_mask", False, roi)
     apply_patch(after, body.get("manual_add"), "mask", True, roi)
     apply_patch(after, body.get("manual_remove"), "mask", False, roi)
+    if ctx.get("candidate_review"):
+        ctx["candidate_review"]["confirmed_ids"] = list(dict.fromkeys(selected))
+        ctx["candidate_review"]["manual_changes"] = bool(body.get("manual_add") or body.get("manual_remove"))
     after[protected] = False
     digest = hashlib.sha256(after.astype(np.uint8).tobytes()).hexdigest()
     return {
@@ -294,6 +297,10 @@ def save_edit(conn, edit, observed=None):
         }
         if ctx.get("edit_goal"):
             delta["edit_goal"] = ctx["edit_goal"]
+        if ctx.get("candidate_review"):
+            delta["candidate_review"] = ctx["candidate_review"]
+            delta["saved_pixels"] = {"added": int(np.count_nonzero(after & ~before)),
+                                     "removed": int(np.count_nonzero(before & ~after))}
         if ctx.get("model_plan"):
             delta["model_plan"] = ctx["model_plan"]
             delta["model_preview_execution"] = ctx.get("model_execution")

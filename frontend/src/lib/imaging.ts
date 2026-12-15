@@ -29,6 +29,7 @@ interface SliceContext {
 }
 export interface Frame {
   private_case?: boolean;
+  infant_review?: boolean;
   label_layers?: Record<string,string>;
   last_review_box?:Box|null;
   width: number; height: number; total: number; slice_index: number; image: string; mask?: string;
@@ -36,13 +37,15 @@ export interface Frame {
   orientation?:Orientation; spacing?:number[]; coverage?: unknown; labels?: Record<string,string>; slice_context?:SliceContext;
 }
 export interface Region {
+  added_pixels?:number; removed_pixels?:number;
   region_id: string; bbox: Box; action: string; reason: string; status: string;
   add_mask: string; remove_mask: string; conflict_mask: string;
   evidence_ids?: string[]; prior_ids?: string[]; source_ids?: string[];
-  energy_delta?:unknown; counterevidence?:unknown; vision_review?:unknown; energy?: unknown; energy_terms?: unknown; boundary_shift_mm?: number; with_without_prior_changed?: boolean;
+  energy_delta?:unknown; counterevidence?:unknown; vision_review?:{verdict?:string;reason?:string}; energy?: unknown; energy_terms?: unknown; boundary_shift_mm?: number; with_without_prior_changed?: boolean;
   [extra: string]: unknown;
 }
 export interface Preview {
+  recommended_ids?:string[]; age_group?:string|null; protected_pixels?:number;
   evidence?:{region_id:string;neighbor_support_pixels:number;neighbor_measured_pixels:number}[];
   slice_context?:SliceContext & {roi:{covered_pixels:number;draft_label_counts:Record<string,number>;scope:string;edit_goal?:string}};
   preview_id: string; base_revision: number; regions: Region[]; citations?: unknown; views_used?: unknown;

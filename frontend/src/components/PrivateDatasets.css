@@ -45,6 +45,16 @@
 .private-file-list li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 8px 0; }
 .private-file-list li > div:first-child { flex: 1; min-width: 0; }
 .private-file-list small { display: block; color: var(--muted); }
+.private-presets { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+.private-presets .btn[aria-pressed="true"] { background:var(--navy); color:white; border-color:var(--navy); }
+.private-template-labels { margin-top:14px; font-size:14px; }
+.private-template-labels summary { cursor:pointer; }
+.private-age-note { padding:10px 14px; border-radius:9px; background:var(--panel-2); font-size:14px; }
+.private-age { display:flex; align-items:center; gap:8px; font-size:14px; flex:none; }
+.private-age input { width:86px; border:1px solid var(--line-2); border-radius:8px; background:white; padding:8px; }
+.private-age small { width:72px; }
+.private-file-list li:has(.private-age) { flex-wrap:wrap; }
+.private-file-list li:has(.private-age) > div:first-child { min-width:132px; overflow-wrap:anywhere; }
 .private-file-list .guide-error { color: #852e18; }
 .private-pair { position: relative; display: inline-block; overflow-wrap: anywhere; max-width: 40%; padding: 7px 10px; cursor: pointer; border: 1px dashed var(--line-2); border-radius: 6px; }
 .private-pair input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }

@@ -9,6 +9,7 @@ export const bodyRegions = {head:"头部", thorax:"胸部", abdomen:"腹部", pe
 export type BodyRegion = keyof typeof bodyRegions;
 
 export interface PrivateDataset {
+  ours_t1?: boolean;
   region: BodyRegion;
   cover_case_id: string | null;
   task_id: string;
@@ -21,6 +22,8 @@ export interface PrivateDataset {
 }
 
 export interface PrivateSample {
+  age_months?: number;
+  weight_group?: string;
   case_id: string;
   name: string;
   has_reference: boolean;
@@ -58,7 +61,7 @@ export async function loadDatasetCover(dataset: PrivateDataset, signal?:AbortSig
   const gray=grayCanvas(frame.gray,{window:255,level:127.5});
   const [dy,dx]=frame.spacing ?? [1,1];
   const aspect=dy>0 && dx>0 ? dy/dx : 1;
-  const layout=sliceDisplay("axial",frame.width,frame.height,aspect);
+  const layout=sliceDisplay(frame.width,frame.height,aspect);
   const cover=document.createElement("canvas");
   const ctx=prepareSliceCanvas(cover,layout,320/Math.max(layout.width,layout.height));
   ctx.drawImage(gray,0,0);

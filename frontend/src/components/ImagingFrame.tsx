@@ -65,7 +65,7 @@ function Thumbnail({query}:{query: FrameQuery}) {
   useEffect(()=>{
     if (!frame || !ref.current) return;
     const canvas = ref.current;
-    const layout=sliceDisplay(frame.plane,frame.width,frame.height,pixelAspect(frame));
+    const layout=sliceDisplay(frame.width,frame.height,pixelAspect(frame));
     const ctx=prepareSliceCanvas(canvas,layout,144/Math.max(layout.width,layout.height));
     ctx.drawImage(grayCanvas(frame.gray,grayWindow),0,0);
   },[frame]);

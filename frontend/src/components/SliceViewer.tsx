@@ -3,7 +3,7 @@
 // 影像、叠加和指针命中都使用原生体素坐标。
 import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
 import { LinkedSliceContext } from "../lib/linkedSlices";
-import { displayOrientation, sliceDisplay } from "../lib/sliceDisplay";
+import { sliceDisplay } from "../lib/sliceDisplay";
 import type { Orientation } from "../lib/api";
 import { fillContour, paintDisk, paintLine } from "../lib/mask";
 import { COLORS, grayCanvas, labelCanvas, strokeContour, type GrayImage, type RGBA, type WindowLevel } from "../lib/render";
@@ -77,9 +77,9 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
   const contour=useRef<{x:number;y:number}[]>([]);
   const linked=useContext(LinkedSliceContext);
   const plane=linked?.plane;
-  const orientation=displayOrientation(plane,props.orientation);
-  const layout=useMemo(()=>sliceDisplay(plane,image?.width ?? 0,image?.height ?? 0,props.pixelAspect),
-    [plane,image?.width,image?.height,props.pixelAspect]);
+  const orientation=props.orientation;
+  const layout=useMemo(()=>sliceDisplay(image?.width ?? 0,image?.height ?? 0,props.pixelAspect),
+    [image?.width,image?.height,props.pixelAspect]);
   const layoutRef=useRef(layout);
   layoutRef.current=layout;
   const linkedRef=useRef(linked);

@@ -128,7 +128,7 @@ def _upload_name(file):
     return name, ".nii.gz" if name.lower().endswith(".nii.gz") else ".nii"
 
 
-def register(file, task, conn, settings, *, reference=None, sample_name=None, request_id=None):
+def register(file, task, conn, settings, *, reference=None, sample_name=None, request_id=None, age_months=None):
     name, suffix = _upload_name(file)
     display_name = sample_name or name[:160]
     case_id = "target_" + uuid4().hex[:20]
@@ -149,7 +149,10 @@ def register(file, task, conn, settings, *, reference=None, sample_name=None, re
             label_input = staging / ("label" + label_suffix)
             label_digest = _copy_limited(reference.file, label_input)
         if request_id is not None:
-            sig = ws.signature(["import_sample", tid, display_name, name, digest, label_name, label_digest])
+            identity = ["import_sample", tid, display_name, name, digest, label_name, label_digest]
+            if age_months is not None:
+                identity.extend(["T1", age_months])
+            sig = ws.signature(identity)
             existing = ws.replay(conn, request_id, sig)
             if existing:
                 return existing
@@ -187,6 +190,9 @@ def register(file, task, conn, settings, *, reference=None, sample_name=None, re
                              (case_id,display_name,label_name[:160],task["modality"],json.dumps(meta["shape"]),json.dumps(meta["spacing_mm"]),
                               "".join(meta["orig_axcodes"]),"".join(meta["canonical_axcodes"]),json.dumps(meta["canonical_affine"]),
                               meta["p_low"],meta["p_high"],db.now_iso(),tid))
+                if age_months is not None:
+                    conn.execute("INSERT INTO imaging_infant_samples(case_id,age_months,sequence) VALUES(?,?,'T1')",
+                                 (case_id, age_months))
                 if not task.get("private"):
                     h,w = slice_shape(arr.shape,task["plane"])
                     conn.executemany("INSERT INTO slices(case_id,plane,slice_index,height,width,fg_area_px,anterior_px,"

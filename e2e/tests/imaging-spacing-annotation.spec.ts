@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 for(const plane of ["axial","sagittal"] as const) {
-  test(plane+" rotation keeps markers, masks, boxes and saved brush coordinates aligned",async({page})=>{
-    const task={task_id:"angles",name:"旋转测试",modality:"MRI",plane,labels:{"1":"目标"}};
+  test(plane+" keeps ITK-SNAP orientation, masks and saved edit coordinates aligned",async({page})=>{
+    const task={task_id:"angles",name:"方向测试",modality:"MRI",plane,labels:{"1":"目标"}};
     const run={run_id:"demo",label_version_id:7,task_id:task.task_id,case_id:"synthetic",method_id:"bi_jros_direct"};
     const previews:number[][]=[], painted:number[][]=[];
     const edge=(letter:string)=>({letter,zh:letter});
@@ -42,21 +42,21 @@ for(const plane of ["axial","sagittal"] as const) {
     });
     await page.setViewportSize({width:1500,height:980});
     await page.goto("/annotation?tab=records&imaging_version=7&plane="+plane+"&label=1&slice=18");
-    for(const [p,edges] of [["axial","PALR"],["sagittal","PASI"],["coronal","SIRL"]]){
+    for(const [p,edges] of [["axial","APRL"],["sagittal","SIAP"],["coronal","SIRL"]]){
       const cell=page.locator('.volume-cell[data-plane="'+p+'"]');
       await expect(cell.locator(".ori")).toHaveText(edges.split(""));
-      // The native upper-left marker must be bottom-right, bottom-left or upper-left respectively.
+      // The backend places the bright quadrant and its mask at top left in all planes.
       const samples=await cell.locator("canvas").evaluate((c:HTMLCanvasElement,plane)=>{
         const v=JSON.parse(c.dataset.view!);
-        const width=80*v.scale,height=(plane==="coronal"?80:60)*v.scale;
+        const width=(plane==="sagittal"?60:80)*v.scale,height=(plane==="axial"?60:80)*v.scale;
         const read=(x:number,y:number)=>Array.from(c.getContext("2d")!.getImageData(
           Math.floor(v.ox+x*width),Math.floor(v.oy+y*height),1,1).data.slice(0,3));
-        return [read(plane==="axial" ? .75 : .25,plane==="coronal" ? .25 : .75),
-          read(plane==="axial" ? .94 : .06,plane==="coronal" ? .06 : .94),read(.75,.25)];
+        return [read(.25,.25),read(.06,.06),read(.75,.25),read(.25,.75)];
       },p);
       expect(samples[0][2]).toBeGreaterThan(samples[0][0]+60);
       expect(samples[1]).toEqual([210,210,210]);
       expect(samples[2]).toEqual([80,80,80]);
+      expect(samples[3]).toEqual([80,80,80]);
     }
     const canvas=page.getByTestId("slice-canvas");
     await page.getByRole("button",{name:"放大",exact:true}).click();
@@ -69,13 +69,13 @@ for(const plane of ["axial","sagittal"] as const) {
     const a=await at(25.5,16.5),b=await at(43.5,36.5);
     await page.mouse.move(a.x,a.y);await page.mouse.down();
     await page.mouse.move(b.x,b.y,{steps:4});await page.mouse.up();
-    await expect.poll(()=>previews[0]).toEqual(plane==="axial"?[36,23,55,44]:[23,12,44,22]);
+    await expect.poll(()=>previews[0]).toEqual(plane==="axial"?[25,16,44,37]:[25,8,44,19]);
     await page.getByRole("button",{name:"画笔",exact:true}).click();
     await canvas.scrollIntoViewIfNeeded();
-    const d=await at(58.5,21.5);
+    const d=plane==="axial"?await at(58.5,21.5):await at(43.5,41.5);
     await page.mouse.click(d.x,d.y);
     await page.getByRole("button",{name:"保存本片",exact:true}).click();
-    await expect.poll(()=>painted).toContainEqual(plane==="axial"?[21,38]:[38,29]);
+    await expect.poll(()=>painted).toContainEqual(plane==="axial"?[58,21]:[43,20]);
   });
 }
 

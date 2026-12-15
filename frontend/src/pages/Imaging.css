@@ -223,6 +223,11 @@
 .imaging-assistant-head + .imaging-review-actions { margin-top: -6px; }
 .imaging-command,.imaging-consent,.imaging-score,.imaging-region { padding: 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
 .imaging-command input { min-width: 0; }
+.infant-guide { display: grid; gap: 7px; font-size: 14px; line-height: 1.55; }
+.infant-guide p { margin: 0; font-size: 13px; }
+.infant-guide strong { color: var(--navy); }
+.infant-guide .imaging-actions .btn { min-width: 0; padding: 6px 10px; font-variant-numeric: tabular-nums; }
+.infant-guide .imaging-actions .btn[aria-pressed=true] { background: #e0eee9; color: #18594b; border-color: #649d91; }
 .imaging-send-consent { display: grid; grid-template-columns: 22px minmax(0,1fr); align-items: start; gap: 10px; padding: 10px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel); cursor: pointer; }
 .imaging-send-consent input[type="checkbox"] { width: 22px; height: 22px; margin: 0; cursor: inherit; }
 .imaging-send-consent strong,.imaging-send-consent small { display: block; }

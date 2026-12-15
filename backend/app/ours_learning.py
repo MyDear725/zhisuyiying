@@ -40,7 +40,7 @@ def _context(conn, settings, vid):
     if (not ours.supports(task) or v["method_id"] != ours.METHOD or run["coverage"].get("scope") != "volume"
             or set(run["coverage"].get("target_ids", [])) != set(range(1, 27))):
         ws.fail(422, "当前仅支持 Ours 的 26 类整卷标注")
-    index = ours.sample_index(settings, v["task_id"])
+    index = ours.sample_index(settings, v["task_id"], conn)
     sample = index.get(v["case_id"], {})
     group = ours.age_group(sample.get("age_months"))
     if (not group or sample.get("sequence") != "T1" or meta.get("age_group") != group

@@ -1,7 +1,7 @@
 // 静态切片渲染（参考病例、结果对照、管理预览）。按整数倍放大，轮廓沿像素边界绘制。
 import { useEffect, useRef } from "react";
 import type { Orientation, SlicePayload } from "../lib/api";
-import { displayOrientation, prepareSliceCanvas, sliceDisplay } from "../lib/sliceDisplay";
+import { prepareSliceCanvas, sliceDisplay } from "../lib/sliceDisplay";
 import { defaultWL, grayCanvas, labelCanvas, strokeContour, type RGBA, type WindowLevel } from "../lib/render";
 
 export interface Layer {
@@ -19,14 +19,13 @@ interface Props {
   testId?: string;
 }
 
-export function StaticSlice({ image, layers = [], wl, orientation:edges, caption, testId }: Props) {
+export function StaticSlice({ image, layers = [], wl, orientation, caption, testId }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const orientation=displayOrientation(image.plane,edges);
   useEffect(() => {
     const cv = ref.current;
     if (!cv) return;
     const w = image.width, h = image.height;
-    const layout=sliceDisplay(image.plane,w,h);
+    const layout=sliceDisplay(w,h);
     const k = Math.max(4, Math.ceil(480 / layout.width));
     const ctx=prepareSliceCanvas(cv,layout,k);
     ctx.imageSmoothingEnabled = false;

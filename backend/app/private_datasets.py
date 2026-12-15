@@ -35,6 +35,8 @@ def _task(row):
     pediatric_brain = ours_medsam2.supports(task)
     region = row["region"] if "region" in row.keys() else None
     task["region"] = region or ("head" if pediatric_brain else "other")
+    sequence = re.sub(r"[\s_-]+", "", task["series"]).upper()
+    task["ours_t1"] = pediatric_brain and sequence in {"T1", "T1W", "T1WI", "T1MRI", "MRIT1", "T1加权"}
     if pediatric_brain:
         task["methods"].insert(0, ours_medsam2.METHOD)
     return task
@@ -84,8 +86,14 @@ def summaries(conn, task_id=None):
             for r in conn.execute(query, args)]
 
 
-def _sample(row):
-    return dict(row) | {"has_reference": bool(row["has_reference"])}
+def _sample(row, profiles=None):
+    sample = dict(row) | {"has_reference": bool(row["has_reference"])}
+    profile = (profiles or {}).get(row["case_id"], {})
+    if isinstance(profile, dict) and profile.get("sequence") == "T1":
+        group = ours_medsam2.age_group(profile.get("age_months"))
+        if group:
+            sample.update(age_months=profile["age_months"], weight_group=group)
+    return sample
 
 
 def register(conn, body):
@@ -122,27 +130,43 @@ def mount(admin, conn_dep, settings_dep):
     def catalog(conn=Depends(conn_dep)):
         return {"datasets": summaries(conn)}
 
+    @router.get("/templates/ours")
+    def infant_template():
+        return {"labels": ours_medsam2.LABELS, "ages": ours_medsam2.AGES}
+
     @router.post("")
     def create(body: DatasetInput, conn=Depends(conn_dep)):
         return register(conn, body)
 
     @router.get("/{task_id}")
-    def detail(task_id: str, conn=Depends(conn_dep)):
+    def detail(task_id: str, conn=Depends(conn_dep), settings=Depends(settings_dep)):
         matching = summaries(conn, task_id)
         if not matching:
             ws.fail(404, "未找到私有数据集")
         rows = conn.execute(_SAMPLES + " WHERE c.dataset_id=? ORDER BY c.rowid", (task_id,))
-        return matching[0] | {"cases": [_sample(row) for row in rows]}
+        profiles = ours_medsam2.sample_index(settings, task_id, conn) if matching[0]["ours_t1"] else {}
+        return matching[0] | {"cases": [_sample(row, profiles) for row in rows]}
 
     @router.post("/{task_id}/samples")
     def add_sample(task_id: str, image: UploadFile = File(...), reference: UploadFile | None = File(None),
                    name: str | None = Form(None, max_length=160),
+                   age_months: str | None = Form(None, max_length=3),
                    request_id: str = Form(..., min_length=1, max_length=128),
                    conn=Depends(conn_dep), settings=Depends(settings_dep)):
         task = require_task(conn, task_id)
+        months = None
+        if task["ours_t1"]:
+            if not age_months or not re.fullmatch(r"[0-9]{1,2}", age_months):
+                ws.fail(422, "请填写扫描时的整数月龄（6–24 月）")
+            months = int(age_months)
+            if not ours_medsam2.age_group(months):
+                ws.fail(422, "Ours 当前支持 6–24 月龄的 T1 影像")
+        elif age_months is not None:
+            ws.fail(422, "请先选择 Ours 婴幼儿脑 T1 预设，核对影像序列与 26 类标签")
         meta = target_volume.register(image, task, conn, settings, reference=reference,
-                                      sample_name=(name or "").strip(), request_id=request_id)
-        return _sample(conn.execute(_SAMPLES + " WHERE c.case_id=?", (meta["case_id"],)).fetchone())
+                                      sample_name=(name or "").strip(), request_id=request_id, age_months=months)
+        profiles = ours_medsam2.sample_index(settings, task_id, conn) if months is not None else {}
+        return _sample(conn.execute(_SAMPLES + " WHERE c.case_id=?", (meta["case_id"],)).fetchone(), profiles)
 
     @router.get("/{task_id}/samples/{case_id}/reference")
     def reference_slice(task_id: str, case_id: str, plane: Literal["axial", "coronal", "sagittal"],

@@ -16,7 +16,7 @@ function FrameImage({frame, value}: {frame:ComparisonFrame; value:number}) {
  useEffect(()=>{
   const canvas=ref.current;
   if(!canvas)return;
-  const ctx=prepareSliceCanvas(canvas,sliceDisplay(frame.image.plane,frame.image.width,frame.image.height));
+  const ctx=prepareSliceCanvas(canvas,sliceDisplay(frame.image.width,frame.image.height));
   ctx.drawImage(grayCanvas(frame.image,defaultWL(frame.image)),0,0);
   ctx.drawImage(labelCanvas(frame.labels,frame.image.width,frame.image.height,{[value]:[255,178,65,190]}),0,0);
  },[frame,value]);

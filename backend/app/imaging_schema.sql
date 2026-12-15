@@ -30,6 +30,12 @@ CREATE TABLE IF NOT EXISTS imaging_private_datasets (
 );
 CREATE INDEX IF NOT EXISTS imaging_versions_by_case ON imaging_versions(case_id,task_id,id DESC);
 
+CREATE TABLE IF NOT EXISTS imaging_infant_samples (
+ case_id TEXT PRIMARY KEY REFERENCES cases(case_id) ON DELETE CASCADE,
+ age_months INTEGER NOT NULL CHECK (typeof(age_months)='integer' AND age_months BETWEEN 6 AND 24),
+ sequence TEXT NOT NULL CHECK (sequence='T1')
+);
+
 -- Each published round is an immutable snapshot. A failed attempt can be resubmitted.
 CREATE TABLE IF NOT EXISTS imaging_learning (
  id INTEGER PRIMARY KEY, task_id TEXT NOT NULL, age_group TEXT NOT NULL, base_sha TEXT NOT NULL,

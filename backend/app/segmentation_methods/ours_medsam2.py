@@ -5,12 +5,14 @@ import os
 import subprocess
 import sys
 import tempfile
+from contextlib import closing
 from functools import lru_cache
 from pathlib import Path
 
 import nibabel as nib
 import numpy as np
 
+from .. import db
 from ..model_runtime import _LOCK
 from ..services import ServiceError
 from .brbs import digest
@@ -51,15 +53,27 @@ def _sample(settings, case):
     return sample if isinstance(sample, dict) else {}
 
 
-def sample_index(settings, tid):
+def sample_index(settings, tid, conn=None):
+    """Merge the legacy, read-only hospital manifest with transactional web imports."""
+    if conn is None and getattr(settings, "db_path", None) is not None:
+        with closing(db.connect(settings.db_path)) as local:
+            return sample_index(settings, tid, local)
+    samples = {}
     path = settings.data_dir / "private_datasets" / tid / "samples.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
         if data["schema_version"] == 1 and data["task_id"] == tid and isinstance(data["samples"], dict):
-            return data["samples"]
+            samples = data["samples"]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
-    return {}
+    if conn is not None:
+        for case_id, months, sequence in conn.execute(
+            """SELECT p.case_id,p.age_months,p.sequence FROM imaging_infant_samples p
+               JOIN cases c ON c.case_id=p.case_id WHERE c.dataset_id=?""", (tid,)
+        ):
+            samples[case_id] = dict(age_months=months, sequence=sequence, weight_group=age_group(months),
+                                    training_overlap="unverified")
+    return samples
 
 
 def _paths():
