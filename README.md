@@ -8,7 +8,7 @@
 
 > **开发协作**　[双人接口协议与首轮联调](contracts/collab/v1/README.md) · [队员 1 开发指南](contracts/collab/v1/给队员1.txt) · [下载独立联调包](https://github.com/MyDear725/zhisuyiying/raw/refs/heads/main/contracts/collab/v1/zhisuyiying-collab-v1.zip)
 >
-> 协作接口处于设计与模拟联调阶段。解压后可用 Python 3.10 及以上版本运行 `python check.py`，无需安装平台、下载权重或导入病例。
+> [首轮真实后端联调指南](docs/collab-v1-handoff.md)　B01–03 已接入 FastAPI 和 SQLite。安装后端依赖后，在仓库根目录运行 `python scripts/start_collab_v1.py`。独立联调包仍可通过 `python check.py` 测试内存模拟服务。
 
 ## 页面导览
 

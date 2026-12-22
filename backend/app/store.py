@@ -97,9 +97,9 @@ def _load(path_str: str, mtime: float) -> CaseVolume:
 _RESOLVED: dict[tuple[str, str], Path] = {}
 
 
-def resolve_case_path(case_id: str) -> Path:
+def resolve_case_path(case_id: str, settings=None) -> Path:
     """病例编号全局唯一：先查默认数据集目录 data/derived/cases，再查 data/derived/<数据集>/cases。"""
-    s = get_settings()
+    s = settings or get_settings()
     key = (str(s.data_dir), case_id)
     hit = _RESOLVED.get(key)
     if hit is not None and hit.is_file():
@@ -136,7 +136,7 @@ def _image_only(path, mtime):
     return CaseVolume(meta["case_id"], image, None, meta)
 
 
-def load_image_case(case_id: str, cases_dir: Path | None = None) -> CaseVolume:
+def load_image_case(case_id: str, cases_dir: Path | None = None, *, settings=None) -> CaseVolume:
     """Load only image and geometry members; labels stay outside inference and review."""
-    path = case_path(case_id, cases_dir) if cases_dir is not None else resolve_case_path(case_id)
+    path = case_path(case_id, cases_dir) if cases_dir is not None else resolve_case_path(case_id, settings)
     return _image_only(str(path), path.stat().st_mtime_ns)

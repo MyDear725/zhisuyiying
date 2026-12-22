@@ -15,6 +15,13 @@ def create(conn, case, task, request_id):
     existing = ws.replay(conn, request_id, sig)
     if existing:
         return existing
+    arrays, coverage, metadata = blank_draft(case, task)
+    return ws.new_run(conn, uuid4().hex, case.case_id, task["task_id"], "manual_drawing",
+                      task["plane"], arrays, coverage, metadata, sig, creation_request_id=request_id)
+
+
+def blank_draft(case, task):
+    """Prepare an empty volume without opening a transaction or creating a receipt."""
     shape = case.image.shape
     ids = sorted(int(k) for k in task["labels"] if int(k) > 0)
     if task["protocol"] == "overlap":
@@ -29,8 +36,7 @@ def create(conn, case, task, request_id):
                      "orig_shape", "orig_affine", "native_to_canonical", "canonical_to_native") if key in case.meta},
     }
     coverage = {"scope": "manual", "target_ids": [], "plane": task["plane"]}
-    return ws.new_run(conn, uuid4().hex, case.case_id, task["task_id"], "manual_drawing",
-                      task["plane"], arrays, coverage, metadata, sig, creation_request_id=request_id)
+    return arrays, coverage, metadata
 
 
 def save(conn, row, body):

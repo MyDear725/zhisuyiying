@@ -46,7 +46,7 @@ def import_target(file,task_id,conn,settings):
             "labels":task["labels"],"protocol":task["protocol"],"label_schema_id":task["label_schema_id"]}
 
 
-def _context(case_id,task_id,conn):
+def _context(case_id,task_id,conn,settings=None):
     task = task_for(task_id, conn)
     row = conn.execute("SELECT dataset_id,modality FROM cases WHERE case_id=?",(case_id,)).fetchone()
     if row is None:
@@ -54,7 +54,7 @@ def _context(case_id,task_id,conn):
     modality = row[1].upper()
     if row[0] not in task["compatible_datasets"] or not modality.startswith(task["modality"]):
         raise ServiceError(422,"病例的数据集或模态与所选任务不匹配")
-    case = store.load_image_case(case_id)
+    case = store.load_image_case(case_id, settings=settings)
     return case,task
 
 
@@ -92,12 +92,12 @@ def _card(method,case,task,settings=None):
 
 
 def list_methods(case_id,task_id,conn,settings):
-    case,task = _context(case_id,task_id,conn)
+    case,task = _context(case_id,task_id,conn,settings)
     return [_card(method,case,task,settings) for method in task["methods"]]
 
 
 def run_method(case_id,task_id,method_id,prompt,conn,settings,*,ours_update=None):
-    case,task = _context(case_id,task_id,conn)
+    case,task = _context(case_id,task_id,conn,settings)
     if method_id not in task["methods"]:
         raise ServiceError(422,"所选方法不适用于本任务")
     card = _card(method_id,case,task,settings)

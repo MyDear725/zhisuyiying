@@ -13,6 +13,7 @@ from . import db as dbm
 from . import orthogonal
 from . import services as svc
 from . import imaging_routes, private_datasets
+from .collab import routes as collab_routes, runs as collab_runs
 from .config import Settings, get_settings, load_dataset_config
 from .imaging import PLANE_ZH
 
@@ -734,6 +735,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     connection = dbm.connect(settings.db_path)
     try:
         dbm.init_schema(connection)
+        collaboration = bool(connection.execute("SELECT 1 FROM collab_users LIMIT 1").fetchone())
+        if collaboration:
+            collab_runs.recover_interrupted(connection)
     finally:
         connection.close()
 
@@ -756,11 +760,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/health")
     def health():
         ok = settings.db_path.is_file() and settings.report_path.is_file()
-        return {"status": "ok" if ok else "data_not_initialized", "imaging_workspace": "ready",
+        return {"status": "ok" if ok or collaboration else "data_not_initialized", "imaging_workspace": "ready",
                 "learning_data_initialized": ok, "db": str(settings.db_path.name)}
 
-    app.include_router(api)
-    app.include_router(admin)
+    def legacy_only(conn=Depends(conn_dep)):
+        # A collaboration database must never be exposed via the old demo headers.
+        if conn.execute("SELECT 1 FROM collab_users LIMIT 1").fetchone():
+            raise HTTPException(403, "协作数据库不开放旧演示接口，请使用协作账号登录")
+
+    app.include_router(api, dependencies=[Depends(legacy_only)])
+    app.include_router(admin, dependencies=[Depends(legacy_only)])
+    collab_routes.mount(app, conn_dep, settings_dep, collaboration=collaboration)
 
     dist = settings.frontend_dist
     if dist.is_dir():
