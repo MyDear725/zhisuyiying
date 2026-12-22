@@ -14,7 +14,11 @@ def _project(conn, pid):
         not_found()
     members = conn.execute("SELECT user_id FROM collab_members WHERE project_id=? ORDER BY rowid", (pid,))
     return dict(row) | dict(member_ids=[m[0] for m in members], settings_revision=0, learning_enabled=False,
-                            external_allowed=False, protocol_version=None)
+                            external_allowed=vision_allowed(conn, pid), protocol_version=None)
+
+
+def vision_allowed(conn, pid):
+    return conn.execute("SELECT 1 FROM collab_vision_projects WHERE project_id=?", (pid,)).fetchone() is not None
 
 
 def projects(conn, user):

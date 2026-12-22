@@ -1,3 +1,4 @@
+import { workspaceFetch } from "../lib/api";
 import LegacyVolumeViewer from "../components/LegacyVolumeViewer";
 import { currentLabelStyle, labelColor } from "../lib/volumeLabels";
 import { useLabelTransparency } from "../lib/useLabelTransparency";
@@ -95,7 +96,7 @@ export default function AnnotationEditor({item,run,medsam,onBack,onFinished,onVe
   const next=await api.post<AnnotationRun>(`/api/admin/workflow/versions/${labelId}/reopen`,{request_id:reopenRequest.current});
   onVersion(next.label_version_id!,index,selectedClass);
  });
- const downloadFile=async()=>{requireSaved();const r=await fetch(`/api/admin/labels/${labelId}/export`,{headers:{"X-Demo-Role":"teacher"}});if(!r.ok){const d=await r.json();throw new Error(d.detail??"下载失败");}const url=URL.createObjectURL(await r.blob());const a=document.createElement("a");a.href=url;a.download=finished?`${item.id}_annotation.zip`:`${item.id}_draft.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+ const downloadFile=async()=>{requireSaved();const r=await workspaceFetch(`/api/admin/labels/${labelId}/export`,{headers:{"X-Demo-Role":"teacher"}});if(!r.ok){const d=await r.json();throw new Error(d.detail??"下载失败");}const url=URL.createObjectURL(await r.blob());const a=document.createElement("a");a.href=url;a.download=finished?`${item.id}_annotation.zip`:`${item.id}_draft.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
  const download=()=>void action(downloadFile);
  const toggleReference=()=>void action(async()=>{if(showReference){setShowReference(false);return;}const r=await api.get<LabelSlice>(`/api/admin/labels/${labelId}/slices/${index}?include_gt=true`);setSlice(s=>s?{...s,dataset_gt_mask:r.dataset_gt_mask}:s);setShowReference(true);});
  const focusImage=()=>{imageStage.current?.scrollIntoView({behavior:"smooth",block:"center"});};

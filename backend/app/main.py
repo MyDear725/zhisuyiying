@@ -83,7 +83,9 @@ def conn_dep(settings: Settings = Depends(settings_dep)) -> Iterator:
         conn.close()
 
 
-def teacher_dep(x_demo_role: str | None = Header(default=None)) -> None:
+def teacher_dep(request: Request, x_demo_role: str | None = Header(default=None)) -> None:
+    if getattr(request.state, "library_admin", False):
+        return
     if x_demo_role != "teacher":
         raise HTTPException(403, "该接口需要教师演示角色（请求头 X-Demo-Role: teacher）。" + ROLE_NOTE)
 
@@ -276,7 +278,7 @@ def start_attempt(ex_id: int, body: StartIn, conn=Depends(conn_dep), settings: S
 def thumb(case_id: str, index: int, settings: Settings = Depends(settings_dep)):
     plane = svc._cfg_case(settings, case_id)["plane"]
     return Response(svc.thumbnail_png(case_id, plane, index), media_type="image/png",
-                    headers={"Cache-Control": "public, max-age=86400"})
+                    headers={"Cache-Control": "private, no-store"})
 
 
 @api.get("/attempts/{attempt_id}")
@@ -727,7 +729,7 @@ def label_export(lv_id: int, conn=Depends(conn_dep), settings: Settings = Depend
 imaging_routes.mount(admin, conn_dep, settings_dep)
 private_datasets.mount(admin, conn_dep, settings_dep)
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, integrated=False) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title="智溯医影 API", version=APP_VERSION,
                   description="医学影像标注与训练工作台（演示用途，非临床诊断）。" + ROLE_NOTE)
@@ -768,9 +770,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if conn.execute("SELECT 1 FROM collab_users LIMIT 1").fetchone():
             raise HTTPException(403, "协作数据库不开放旧演示接口，请使用协作账号登录")
 
-    app.include_router(api, dependencies=[Depends(legacy_only)])
-    app.include_router(admin, dependencies=[Depends(legacy_only)])
-    collab_routes.mount(app, conn_dep, settings_dep, collaboration=collaboration)
+    guards = [Depends(legacy_only)]
+    if integrated and not collaboration:
+        from . import platform
+        guards.insert(0, Depends(platform.mount(app, settings)))
+    else:
+        collab_routes.mount(app, conn_dep, settings_dep, collaboration=collaboration)
+    app.include_router(api, dependencies=guards)
+    app.include_router(admin, dependencies=guards)
 
     dist = settings.frontend_dist
     if dist.is_dir():
@@ -789,4 +796,4 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return BodySizeLimit(app, settings.max_body_bytes)  # type: ignore[return-value]
 
 
-app = create_app()
+app = create_app(integrated=True)

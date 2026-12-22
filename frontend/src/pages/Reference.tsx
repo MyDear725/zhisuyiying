@@ -1,3 +1,4 @@
+import { ArchiveImage } from "../components/ArchiveImage";
 // 学习参考库：可查看影像与标准轮廓（仅限参考分组病例）
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -236,7 +237,7 @@ function RefList() {
             featuredCover={featured.includes(entry) ? (href in images ? images[href] : "") : undefined} />;
           const c = entry.record;
           return <Link key={href} to={href} className="ex-card ref-list-card">
-            <div className="ex-thumb"><img src={publicThumb(c)} alt={c.case_id + " 缩略图"} loading="lazy" /></div>
+            <div className="ex-thumb"><ArchiveImage src={publicThumb(c)} alt={c.case_id + " 缩略图"} loading="lazy" /></div>
             <div className="ex-body"><div className="ex-title">{c.case_id}</div>
               {!dataset && <span className="ref-card-source">{c.dataset_name}</span>}
               <span className="muted small">{c.n_qualifying} 张含{c.target_name}切片</span></div>

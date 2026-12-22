@@ -3,12 +3,13 @@ import { Link, useSearchParams } from "react-router-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AiScanIcon, ArrowRight01Icon, PencilEdit02Icon, Upload03Icon } from "@hugeicons/core-free-icons";
 import { api, newRequestId } from "../lib/api";
-import { base, message, methodTitle, planes, type Catalog, type ImagingCase, type ImagingRun,
+import { base, message, methodTitle, type Catalog, type ImagingCase, type ImagingRun,
   type ImagingTask, type Method, type SliceKey } from "../lib/imaging";
 import { ImagingFrame, useFrame } from "../components/ImagingFrame";
 import { PrivateImport } from "../components/PrivateImport";
 import type { VolumePlane } from "../components/VolumeViewer";
 import { archiveUrl, importUrl } from "../lib/privateDatasets";
+import "./ImagingStart.css";
 
 export type OpenVersion = (run: ImagingRun, location?: SliceKey)=>void;
 
@@ -108,10 +109,8 @@ function MethodPicker({task,item,importing,onBusy,onOpen}:MethodPickerProps) {
   }
   const disabled=busy||importing;
   return <div className="imaging-start-grid">
-    <div className="imaging-preview"><div className="imaging-preview-heading"><h2>原始影像</h2>
-      <label className="preview-plane">预览切面<select aria-label="预览切面" value={location.plane} onChange={e=>setLocation({...location,plane:e.target.value,slice_index:undefined})}>
-        {Object.entries(planes).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label></div>
-      {shown?.planes ? <ImagingFrame nativeFrames={shown.planes} query={shown.query} frame={shown.frame} tool="pan" disabled navLocked={location.plane!==shown.query.plane} requestedIndex={location.plane===shown.query.plane ? location.slice_index : undefined}
+    <div className="imaging-preview" role="region" aria-label="原始影像">
+      {shown?.planes ? <ImagingFrame preview nativeFrames={shown.planes} query={shown.query} frame={shown.frame} tool="pan" disabled navLocked={location.plane!==shown.query.plane} requestedIndex={location.plane===shown.query.plane ? location.slice_index : undefined}
       indices={planeIndices} onBrowse={onBrowse} onSlice={i=>setLocation({...location,slice_index:i})}
       onPlane={(plane,index)=>setLocation({...location,plane,slice_index:index})}/> : <div className="imaging-placeholder" role="status">{frameError || "正在读取原始影像…"}</div>}
       {frameError && <button className="btn" onClick={()=>setReload(v=>v+1)}>重新读取影像</button>}</div>
@@ -177,9 +176,12 @@ function StartWorkspace({catalog,requested,onOpen,onCatalog,requestedCase}:Start
       setCaseId(result.case_id);setFile(null);setFileKey(v=>v+1);
     }catch(e){setError(message(e));}finally{setBusy(false);}
   }
-  return <div className="page guided-page imaging-page"><header className="guided-heading imaging-title"><div>
-    <h1>影像标注工作台</h1><p>选择病例，从空白勾画或生成整例初稿。</p></div>
-    <div className="imaging-actions"><Link className="btn" to={importUrl(task?.private ? taskId : undefined)}>导入数据集</Link>
+  return <div className="page guided-page imaging-page imaging-start"><header className="guided-heading imaging-title">
+    <h1>影像标注工作台</h1>
+    <div className="imaging-actions">
+    {item&&!locked&&<Link className="btn" to="/collab/dispatch"
+      state={{assignmentCase:{caseId:item.case_id,taskId,datasetId:item.dataset_id,name:item.name}}}>分配此病例</Link>}
+    <Link className="btn" to={importUrl(task?.private ? taskId : undefined)}>导入数据集</Link>
     <Link className="btn" to="/annotation?tab=records">我的标注 <HugeiconsIcon icon={ArrowRight01Icon} size={16} aria-hidden/></Link></div></header>
     <section className="panel imaging-setup"><div className="imaging-fields">
       <label className="field">标注任务<select aria-label="标注任务" disabled={locked} value={taskId} onChange={e=>{setTaskId(e.target.value);setCaseId("");setFile(null);setFileKey(v=>v+1);setError("");}}>

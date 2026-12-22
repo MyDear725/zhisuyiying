@@ -52,6 +52,7 @@ else
   echo "[4/4] 数据已初始化（重新导入：.venv/bin/python scripts/init_data.py）"
 fi
 
+"$VPY" scripts/start_platform.py --init-only
 echo "启动服务：http://$HOST:$PORT  （Ctrl+C 停止）"
 cd backend
 exec "$VPY" -m uvicorn app.main:app --host "$HOST" --port "$PORT"

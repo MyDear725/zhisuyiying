@@ -77,6 +77,9 @@ export function frameUrl(query: FrameQuery) {
 }
 export async function fetchFrame(query: FrameQuery, signal?: AbortSignal) {
   const frame = await api.get<Frame>(frameUrl(query), signal);
+  return decodeFrame(query.case_id, frame);
+}
+export function decodeFrame(caseId: string, frame: Frame) {
   if (!Number.isInteger(frame.width) || !Number.isInteger(frame.height) || frame.width < 1 || frame.height < 1 ||
       !Number.isInteger(frame.slice_index) || frame.slice_index < 0 || frame.slice_index >= frame.total)
     throw new Error("切片几何信息无效，请重新读取影像。");
@@ -89,7 +92,7 @@ export async function fetchFrame(query: FrameQuery, signal?: AbortSignal) {
   return {
     ...frame,
     layers: unpackLabelLayers(frame.label_layers, size),
-    gray: { case_id: query.case_id, width: frame.width, height: frame.height, data: pixels(frame.image) },
+    gray: { case_id: caseId, width: frame.width, height: frame.height, data: pixels(frame.image) },
     saved: frame.mask ? pixels(frame.mask) : new Uint8Array(size),
     initial: frame.initial_mask ? pixels(frame.initial_mask) : null,
     protected: frame.protected_mask ? pixels(frame.protected_mask) : null,

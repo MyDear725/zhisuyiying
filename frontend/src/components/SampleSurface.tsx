@@ -41,7 +41,7 @@ export function SampleSurface({ taskId, sample, selection, selectedLabel, contro
   </section>;
 }
 
-export function SurfaceResult({ url, source, selected }: { url: string; source: SurfaceSource; selected: number | null }) {
+export function SurfaceResult({ url, source, selected, preview = false }: { url: string; source: SurfaceSource; selected: number | null; preview?: boolean }) {
   const [result, setResult] = useState<{ url: string; model: SurfaceModel; level?: number | null }>();
   const [failure, setFailure] = useState<{ url: string; error: string }>();
   const [attempt, setAttempt] = useState(0);
@@ -64,12 +64,12 @@ export function SurfaceResult({ url, source, selected }: { url: string; source: 
   return <div className="surface-result" aria-busy={pending}>
     {pending && <p className="small muted" role="status">正在更新模型{result.level != null && "，当前显示阈值 " + result.level + "%"}…</p>}
     {result.model.meshes.length > 0
-      ? <SurfaceCanvas model={result.model} selected={selected} />
+      ? <SurfaceCanvas model={result.model} selected={selected} preview={preview} />
       : !pending && <p role="status" className="surface-empty">{source === "image" ? "当前灰度阈值没有可显示的表面，请调整阈值。" : "此来源尚无可显示的前景标签。"}</p>}
   </div>;
 }
 
-function SurfaceCanvas({ model, selected }: { model: SurfaceModel; selected: number | null }) {
+function SurfaceCanvas({ model, selected, preview }: { model: SurfaceModel; selected: number | null; preview: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ x: number; y: number; id: number }>();
   const [view, setView] = useState(initialView);
@@ -95,7 +95,7 @@ function SurfaceCanvas({ model, selected }: { model: SurfaceModel; selected: num
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
-    try { draw.current = createSurfaceRenderer(el); }
+    try { draw.current = createSurfaceRenderer(el, preview ? [0, 0, 0] : undefined); }
     catch (e) { setError(e instanceof Error ? e.message : "浏览器无法绘制模型。"); return; }
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -112,11 +112,12 @@ function SurfaceCanvas({ model, selected }: { model: SurfaceModel; selected: num
       frame.current = 0;
       draw.current = undefined;
     };
-  }, [repaint, zoom]);
+  }, [repaint, zoom, preview]);
   useEffect(repaint, [model, view, selected, repaint]);
   return <div className="surface-viewer">
     {error ? <p role="alert">{error}</p> : <>
       <canvas ref={canvas} tabIndex={0} data-testid="sample-surface-canvas" aria-label="可旋转的三维表面模型" title="拖动旋转，滚轮缩放"
+        onDoubleClick={preview ? () => setView(initialView) : undefined}
         onPointerDown={e => {
           if (e.button !== 0 || !e.isPrimary) return;
           e.currentTarget.focus({ preventScroll: true });
@@ -142,7 +143,7 @@ function SurfaceCanvas({ model, selected }: { model: SurfaceModel; selected: num
           }
           e.preventDefault();
         }}>三维模型画布</canvas>
-      <div className="surface-controls">
+      {!preview && <div className="surface-controls">
         {selected !== null && !model.meshes.some(mesh => mesh.label === selected) &&
           <span role="status" className="small muted">此版本中没有该标签的体素。</span>}
         <div className="surface-zoom" role="group" aria-label="模型视角">
@@ -151,8 +152,8 @@ function SurfaceCanvas({ model, selected }: { model: SurfaceModel; selected: num
           <button type="button" className="btn btn-small" disabled={view.zoom >= 8} aria-label="放大模型" onClick={() => zoom(1.25)}>＋</button>
           <button type="button" className="btn btn-small" onClick={() => setView(initialView)}>重置视角</button>
         </div>
-      </div>
-      <p className="small muted surface-hint">拖动或使用方向键旋转，滚轮缩放。标尺以毫米为单位。</p>
+      </div>}
+      {!preview && <p className="small muted surface-hint">拖动或使用方向键旋转，滚轮缩放。标尺以毫米为单位。</p>}
     </>}
   </div>;
 }

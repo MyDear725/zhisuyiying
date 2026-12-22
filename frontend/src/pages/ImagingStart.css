@@ -1,0 +1,185 @@
+/* 影像标注工作台 · 开始标注前的四视图 */
+.imaging-page.imaging-start {
+  max-width: 1720px;
+  padding: 18px clamp(16px, 1.8vw, 30px) 32px;
+  --quad-height: clamp(424px, calc(100dvh - 192px), 980px);
+}
+
+/* The live editors share the same four panes and interactions as the start screen. */
+.guided-editor.imaging-page {
+  --quad-height: clamp(424px, calc(100dvh - 228px), 980px);
+  max-width: 1720px;
+  padding: 16px clamp(16px,1.8vw,30px) 28px;
+}
+.guided-editor.imaging-page .editor-heading { padding: 0; border: 0; margin-bottom: 12px; }
+.guided-editor.imaging-page .editor-heading h1 { font-size: 22px; }
+.guided-editor.imaging-page .editor-heading p { font-size: 12px; margin-top: 3px; }
+.guided-editor.imaging-page .imaging-context { margin-bottom: 8px; }
+.imaging-edit-grid .imaging-preview .image-stage-top { flex-direction: row; justify-content: flex-start; align-items: center; }
+.imaging-edit-grid .imaging-preview .imaging-strip-actions { justify-content: space-between; }
+.imaging-preview .volume-quad .volume-overview select {
+  min-height: 24px; height: 24px; border: 1px solid var(--line-2); border-radius: 5px;
+  margin-left: 4px; width: auto; font-size: 12px; color: var(--navy); color-scheme: light; background: var(--panel);
+}
+.imaging-preview .volume-quad .volume-overview header:not(:has(.preview-threshold)) select { margin-left: auto; }
+.imaging-preview .imaging-legend { padding: 9px 0 0; }
+.guided-editor.imaging-page .imaging-tool-strip { grid-template-columns:1fr 1fr 1.32fr; gap:6px; }
+.guided-editor.imaging-page .imaging-tool-strip .btn { gap:4px; font-size:13px; }
+.guided-editor.imaging-page .imaging-tool-strip svg { flex-shrink:0; width:16px; }
+.imaging-preview .imaging-legend .legend-current { color: #0969a3; }
+.imaging-preview .imaging-legend span:nth-child(2) { color: #127156; }
+.imaging-preview .imaging-legend span:nth-child(3) { color: #ad2451; }
+.imaging-preview .imaging-legend span:nth-child(4) { color: #895212; }
+.imaging-preview .imaging-legend span:nth-child(5) { color: #7546ac; }
+@container (max-width: 295px) {
+  .imaging-preview .volume-overview:has(select) .preview-threshold { display: none; }
+  .imaging-preview .volume-quad .volume-overview select { margin-left: auto; min-width: 0; max-width: 52%; }
+}
+@media (min-width: 901px) {
+  .guided-editor.imaging-page .imaging-edit-grid { grid-template-columns: minmax(0,1fr) clamp(300px,28%,378px); gap: 16px; }
+  .guided-editor.imaging-page .imaging-controls {
+    padding: 15px; gap: 12px; max-height: calc(var(--quad-height) + 72px); overflow-y: auto;
+    scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; box-shadow: none;
+  }
+}
+@media (max-width: 900px) {
+  .guided-editor.imaging-page { --quad-height: clamp(360px,105vw,630px); padding: 12px; }
+  .guided-editor.imaging-page .imaging-edit-grid { grid-template-columns: minmax(0,1fr); }
+  .guided-editor.imaging-page .editor-heading { flex-wrap: wrap; gap: 6px; }
+}
+.imaging-start .imaging-title { padding: 0; border: 0; margin-bottom: 14px; }
+.imaging-page.imaging-start .imaging-title h1 { font-family: inherit; font-size: 24px; font-weight: 650; }
+.imaging-start .imaging-title .btn,
+.imaging-start .imaging-setup :is(.btn,select,summary) {
+  min-height: 36px;
+  padding-block: 6px;
+  font-size: 13px;
+}
+.imaging-start .imaging-setup.panel {
+  align-items: center;
+  padding: 10px 12px 10px 16px;
+  margin-bottom: 12px;
+  gap: 14px;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.imaging-start .imaging-fields .field {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  gap: 10px;
+  align-items: center;
+}
+.imaging-start .imaging-start-grid { grid-template-columns: minmax(0,1fr) clamp(280px,26%,360px); gap: 16px; }
+.imaging-start .imaging-methods.editor-tools { padding: 17px; gap: 14px; box-shadow: none; border-radius: 10px; }
+.imaging-start .imaging-methods h2 { font-family: inherit; font-size: 18px; }
+.imaging-start .imaging-entry-actions .btn { min-height: 66px; font-size: 13px; }
+.imaging-start .imaging-options strong { font-size: 13px; }
+.imaging-start .imaging-options label { gap: 8px; padding: 10px 8px; }
+.imaging-start .imaging-options label:last-child:not(:has(:checked)) { border-bottom-color: transparent; }
+
+/* 固定三个切面的位置。切换主切面时只改变联动与跳转的基准。 */
+.imaging-preview .imaging-stage,
+.imaging-preview .imaging-stage .volume-quad.has-active,
+.imaging-preview .volume-quad > .volume-cell {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--navy);
+}
+.imaging-preview .imaging-stage .volume-quad.has-active { height: var(--quad-height); gap: 8px; }
+.imaging-preview .volume-quad > [data-plane="axial"]:not(.is-expanded) { grid-area: 1 / 1; }
+.imaging-preview .volume-quad > [data-plane="sagittal"]:not(.is-expanded) { grid-area: 1 / 2; }
+.imaging-preview .volume-quad > [data-plane="coronal"]:not(.is-expanded) { grid-area: 2 / 2; }
+.imaging-preview .volume-quad > .volume-overview { grid-template-rows: 32px minmax(0,1fr); }
+.imaging-preview .volume-quad .volume-cell > header {
+  background: transparent;
+  box-shadow: none;
+  height: 32px;
+  flex: 0 0 32px;
+  padding: 0 32px 0 2px;
+  color: var(--muted);
+}
+.imaging-preview .volume-quad .volume-cell > header strong { color: var(--ink); }
+.imaging-preview .volume-quad .volume-cell > header span { color: var(--muted); }
+.imaging-preview .volume-quad .volume-active > header strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #175793;
+}
+.imaging-preview .volume-active > header strong::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2275be;
+}
+.imaging-preview .volume-quad .volume-cell button {
+  min-height: 26px;
+  height: 26px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+}
+.imaging-preview .volume-quad .volume-cell .volume-expand { top: 3px; right: 0; width: 27px; }
+.imaging-preview .volume-quad .volume-cell button:not(:disabled):hover,
+.imaging-preview .volume-quad .volume-cell .volume-expand[aria-expanded=true],
+.imaging-preview .imaging-strip-actions button:not(:disabled):hover { color: var(--navy); background: #ffffffa6; }
+.imaging-preview .imaging-stage .volume-quad .volume-cell .viewer-canvas-wrap,
+.imaging-preview .volume-quad .surface-viewer canvas {
+  background: #000;
+  border-radius: 4px;
+}
+.imaging-preview .volume-quad .volume-overview :is(.state-loading,.surface-empty) { color: var(--muted); }
+.imaging-preview .preview-threshold { display: flex; align-items: center; gap: 4px; margin-left: auto; font-weight: 400; }
+.imaging-preview .imaging-stage input[type="number"] {
+  width: 56px;
+  padding: 2px 4px;
+  min-height: 24px;
+  height: 24px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  color: var(--navy);
+  font-size: 12px;
+  border-radius: 5px;
+  text-align: center;
+}
+.imaging-preview .imaging-stage .preview-threshold input { width: 47px; }
+.imaging-preview .imaging-strip-actions { color: var(--muted); padding: 7px 0 12px; }
+.imaging-preview .imaging-strip-actions button { min-height: 30px; color: var(--navy); }
+.imaging-preview .slice-jump { display: flex; align-items: center; gap: 4px; }
+.imaging-preview .slice-jump button { font-size: 19px; line-height: 1; width: 30px; padding: 0; }
+
+@container (max-width: 220px) {
+  .imaging-preview .volume-quad .volume-cell > header > span { display: inline; font-size: 11px; }
+  .imaging-preview .volume-quad .volume-pane > header button:not(.volume-expand) {
+    position: absolute;
+    inset: 3px 30px auto 0;
+    font-size: 0;
+  }
+  .imaging-preview .volume-quad .volume-cell > header { gap: 4px; padding-right: 28px; }
+  .imaging-preview .preview-threshold { font-size: 11px; gap: 2px; }
+  .imaging-preview .imaging-stage .preview-threshold input { width: 32px; appearance: textfield; padding: 0; }
+}
+@media (max-width: 1100px) {
+  .imaging-start .imaging-methods.editor-tools { padding: 12px; }
+  .imaging-preview .preview-gestures { display: none; }
+}
+@media (max-width: 900px) {
+  .imaging-page.imaging-start { --quad-height: clamp(420px, calc(100dvh - 250px), 720px); }
+}
+@media (max-width: 760px) {
+  .imaging-page.imaging-start { padding: 12px; --quad-height: clamp(360px,105vw,570px); }
+  .imaging-start .imaging-start-grid { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .imaging-start .imaging-title { flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .imaging-page.imaging-start .imaging-title h1 { font-size: 18px; }
+  .imaging-start .imaging-title .btn { font-size: 12px; padding: 6px 8px; }
+  .imaging-start .imaging-setup.panel { padding: 10px; gap: 5px; }
+  .imaging-start .imaging-entry-actions .btn { min-height: 44px; }
+  .imaging-preview .imaging-stage .volume-quad.has-active { gap: 5px; }
+}
+@media (max-width: 480px) {
+  .imaging-page.imaging-start { --quad-height: clamp(320px, calc(100dvh - 510px), 105vw); }
+}

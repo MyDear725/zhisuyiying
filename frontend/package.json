@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:collab": "node scripts/collab-local.mjs",
+    "dev:collab:mock": "node scripts/collab-demo.mjs",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --noEmit",
     "preview": "vite preview"

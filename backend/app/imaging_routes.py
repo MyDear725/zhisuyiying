@@ -267,6 +267,165 @@ def execute(settings, body, sig, whole_volume_targets=None):
         conn.close()
 
 
+def suggest(body: Preview, conn, settings, frame):
+    """Compute candidates without saving anything or selecting a target version."""
+    from .review_agent import propose
+    from .review_agent.vision import resolve_config
+
+    if body.edit_goal == "widen" and body.intent != "add":
+        ws.fail(422, "加宽当前轮廓必须使用补入操作")
+    if body.edit_goal == "remove_component" and (body.intent != "remove" or body.mode != "local" or body.source_edit_id):
+        ws.fail(422, "整块移除仅用于当前切片的本地删除预览")
+    task, v, case, im, arrays = frame
+    pl, i, val = body.plane, body.slice_index, body.label_value
+    coverage = json.loads(v["coverage"])
+    labels, mask, protected = ws.planes(arrays, pl, i, val)
+
+    def known(k):
+        measured = scope_mask(coverage, case, pl, k, val)
+        if not measured.all():
+            measured |= manual_drawing.observed_slice(conn, v, case.image.shape, pl, k, val, manual_only=False)
+        return measured
+
+    neighbors = []
+    for k in (i - 1, i + 1):
+        if 0 <= k < n_slices(case.image.shape, pl):
+            ns, nt, _ = ws.planes(arrays, pl, k, val)
+            neighbors.append(
+                {
+                    "image": case.image_slice(pl, k),
+                    "labels": ns,
+                    "target_mask": nt,
+                    "valid_mask": known(k),
+                    "offset": k - i,
+                }
+            )
+    ctx = body.model_dump()
+    ctx.update(
+        task=task,
+        slice_context=slice_context(case, v, task, pl, i, val),
+        modality=task["modality"],
+        protocol=task["protocol"],
+        consent=body.consent_external,
+    )
+    if body.source_edit_id:
+        src = conn.execute(
+            "SELECT * FROM imaging_history WHERE edit_id=?", (body.source_edit_id,)
+        ).fetchone()
+        if (
+            not src
+            or src["version_id"] != v["id"]
+            or src["plane"] != pl
+            or src["label_value"] != val
+            or abs(i - src["slice_index"]) != 1
+            or not src["delta"]
+            or json.loads(src["delta"]).get("observation_only")
+        ):
+            ws.fail(422, "仅可传播本版本同类的相邻片已保存修改")
+        if conn.execute(
+            "SELECT 1 FROM imaging_history WHERE version_id=? AND revision>? AND (action='restore' OR (plane=? AND slice_index=? AND label_value=?))",
+            (v["id"], src["revision"], pl, src["slice_index"], val),
+        ).fetchone():
+            ws.fail(409, "来源修改已被更新，请重新选择")
+        ctx["source_delta"] = json.loads(src["delta"]) | {"source_edit_id": body.source_edit_id}
+    images = {
+        "image": im,
+        "labels": labels,
+        "target_mask": mask,
+        "protected_mask": protected,
+        "neighbors": neighbors,
+        "spacing": case.spacing2d(pl),
+        "valid_mask": np.ones(im.shape, bool),
+        "label_coverage": known(i),
+    }
+    anchors = bilateral_anchors(case, v, pl, i, val, labels)
+    if anchors:
+        ctx.update(verified_bilateral_localization=True, orientation_verified=True)
+        images.update(anchors)
+    if task.get("ours_t1"):
+        from .review_agent import infant
+        from .segmentation_methods import ours_medsam2 as ours
+        if body.mode != "local":
+            ws.fail(422, "请先在本机生成候选，再单次授权视觉复核。")
+        group = json.loads(v["metadata"]).get("age_group")
+        if group not in {entry[2] for entry in ours.AGES}:
+            profile = ours.sample_index(settings, body.task_id, conn).get(body.case_id, {})
+            group = ours.age_group(profile.get("age_months"))
+        proposed = infant.refine(propose(ctx, images), ctx, images, group)
+        return body.model_dump() | {"candidate_review": {
+            "tool": "infant_local", "region_ids": proposed["recommended_ids"]}}, proposed
+    proposed = propose(ctx, images, vision_config=resolve_config(conn))
+    return body.model_dump(), proposed
+
+
+def ask_about_frame(body, conn, frame, *, config=None, validate=None):
+    """Use the same visual review and pixel plan for personal and scoped assignment frames."""
+    def check_current():
+        if validate is not None:
+            validate()
+        else:
+            ws.writable(ws.version(conn, body.label_version_id), body.expected_revision)
+
+    from .review_agent.vision import ask_about_slice, resolve_config
+    from .review_agent.edit_plan import execute_plan
+
+    if not body.consent_external:
+        ws.fail(403, "发送本次文字和影像前需要勾选同意。")
+    if not body.message.strip():
+        ws.fail(422, "请输入要问模型的问题。")
+    task, v, case, im, arrays = frame
+    pl, i, val = body.plane, body.slice_index, body.label_value
+    labels, mask, protected = ws.planes(arrays, pl, i, val)
+    if body.box is not None:
+        ws.rect(body.box, im.shape)
+    context = slice_context(case, v, task, pl, i, val)
+    regions = []
+    prior = None
+    if body.preview_id:
+        p = conn.execute("SELECT * FROM imaging_previews WHERE id=? AND version_id=? AND revision=?",
+                         (body.preview_id, v["id"], v["revision"])).fetchone()
+        if not p or p["expires"] < time.time():
+            ws.fail(410, "候选预览已过期，请更新后再询问。")
+        ctx = json.loads(p["context"])
+        if (ctx["plane"], ctx["slice_index"], ctx["label_value"], ctx["box"]) != (pl, i, val, body.box):
+            ws.fail(409, "候选预览与当前框、切片或类别不匹配。")
+        prior = json.loads(p["result"])
+        regions = prior["regions"][:12]
+    neighbors = [{"offset":k-i, "image":case.image_slice(pl,k)} for k in (i-1, i+1)
+                 if 0 <= k < n_slices(case.image.shape, pl)]
+    if task.get("ours_t1"):
+        from .review_agent import infant
+        if not body.box or not prior or prior.get("run_mode") not in ("infant_local", "infant_vision"):
+            ws.fail(422, "请先在本机生成婴幼儿脑候选，再请视觉模型复核。")
+        result = infant.rank(prior, body.message, ctx, im, mask, neighbors, config or resolve_config(conn))
+        check_current()
+        reviewed = ctx | {"consent_external": True, "candidate_review": result["execution"]}
+        result["preview"] = ws.remember(conn, reviewed, result["preview"], validate=check_current)
+        return result | {"base_revision": v["revision"]}
+    result = ask_about_slice(body.message, context, im, mask, body.box, neighbors, regions,
+                             config=config or resolve_config(conn), previous_advice=body.previous_advice)
+    # A provider call can outlive a concurrent save; never apply a plan to a newer draft.
+    check_current()
+    plan = result.get("edit_plan")
+    if plan:
+        intent = "add" if result["action"] == "widen" else "remove" if result["action"] == "remove_component" else result["action"]
+        execution_context = body.model_dump() | {"box":plan["bbox"], "intent":intent,
+            "mode":"local", "task":task, "slice_context":context,
+            "modality":task["modality"], "protocol":task["protocol"], "model_plan":plan}
+        if result["action"] in ("widen", "remove_component"):
+            execution_context["edit_goal"] = result["action"]
+        images = dict(image=im, labels=labels, target_mask=mask, protected_mask=protected,
+                      neighbors=neighbors, spacing=case.spacing2d(pl), label_coverage=np.ones(im.shape, bool))
+        try:
+            proposed = execute_plan(plan, result["action"], execution_context, images, regions)
+        except ValueError as exc:
+            result["execution"] = {"status":"blocked", "reason":str(exc)}
+        else:
+            execution_context["model_execution"] = proposed["execution"]
+            result["preview"] = ws.remember(conn, execution_context, proposed, validate=check_current)
+            result["execution"] = proposed["execution"] | {"reason":proposed["reason"]}
+    return result | {"base_revision":v["revision"]}
+
 def mount(admin, conn_dep, settings_dep):
     from . import ours_learning
     router = APIRouter()
@@ -541,155 +700,12 @@ def mount(admin, conn_dep, settings_dep):
 
     @router.post("/corrections/ask")
     def ask(body: SliceQuestion, conn=Depends(conn_dep)):
-        from .review_agent.vision import ask_about_slice, resolve_config
-        from .review_agent.edit_plan import execute_plan
-
-        if not body.consent_external:
-            ws.fail(403, "发送本次文字和影像前需要勾选同意。")
-        if not body.message.strip():
-            ws.fail(422, "请输入要问模型的问题。")
-        task, v, case, im, arrays = review_frame(body, conn)
-        pl, i, val = body.plane, body.slice_index, body.label_value
-        labels, mask, protected = ws.planes(arrays, pl, i, val)
-        if body.box is not None:
-            ws.rect(body.box, im.shape)
-        context = slice_context(case, v, task, pl, i, val)
-        regions = []
-        prior = None
-        if body.preview_id:
-            p = conn.execute("SELECT * FROM imaging_previews WHERE id=? AND version_id=? AND revision=?",
-                             (body.preview_id, v["id"], v["revision"])).fetchone()
-            if not p or p["expires"] < time.time():
-                ws.fail(410, "候选预览已过期，请更新后再询问。")
-            ctx = json.loads(p["context"])
-            if (ctx["plane"], ctx["slice_index"], ctx["label_value"], ctx["box"]) != (pl, i, val, body.box):
-                ws.fail(409, "候选预览与当前框、切片或类别不匹配。")
-            prior = json.loads(p["result"])
-            regions = prior["regions"][:12]
-        neighbors = [{"offset":k-i, "image":case.image_slice(pl,k)} for k in (i-1, i+1)
-                     if 0 <= k < n_slices(case.image.shape, pl)]
-        if task.get("ours_t1"):
-            from .review_agent import infant
-            if not body.box or not prior or prior.get("run_mode") not in ("infant_local", "infant_vision"):
-                ws.fail(422, "请先在本机生成婴幼儿脑候选，再请视觉模型复核。")
-            result = infant.rank(prior, body.message, ctx, im, mask, neighbors, resolve_config(conn))
-            ws.writable(ws.version(conn, body.label_version_id), body.expected_revision)
-            reviewed = ctx | {"consent_external": True, "candidate_review": result["execution"]}
-            result["preview"] = ws.remember(conn, reviewed, result["preview"])
-            return result | {"base_revision": v["revision"]}
-        result = ask_about_slice(body.message, context, im, mask, body.box, neighbors, regions,
-                                 config=resolve_config(conn), previous_advice=body.previous_advice)
-        # A provider call can outlive a concurrent save; never apply a plan to a newer draft.
-        ws.writable(ws.version(conn, body.label_version_id), body.expected_revision)
-        plan = result.get("edit_plan")
-        if plan:
-            intent = "add" if result["action"] == "widen" else "remove" if result["action"] == "remove_component" else result["action"]
-            execution_context = body.model_dump() | {"box":plan["bbox"], "intent":intent,
-                "mode":"local", "task":task, "slice_context":context,
-                "modality":task["modality"], "protocol":task["protocol"], "model_plan":plan}
-            if result["action"] in ("widen", "remove_component"):
-                execution_context["edit_goal"] = result["action"]
-            images = dict(image=im, labels=labels, target_mask=mask, protected_mask=protected,
-                          neighbors=neighbors, spacing=case.spacing2d(pl), label_coverage=np.ones(im.shape, bool))
-            try:
-                proposed = execute_plan(plan, result["action"], execution_context, images, regions)
-            except ValueError as exc:
-                result["execution"] = {"status":"blocked", "reason":str(exc)}
-            else:
-                execution_context["model_execution"] = proposed["execution"]
-                result["preview"] = ws.remember(conn, execution_context, proposed)
-                result["execution"] = proposed["execution"] | {"reason":proposed["reason"]}
-        return result | {"base_revision":v["revision"]}
+        return ask_about_frame(body, conn, review_frame(body, conn))
 
     @router.post("/corrections/preview")
     def preview(body: Preview, conn=Depends(conn_dep), settings=Depends(settings_dep)):
-        from .review_agent import propose
-        from .review_agent.vision import resolve_config
-
-        if body.edit_goal == "widen" and body.intent != "add":
-            ws.fail(422, "加宽当前轮廓必须使用补入操作")
-        if body.edit_goal == "remove_component" and (body.intent != "remove" or body.mode != "local" or body.source_edit_id):
-            ws.fail(422, "整块移除仅用于当前切片的本地删除预览")
-        task, v, case, im, arrays = review_frame(body, conn)
-        pl, i, val = body.plane, body.slice_index, body.label_value
-        coverage = json.loads(v["coverage"])
-        labels, mask, protected = ws.planes(arrays, pl, i, val)
-
-        def known(k):
-            measured = scope_mask(coverage, case, pl, k, val)
-            if not measured.all():
-                measured |= manual_drawing.observed_slice(conn, v, case.image.shape, pl, k, val, manual_only=False)
-            return measured
-
-        neighbors = []
-        for k in (i - 1, i + 1):
-            if 0 <= k < n_slices(case.image.shape, pl):
-                ns, nt, _ = ws.planes(arrays, pl, k, val)
-                neighbors.append(
-                    {
-                        "image": case.image_slice(pl, k),
-                        "labels": ns,
-                        "target_mask": nt,
-                        "valid_mask": known(k),
-                        "offset": k - i,
-                    }
-                )
-        ctx = body.model_dump()
-        ctx.update(
-            task=task,
-            slice_context=slice_context(case, v, task, pl, i, val),
-            modality=task["modality"],
-            protocol=task["protocol"],
-            consent=body.consent_external,
-        )
-        if body.source_edit_id:
-            src = conn.execute(
-                "SELECT * FROM imaging_history WHERE edit_id=?", (body.source_edit_id,)
-            ).fetchone()
-            if (
-                not src
-                or src["version_id"] != v["id"]
-                or src["plane"] != pl
-                or src["label_value"] != val
-                or abs(i - src["slice_index"]) != 1
-                or not src["delta"]
-                or json.loads(src["delta"]).get("observation_only")
-            ):
-                ws.fail(422, "仅可传播本版本同类的相邻片已保存修改")
-            if conn.execute(
-                "SELECT 1 FROM imaging_history WHERE version_id=? AND revision>? AND (action='restore' OR (plane=? AND slice_index=? AND label_value=?))",
-                (v["id"], src["revision"], pl, src["slice_index"], val),
-            ).fetchone():
-                ws.fail(409, "来源修改已被更新，请重新选择")
-            ctx["source_delta"] = json.loads(src["delta"]) | {"source_edit_id": body.source_edit_id}
-        images = {
-            "image": im,
-            "labels": labels,
-            "target_mask": mask,
-            "protected_mask": protected,
-            "neighbors": neighbors,
-            "spacing": case.spacing2d(pl),
-            "valid_mask": np.ones(im.shape, bool),
-            "label_coverage": known(i),
-        }
-        anchors = bilateral_anchors(case, v, pl, i, val, labels)
-        if anchors:
-            ctx.update(verified_bilateral_localization=True, orientation_verified=True)
-            images.update(anchors)
-        if task.get("ours_t1"):
-            from .review_agent import infant
-            from .segmentation_methods import ours_medsam2 as ours
-            if body.mode != "local":
-                ws.fail(422, "请先在本机生成候选，再单次授权视觉复核。")
-            group = json.loads(v["metadata"]).get("age_group")
-            if group not in {entry[2] for entry in ours.AGES}:
-                profile = ours.sample_index(settings, body.task_id, conn).get(body.case_id, {})
-                group = ours.age_group(profile.get("age_months"))
-            proposed = infant.refine(propose(ctx, images), ctx, images, group)
-            return ws.remember(conn, body.model_dump() | {"candidate_review": {
-                "tool": "infant_local", "region_ids": proposed["recommended_ids"]}}, proposed)
-        proposed = propose(ctx, images, vision_config=resolve_config(conn))
-        return ws.remember(conn, body.model_dump(), proposed)
+        context, result = suggest(body, conn, settings, review_frame(body, conn))
+        return ws.remember(conn, context, result)
 
     @router.post("/corrections/score")
     def score(body: dict, conn=Depends(conn_dep), settings=Depends(settings_dep)):

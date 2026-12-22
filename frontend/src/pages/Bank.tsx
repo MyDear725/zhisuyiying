@@ -1,3 +1,4 @@
+import { ArchiveImage } from "../components/ArchiveImage";
 import { useState, type MouseEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Empty, ErrorBox, Loading, ModeTag, fmtDice, useAsync } from "../components/common";
@@ -83,7 +84,7 @@ export default function Bank() {
         {data?.map((e) => (
           <article key={e.id} className="ex-card" data-testid="exercise-card">
             <Link to={`/practice/${e.id}`} className="ex-thumb" aria-label={`打开 ${e.title}`}>
-              <img src={`/api/thumbs/${e.case_id}/${e.thumb_slice}.png`} alt={`${e.case_id} ${e.plane_zh}缩略图（仅影像，无标注）`} loading="lazy" />
+              <ArchiveImage src={`/api/thumbs/${e.case_id}/${e.thumb_slice}.png`} alt={`${e.case_id} ${e.plane_zh}缩略图（仅影像，无标注）`} loading="lazy" />
             </Link>
             <div className="ex-body">
               <div className="ex-title"><Link to={`/practice/${e.id}`} title={e.case_id}>{e.case_id}</Link> <ModeTag mode={e.mode} /></div>

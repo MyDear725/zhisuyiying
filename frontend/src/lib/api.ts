@@ -11,11 +11,32 @@ export function newRequestId(): string {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
+// Kept in memory only. The server checks the current account for every request.
+let session: { token:string; admin:boolean; expire:()=>void } | undefined;
+export function setWorkspaceSession(value?:typeof session) {
+  session=value;
+}
+export async function workspaceFetch(path:string, options:RequestInit={}) {
+  const owner=session;
+  const headers=new Headers(options.headers);
+  if(owner) {
+    const url=new URL(path,window.location.href);
+    if(url.origin!==window.location.origin||!url.pathname.startsWith("/api/"))throw Error("无效的平台接口");
+    headers.delete("X-Demo-Role");
+    headers.set("Authorization","Bearer "+owner.token);
+  }
+  const response=await fetch(path,{...options,headers,cache:"no-store"});
+  if(response.status===401&&owner&&session===owner)owner.expire();
+  return response;
+}
+
 const ROLE_KEY = "zsyy.role";
 export function getRole(): Role {
+  if(session)return session.admin?"teacher":"student";
   return (localStorage.getItem(ROLE_KEY) as Role) === "teacher" ? "teacher" : "student";
 }
 export function setRole(r: Role) {
+  if(session)return;
   localStorage.setItem(ROLE_KEY, r);
   window.dispatchEvent(new Event("zsyy-role"));
 }
@@ -41,7 +62,7 @@ async function request<T>(method: string, path: string, body?: unknown, isForm =
   }
   let res: Response;
   try {
-    res = await fetch(path, { method, headers, body: payload, signal });
+    res = await workspaceFetch(path, { method, headers, body: payload, signal });
   } catch (error) {
     if (signal?.aborted) throw error;
     throw new ApiError(0, "无法连接后端服务，请确认后端已启动");

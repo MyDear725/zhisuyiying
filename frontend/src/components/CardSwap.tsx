@@ -1,3 +1,4 @@
+import { ArchiveImage } from "../components/ArchiveImage";
 // 三维卡片堆叠：卡片沿斜上方依次后退；定时（或拖动 / 点击“下一张”）把最前面的卡片落下并移到最后。
 import { Children, isValidElement, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 
@@ -151,7 +152,7 @@ export default function CardSwap({
             >
               {it ? (
                 <>
-                  {it.image && <img src={it.image} alt={it.title} draggable={false} />}
+                  {it.image && <ArchiveImage src={it.image} alt={it.title} draggable={false} />}
                   <div className="cs-info">
                     <strong>{it.title}</strong>
                     {it.subtitle && <span>{it.subtitle}</span>}

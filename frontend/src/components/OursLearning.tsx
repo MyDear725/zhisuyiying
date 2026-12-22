@@ -1,3 +1,4 @@
+import { workspaceFetch } from "../lib/api";
 import { useEffect, useState } from "react";
 import { api, getRole } from "../lib/api";
 import { message, type ImagingRun } from "../lib/imaging";
@@ -20,7 +21,7 @@ interface Props {
 }
 
 async function download(path:string,name:string) {
-  const response=await fetch(path,{headers:{"X-Demo-Role":getRole()}});
+  const response=await workspaceFetch(path,{headers:{"X-Demo-Role":getRole()}});
   if(!response.ok) {
     const data=await response.json().catch(()=>({}));
     throw new Error(data.detail || "导出失败，请检查本地模型包和磁盘空间。");

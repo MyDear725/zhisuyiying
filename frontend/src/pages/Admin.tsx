@@ -1,3 +1,4 @@
+import { workspaceFetch } from "../lib/api";
 // 教师 / 题库管理（本地演示角色，非生产级权限）
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -427,7 +428,7 @@ function LabelEditor({ label, exercise, busy, onApprove, onReject, onSetAnswer, 
   const download = async () => {
     setErr(null);
     try {
-      const response = await fetch(`/api/admin/labels/${label.id}/export`, { headers: { "X-Demo-Role": "teacher" } });
+      const response = await workspaceFetch(`/api/admin/labels/${label.id}/export`, { headers: { "X-Demo-Role": "teacher" } });
       if (!response.ok) { const data = await response.json(); throw new Error(data.detail ?? "导出失败"); }
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a"); link.href = url; link.download = `annotation-${label.id}.zip`; link.click();

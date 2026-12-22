@@ -71,6 +71,8 @@ if ($ImagingOnly) {
   Write-Host "[4/4] 数据已初始化（重新导入：.venv\Scripts\python.exe scripts\init_data.py）"
 }
 
+& $VenvPy scripts\start_platform.py --init-only
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host "启动服务：http://${HostAddr}:${Port}  （Ctrl+C 停止）"
 Set-Location backend
 & $VenvPy -m uvicorn app.main:app --host $HostAddr --port $Port

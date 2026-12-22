@@ -1,6 +1,6 @@
 # 智溯医影首轮协作后端交接
 
-**交付范围为 B01–03，共 17 个接口。** 管理员派单，学生起稿、保存、框选提问并提交，研究生接收同一修订。当前前端仍由 A 负责接入。返修、医生签审、Agent 工具、训练和发布留到下一轮次。首轮提问仅保存在工作单内。
+**交付范围为 B01–03，共 17 个接口。** 管理员派单，学生起稿、保存、框选提问并提交，研究生接收同一修订。[首轮前端](collab-round1.md)已接入。返修、医生签审、Agent 工具、训练和发布留到下一轮次。首轮提问仅保存在工作单内。
 
 ## 先启动带初稿的后端
 
@@ -32,7 +32,7 @@ py -3.12 -m venv .venv
 
 ## 前端切换
 
-接口前缀为 `/api/collab/v1`。合成库启动器监听 127.0.0.1:8092，允许本机 HTTP 开发端口携带 Authorization 和 Content-Type。可将协作客户端单独指向 `http://127.0.0.1:8092/api/collab/v1`。如要使用相对地址，现有 Vite 支持在启动前设置 `$env:VITE_API_TARGET='http://127.0.0.1:8092'`，此时所有 /api 请求都会走协作后端。原模拟服务的端口是 8091。
+接口前缀为 `/api/collab/v1`。上面的合成库启动器监听 127.0.0.1:8092。后端已单独启动时，在另一个终端进入 `frontend` 目录，设置 `$env:COLLAB_API_TARGET='http://127.0.0.1:8092'` 后执行 `npm run dev`。`VITE_API_TARGET` 继续指向原单机工作台。访问 [协作标注](http://127.0.0.1:5173/collab)，使用启动器首次显示的口令登录。也可以按[首轮前端说明](collab-round1.md)一次启动前端和协作服务，两种启动方式任选其一。
 
 工作单读写都使用 `Authorization: Bearer <access_token>`。类型见 [contracts.ts](../contracts/collab/v1/contracts.ts)，字段见 [OpenAPI](../contracts/collab/v1/openapi.json)。沿用[联调样例](../contracts/collab/v1/examples/first-round.json)的请求顺序，所有 ID、令牌、修订号及锁取实际回包值。
 
@@ -40,7 +40,9 @@ py -3.12 -m venv .venv
 2. **学生起稿。** GET /assignments 默认为本人待处理。只有 assigned 可 POST /runs。预置初稿已经是 annotating，直接读详情。手绘立即 ready，自动方法先返回 queued，按 run_id 轮询。缺少模型时会给出原因，失败后可改用手绘。
 3. **保存时更新修订。** 读取冠状位 slice_index=7、label_value=1。在框 [3,4,5,6) 内用 manual_add 保存 AQEBAQ==，回读应增加 4 个像素。合法手绘只增加 revision。越界、增删重叠、涉及受保护标签时整笔拒绝。
 4. **提问与提交。** POST /notes 绑定精确版本和 location.box，增加 lock_version。POST /transitions 使用 action=submit，把最新的修订和锁一起传给服务端。成功后状态为 in_review，学生只能查看。用 mine=false 查自己的历史任务。
-5. **研究生复查。** 切换账号，读取收件箱中的 notes。使用提问当时的 label_version_id 和 view_revision 成对读取历史切片。若提问后又改了画稿，疑问版本和提交版本可能不同。两个版本都可以核对。
+5. **研究生复查。** 切换账号，读取收件箱中的 notes。使用提问当时的 label_version_id 和 view_revision 成对读取历史切片。若提问后又改了画稿，疑问版本和提交版本可能不同。两个版本都可以核对。研究生持有 in_review 工作单时 can_edit 为 true，可通过同一 /edits 接口逐片精修。每次保存追加修订，学生签名快照保持不变。送交医生时签署最新修订，之后研究生只读。医生可复核建议并签署当前修订。
+
+统一平台另提供 /api/platform/v1/assignments/{id} 下的 surface、history、restore、preview、ask 和 export。预览与提问需要当前处理人和精确版本，恢复历史需编辑权限，导出只允许已终审的指定医生。视觉请求还要求管理员通过 /api/platform/v1/projects/{id}/vision 开启项目授权且当次 consent_external 为 true。合成演练的独立服务只挂载协作协议。
 
 三视图沿用项目真实 RAS 显示方向。合成体上面的冠状位选区在轴位索引 10 和 11 对应显示行 8、列 3 和 4。模拟服务省略了方向翻转，切勿照抄它的正交坐标。切片索引从 0 开始，界面显示第 8 片。
 

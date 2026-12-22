@@ -62,7 +62,7 @@ export function readSurface(response: SurfaceResponse, source: SurfaceSource): S
 
 // Orthographic projection in RAS millimetres. A depth buffer also resolves occlusion
 // between intersecting label meshes on browsers without hardware acceleration.
-export function createSurfaceRenderer(canvas: HTMLCanvasElement) {
+export function createSurfaceRenderer(canvas: HTMLCanvasElement, background: [number, number, number] = [30, 34, 42]) {
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("浏览器无法创建模型画布。仍可在下方浏览三视图。");
   let frame: ImageData, depth: Float32Array;
@@ -80,7 +80,7 @@ export function createSurfaceRenderer(canvas: HTMLCanvasElement) {
     }
     const pixels = frame.data;
     for (let i = 0; i < pixels.length; i += 4) {
-      pixels[i] = 30; pixels[i + 1] = 34; pixels[i + 2] = 42; pixels[i + 3] = 255;
+      pixels[i] = background[0]; pixels[i + 1] = background[1]; pixels[i + 2] = background[2]; pixels[i + 3] = 255;
     }
     depth.fill(-Infinity);
     const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw);

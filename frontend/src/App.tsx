@@ -2,9 +2,10 @@ import { Brain01Icon, Layers01Icon, Menu01Icon, Cancel01Icon, PencilEdit02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import BranchedMenu, { type BranchedGroup } from "./components/BranchedMenu";
-import { getRole, type Role } from "./lib/api";
+import Collaboration, { Space, type Portal } from "./collab/Collaboration";
+import { roleNames } from "./collab/client";
 import Admin from "./pages/Admin";
 import Annotation from "./pages/Annotation";
 import AssistantSettings from "./pages/AssistantSettings";
@@ -17,6 +18,7 @@ import Result from "./pages/Result";
 import Review from "./pages/Review";
 import Workbench from "./pages/Workbench";
 import { Navigate } from "react-router-dom";
+
 
 const MENU: BranchedGroup[] = [{ label: "标注工作区", children: [
  { value: "/annotation", label: "开始标注", icon: PencilEdit02Icon, href: "/annotation" },
@@ -44,35 +46,50 @@ function activeFor(pathname: string, search: string): string | undefined {
 }
 
 export default function App() {
-  const [role, setR] = useState<Role>(getRole());
-  const [drawer, setDrawer] = useState(false);
-  const loc = useLocation();
-  useEffect(() => {
-    const h = () => setR(getRole());
-    window.addEventListener("zsyy-role", h);
-    return () => window.removeEventListener("zsyy-role", h);
-  }, []);
+  return <Collaboration>{portal=><WorkspaceShell {...portal}/>}</Collaboration>;
+}
+
+function WorkspaceShell(portal:Portal) {
+  const { user, integrated, safeToLeave, logout }=portal;
+  const [drawer,setDrawer]=useState(false);
+  const loc=useLocation();
+  const navigate=useNavigate();
+  const library=!!integrated && user.is_admin;
+  const home=user.is_admin?"/collab/dispatch":"/collab/inbox";
+  const role=user.is_admin?"管理员":roleNames[user.role];
+  const group={student:"初学者工作台",reviewer:"研究生工作台",doctor:"医生工作台"}[user.role];
+  const inbox={student:"我的任务",reviewer:"复核收件箱",doctor:"终审收件箱"}[user.role];
+  const records={student:"我的标注",reviewer:"我的标注",doctor:"终审档案"}[user.role];
+  const menu=useMemo<BranchedGroup[]>(()=>[
+    {label:user.is_admin?"项目管理":group,children:[
+      ...(user.is_admin?[{value:"/collab/dispatch",label:"项目派单",href:"/collab/dispatch",icon:Layers01Icon}]:[]),
+      {value:"/collab/inbox",label:inbox,href:"/collab/inbox",icon:PencilEdit02Icon},
+      ...(!user.is_admin?[{value:"/collab/inbox?view=history",label:records,href:"/collab/inbox?view=history",icon:Layers01Icon}]:[]),
+    ]},...(library?MENU:[]),
+  ],[user.is_admin,library,inbox,group,records]);
+  const leave=(e:React.MouseEvent)=>{if(!safeToLeave())e.preventDefault();};
   useEffect(() => { window.scrollTo(0, 0); setDrawer(false); }, [loc.pathname]);
   useEffect(() => { setDrawer(false); }, [loc.search]);
-  const active = activeFor(loc.pathname, loc.search);
-  const menu = useMemo(() => MENU, []);
-
-  if (loc.pathname === "/") return <Navigate to="/annotation" replace />;
+  const active=loc.pathname==="/collab/inbox"&&!user.is_admin&&loc.search==="?view=history"?loc.pathname+loc.search:
+    loc.pathname.startsWith("/collab/task/")?(loc.state?.history?"/collab/inbox?view=history":"/collab/inbox"):
+    loc.pathname.startsWith("/collab/")?loc.pathname:activeFor(loc.pathname,loc.search);
+  if(loc.pathname==="/")return <Navigate to={home} replace/>;
 
   return (
-    <div className={`app ${loc.pathname==="/annotation"?"app-imaging":""} ${drawer ? "drawer-open" : ""}`}>
+    <div className={`app ${loc.pathname==="/annotation"||loc.pathname.startsWith("/collab")?"app-imaging":""} ${drawer ? "drawer-open" : ""}`}>
       <header className="mobilebar">
         <button className="icon-btn" onClick={() => setDrawer(true)} aria-label="打开目录" aria-expanded={drawer}>
           <HugeiconsIcon icon={Menu01Icon} size={22} />
         </button>
-        <Link to="/annotation" className="brand brand-compact" aria-label="智溯医影 首页"><span className="logo" aria-hidden><HugeiconsIcon icon={Brain01Icon} size={17} strokeWidth={1.8} /></span>智溯医影</Link>
-        <span className={`role-pill role-${role}`}>本地演示</span>
+        <Link to={home} onClick={leave} className="brand brand-compact" aria-label="智溯医影 首页"><span className="logo" aria-hidden><HugeiconsIcon icon={Brain01Icon} size={17} strokeWidth={1.8} /></span>智溯医影</Link>
+        <span className="role-pill">{role}</span>
+        {!drawer&&<button className="mobile-exit" aria-label="退出登录" onClick={logout}>退出</button>}
       </header>
       {drawer && <div className="drawer-scrim" onClick={() => setDrawer(false)} aria-hidden />}
 
       <aside className="sidebar" aria-label="侧边栏">
         <div className="side-top">
-          <Link to="/annotation" className="brand" aria-label="智溯医影 首页">
+          <Link to={home} onClick={leave} className="brand" aria-label="智溯医影 首页">
             <span className="logo" aria-hidden><HugeiconsIcon icon={Brain01Icon} size={19} strokeWidth={1.8} /></span>
             <span className="brand-text"><b>智溯医影</b><small>Imaging Annotation Lab</small></span>
           </Link>
@@ -81,9 +98,9 @@ export default function App() {
 
         <BranchedMenu
           items={menu}
-          defaultOpen={[0,1]}
+          defaultOpen={[0,1,2]}
           active={active}
-          onSelect={(value) => { window.location.href = value; }}
+          onSelect={value=>{if(safeToLeave())navigate(value);}}
           color="#d5d9e3"
           accentColor="#F2CC8F"
           lineColor="#56627d"
@@ -100,13 +117,16 @@ export default function App() {
         />
 
         <div className="side-bottom">
-          <div className="local-mode">本地标注工作台</div>
+          <div className="local-mode">{user.display_name.includes(role)?user.display_name:user.display_name+" · "+role}</div>
+          <button className="account-exit" onClick={logout}>退出登录</button>
         </div>
       </aside>
 
       <div className="content">
         <main>
           <Routes>
+            <Route path="/collab/*" element={<div className={loc.pathname.startsWith("/collab/task/")?"team-workspace":"co co-integrated"}><Space key={loc.pathname==="/collab/dispatch"?loc.key:"worklist"} {...portal}/></div>}/>
+            {library && <>
             <Route path="/annotation" element={<Annotation />} />
             <Route path="/assistant" element={<AssistantSettings />} />
             <Route path="/home" element={<Home />} />
@@ -119,7 +139,8 @@ export default function App() {
             <Route path="/review" element={<Review />} />
             <Route path="/history" element={<History />} />
             <Route path="/admin" element={<Admin />} />
-            <Route path="*" element={<div className="page"><h1>页面不存在</h1><NavLink to="/home">返回首页</NavLink></div>} />
+            </>}
+            <Route path="*" element={<Navigate replace to={home}/>}/>
           </Routes>
         </main>
         <footer className="footer">智溯医影 · 教学辅助软件，不提供临床诊断</footer>

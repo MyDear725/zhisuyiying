@@ -4,6 +4,10 @@ CREATE TABLE IF NOT EXISTS collab_projects (
     task_id TEXT NOT NULL, method_id TEXT NOT NULL,
     created_by TEXT NOT NULL REFERENCES collab_users(user_id), created_at TEXT NOT NULL
 );
+-- Explicit administrator opt-in. Absence means local processing only.
+CREATE TABLE IF NOT EXISTS collab_vision_projects (
+    project_id TEXT PRIMARY KEY REFERENCES collab_projects(project_id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS collab_members (
     project_id TEXT NOT NULL REFERENCES collab_projects(project_id),
     user_id TEXT NOT NULL REFERENCES collab_users(user_id),

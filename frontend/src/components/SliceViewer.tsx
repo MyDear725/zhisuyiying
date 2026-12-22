@@ -43,6 +43,7 @@ interface Props {
   onSliceStep?: (step:number) => void;
   canvasTestId?: string;
   scaleWithContainer?: boolean;
+  preview?: boolean;
   onBlockedDraw?: () => void;       // 不可编辑时尝试绘制
   className?: string;
   box?: number[] | null;
@@ -154,9 +155,11 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
       ctx.strokeStyle = "#ffde65"; ctx.lineWidth = 2;
       ctx.strokeRect(x0*scale,y0*scaleY,(x1-x0)*scale,(y1-y0)*scaleY);
     }
-    ctx.strokeStyle = "rgba(255,255,255,0.25)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0,0,w*scale,h*scaleY);
+    if (!p.preview) {
+      ctx.strokeStyle = "rgba(255,255,255,0.25)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0,0,w*scale,h*scaleY);
+    }
 
   }, []);
 
@@ -430,6 +433,7 @@ export const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceVi
       {props.label && <div className="viewer-tag">{props.label}</div>}
       <div className="viewer-canvas-wrap" ref={wrapRef}>
         <canvas
+          onDoubleClick={props.preview ? fit : undefined}
           ref={canvasRef}
           data-testid={props.canvasTestId ?? "slice-canvas"}
           style={{ cursor, touchAction: "none" }}

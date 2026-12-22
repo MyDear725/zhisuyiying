@@ -155,10 +155,13 @@ def writable(row, rev):
         fail(409, "版本已更新或已完成，请刷新或派生草稿")
 
 
-def remember(conn, ctx, result):
+def remember(conn, ctx, result, *, validate=None):
     pid = uuid.uuid4().hex
     with write(conn):
-        writable(version(conn, ctx["label_version_id"]), ctx["expected_revision"])
+        if validate is not None:
+            validate()
+        else:
+            writable(version(conn, ctx["label_version_id"]), ctx["expected_revision"])
         now = int(time.time())
         conn.execute("DELETE FROM imaging_previews WHERE expires<?", (now,))
         conn.execute(
@@ -353,6 +356,30 @@ def history(conn, vid):
     return output
 
 
+def append_restore(conn, v, revision):
+    """Restore a historical content pointer inside the caller's checked write transaction."""
+    vid = v["id"]
+    orig = conn.execute(
+        "SELECT * FROM imaging_history WHERE version_id=? AND revision=?",
+        (vid, revision),
+    ).fetchone()
+    if not orig:
+        fail(404, "历史修订不存在")
+    rev = v["revision"] + 1
+    eid = log_revision(
+        conn,
+        vid,
+        rev,
+        orig["content_id"],
+        "restore",
+        orig["plane"],
+        orig["slice_index"],
+        orig["label_value"],
+    )
+    conn.execute("UPDATE imaging_versions SET revision=? WHERE id=?", (rev, vid))
+    return rev, eid
+
+
 def restore(conn, vid, body):
     sig = signature(["restore", vid, body])
     with write(conn):
@@ -362,24 +389,7 @@ def restore(conn, vid, body):
             return old
         v = version(conn, vid)
         writable(v, body.get("expected_revision"))
-        orig = conn.execute(
-            "SELECT * FROM imaging_history WHERE version_id=? AND revision=?",
-            (vid, body.get("revision")),
-        ).fetchone()
-        if not orig:
-            fail(404, "历史修订不存在")
-        rev = v["revision"] + 1
-        eid = log_revision(
-            conn,
-            vid,
-            rev,
-            orig["content_id"],
-            "restore",
-            orig["plane"],
-            orig["slice_index"],
-            orig["label_value"],
-        )
-        conn.execute("UPDATE imaging_versions SET revision=? WHERE id=?", (rev, vid))
+        rev, eid = append_restore(conn, v, body.get("revision"))
         return record(conn, rid, sig, {"revision": rev, "label_version_id": vid, "edit_id": eid})
 
 
