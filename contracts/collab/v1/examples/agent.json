@@ -1,0 +1,359 @@
+{
+  "Ask": {
+    "request_id": "ask-r1",
+    "expected_lock_version": 3,
+    "label_version_id": 101,
+    "expected_revision": 1,
+    "mode": "local",
+    "consent_external": false,
+    "plane": "coronal",
+    "slice_index": 7,
+    "label_value": 1,
+    "box": [
+      3,
+      4,
+      5,
+      6
+    ],
+    "intent": "remove",
+    "message": "这块是不是多标了？请只预览有依据的部分。"
+  },
+  "AgentInput": {
+    "assignment_id": "a1",
+    "version": {
+      "label_version_id": 101,
+      "revision": 1
+    },
+    "role": "reviewer",
+    "target_name": "模拟结构甲",
+    "dataset_id": "ds-demo",
+    "modality": "MRI",
+    "age_months": 12,
+    "request": {
+      "request_id": "ask-r1",
+      "expected_lock_version": 3,
+      "label_version_id": 101,
+      "expected_revision": 1,
+      "mode": "local",
+      "consent_external": false,
+      "plane": "coronal",
+      "slice_index": 7,
+      "label_value": 1,
+      "box": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "intent": "remove",
+      "message": "这块是不是多标了？请只预览有依据的部分。"
+    },
+    "signals": [
+      {
+        "signal_id": "sig1",
+        "kind": "question",
+        "location": {
+          "plane": "coronal",
+          "slice_index": 7,
+          "label_value": 1,
+          "box": [
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "description": "这里的边界应该保留吗？",
+        "source_ids": [
+          "measure-1"
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "source_id": "measure-1",
+        "title": "合成示例 · 邻片标签对照",
+        "locator": "coronal/7/1",
+        "excerpt": "框内本片有 4 个前景像素，前后片各 0 个。",
+        "source_type": "image_measurement"
+      }
+    ],
+    "allowed_tools": [
+      "locate",
+      "compare",
+      "preview",
+      "explain"
+    ],
+    "history": []
+  },
+  "AgentPlan": {
+    "steps": [
+      {
+        "tool": "compare",
+        "signal_ids": [
+          "sig1"
+        ],
+        "reason": "先看邻片变化",
+        "location": {
+          "plane": "coronal",
+          "slice_index": 7,
+          "label_value": 1,
+          "box": [
+            3,
+            4,
+            5,
+            6
+          ]
+        }
+      },
+      {
+        "tool": "preview",
+        "signal_ids": [
+          "sig1"
+        ],
+        "reason": "在指定范围检查可移除区域",
+        "intent": "remove",
+        "location": {
+          "plane": "coronal",
+          "slice_index": 7,
+          "label_value": 1,
+          "box": [
+            3,
+            4,
+            5,
+            6
+          ]
+        }
+      }
+    ],
+    "ranked_signal_ids": [
+      "sig1"
+    ],
+    "clarification": null
+  },
+  "ToolResults": {
+    "receipts": [
+      {
+        "tool": "compare",
+        "mode": "local",
+        "status": "succeeded",
+        "external_sent": false,
+        "added_pixels": 0,
+        "removed_pixels": 0,
+        "reason": "已读取本片和邻片"
+      },
+      {
+        "tool": "preview",
+        "mode": "local",
+        "status": "no_change",
+        "external_sent": false,
+        "added_pixels": 0,
+        "removed_pixels": 0,
+        "reason": "邻片差异不足以自动去除"
+      }
+    ],
+    "sources": [
+      {
+        "source_id": "measure-1",
+        "title": "合成示例 · 邻片标签对照",
+        "locator": "coronal/7/1",
+        "excerpt": "框内本片有 4 个前景像素，前后片各 0 个。",
+        "source_type": "image_measurement"
+      }
+    ],
+    "preview": null,
+    "model_reply": null
+  },
+  "Narrative": {
+    "answer": "框内本片标了 4 个像素，相邻两片都没有。仅凭这个差异无法判断该删除。本次没有可移除候选，未写入。",
+    "focus": [
+      {
+        "location": {
+          "plane": "coronal",
+          "slice_index": 7,
+          "label_value": 1,
+          "box": [
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "reason": "学生提问的位置",
+        "source_ids": [
+          "measure-1"
+        ]
+      }
+    ],
+    "teaching_draft": null
+  },
+  "Reply": {
+    "conversation_id": "c1",
+    "request_id": "ask-r1",
+    "answer": "框内本片标了 4 个像素，相邻两片都没有。仅凭这个差异无法判断该删除。本次没有可移除候选，未写入。",
+    "focus": [
+      {
+        "location": {
+          "plane": "coronal",
+          "slice_index": 7,
+          "label_value": 1,
+          "box": [
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "reason": "学生提问的位置",
+        "source_ids": [
+          "measure-1"
+        ]
+      }
+    ],
+    "teaching_draft": null,
+    "receipts": [
+      {
+        "tool": "compare",
+        "mode": "local",
+        "status": "succeeded",
+        "external_sent": false,
+        "added_pixels": 0,
+        "removed_pixels": 0,
+        "reason": "已读取本片和邻片"
+      },
+      {
+        "tool": "preview",
+        "mode": "local",
+        "status": "no_change",
+        "external_sent": false,
+        "added_pixels": 0,
+        "removed_pixels": 0,
+        "reason": "邻片差异不足以自动去除"
+      }
+    ],
+    "sources": [
+      {
+        "source_id": "measure-1",
+        "title": "合成示例 · 邻片标签对照",
+        "locator": "coronal/7/1",
+        "excerpt": "框内本片有 4 个前景像素，前后片各 0 个。",
+        "source_type": "image_measurement"
+      }
+    ],
+    "preview": null
+  },
+  "example_note": "以下为独立的假设成功分支，只供第三轮静态联调，与本地模拟服务无关。",
+  "positive_example": {
+    "Ask": {
+      "request_id": "ask-r2",
+      "expected_lock_version": 3,
+      "label_version_id": 101,
+      "expected_revision": 1,
+      "mode": "local",
+      "consent_external": false,
+      "plane": "coronal",
+      "slice_index": 7,
+      "label_value": 1,
+      "box": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "intent": "remove",
+      "message": "只预览左上角这一个像素。"
+    },
+    "Reply": {
+      "conversation_id": "c1",
+      "request_id": "ask-r2",
+      "answer": "演练预览选中了 1 个像素，尚未保存。",
+      "focus": [
+        {
+          "location": {
+            "plane": "coronal",
+            "slice_index": 7,
+            "label_value": 1,
+            "box": [
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "reason": "学生提问的位置",
+          "source_ids": [
+            "measure-1"
+          ]
+        }
+      ],
+      "teaching_draft": null,
+      "receipts": [
+        {
+          "tool": "compare",
+          "mode": "local",
+          "status": "succeeded",
+          "external_sent": false,
+          "added_pixels": 0,
+          "removed_pixels": 0,
+          "reason": "已读取本片和邻片"
+        },
+        {
+          "tool": "preview",
+          "mode": "local",
+          "status": "succeeded",
+          "external_sent": false,
+          "added_pixels": 0,
+          "removed_pixels": 1,
+          "reason": "演练候选 1 个像素"
+        }
+      ],
+      "sources": [
+        {
+          "source_id": "measure-1",
+          "title": "合成示例 · 邻片标签对照",
+          "locator": "coronal/7/1",
+          "excerpt": "框内本片有 4 个前景像素，前后片各 0 个。",
+          "source_type": "image_measurement"
+        }
+      ],
+      "preview": {
+        "preview_id": "pv1",
+        "base_revision": 1,
+        "regions": [
+          {
+            "region_id": "r1",
+            "bbox": [
+              3,
+              4,
+              5,
+              6
+            ],
+            "action": "remove",
+            "status": "uncertain",
+            "reason": "假设人工指定了左上像素，供界面演练",
+            "add_mask": "AAAAAA==",
+            "remove_mask": "AQAAAA==",
+            "conflict_mask": "AAAAAA==",
+            "added_pixels": 0,
+            "removed_pixels": 1,
+            "evidence_ids": [
+              "measure-1"
+            ]
+          }
+        ],
+        "expires_at": "2030-01-01T00:00:00Z",
+        "reason": "合成预览，仅用于页面测试"
+      }
+    },
+    "Accept": {
+      "request_id": "accept-1",
+      "expected_lock_version": 3,
+      "label_version_id": 101,
+      "expected_revision": 1,
+      "preview_id": "pv1",
+      "region_ids": [
+        "r1"
+      ]
+    }
+  }
+}

@@ -1,0 +1,1702 @@
+[
+  {
+    "actor": "guest",
+    "method": "GET",
+    "path": "/api/collab/v1/me",
+    "body": null,
+    "status": 401,
+    "response": {
+      "request_id": "mock-trace-00",
+      "code": "UNAUTHENTICATED",
+      "detail": "请重新登录"
+    },
+    "operation": "me"
+  },
+  {
+    "actor": "admin",
+    "method": "POST",
+    "path": "/api/collab/v1/auth/login",
+    "body": {
+      "username": "admin",
+      "password": "demo-only"
+    },
+    "status": 200,
+    "response": {
+      "access_token": "DEMO_TOKEN_admin",
+      "user": {
+        "user_id": "admin",
+        "display_name": "派单管理员",
+        "role": "student",
+        "is_admin": true
+      },
+      "expires_at": "2026-12-22T17:32:34.290368+00:00"
+    },
+    "operation": "login"
+  },
+  {
+    "actor": "admin",
+    "method": "GET",
+    "path": "/api/collab/v1/me",
+    "body": null,
+    "status": 200,
+    "response": {
+      "user_id": "admin",
+      "display_name": "派单管理员",
+      "role": "student",
+      "is_admin": true
+    },
+    "operation": "me"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/auth/login",
+    "body": {
+      "username": "student",
+      "password": "demo-only"
+    },
+    "status": 200,
+    "response": {
+      "access_token": "DEMO_TOKEN_student",
+      "user": {
+        "user_id": "student",
+        "display_name": "初学者",
+        "role": "student",
+        "is_admin": false
+      },
+      "expires_at": "2026-12-22T17:32:34.306066+00:00"
+    },
+    "operation": "login"
+  },
+  {
+    "actor": "student",
+    "method": "GET",
+    "path": "/api/collab/v1/me",
+    "body": null,
+    "status": 200,
+    "response": {
+      "user_id": "student",
+      "display_name": "初学者",
+      "role": "student",
+      "is_admin": false
+    },
+    "operation": "me"
+  },
+  {
+    "actor": "reviewer",
+    "method": "POST",
+    "path": "/api/collab/v1/auth/login",
+    "body": {
+      "username": "reviewer",
+      "password": "demo-only"
+    },
+    "status": 200,
+    "response": {
+      "access_token": "DEMO_TOKEN_reviewer",
+      "user": {
+        "user_id": "reviewer",
+        "display_name": "研究生",
+        "role": "reviewer",
+        "is_admin": false
+      },
+      "expires_at": "2026-12-22T17:32:34.322812+00:00"
+    },
+    "operation": "login"
+  },
+  {
+    "actor": "reviewer",
+    "method": "GET",
+    "path": "/api/collab/v1/me",
+    "body": null,
+    "status": 200,
+    "response": {
+      "user_id": "reviewer",
+      "display_name": "研究生",
+      "role": "reviewer",
+      "is_admin": false
+    },
+    "operation": "me"
+  },
+  {
+    "actor": "doctor",
+    "method": "POST",
+    "path": "/api/collab/v1/auth/login",
+    "body": {
+      "username": "doctor",
+      "password": "demo-only"
+    },
+    "status": 200,
+    "response": {
+      "access_token": "DEMO_TOKEN_doctor",
+      "user": {
+        "user_id": "doctor",
+        "display_name": "终审医生",
+        "role": "doctor",
+        "is_admin": false
+      },
+      "expires_at": "2026-12-22T17:32:34.325318+00:00"
+    },
+    "operation": "login"
+  },
+  {
+    "actor": "doctor",
+    "method": "GET",
+    "path": "/api/collab/v1/me",
+    "body": null,
+    "status": 200,
+    "response": {
+      "user_id": "doctor",
+      "display_name": "终审医生",
+      "role": "doctor",
+      "is_admin": false
+    },
+    "operation": "me"
+  },
+  {
+    "actor": "admin",
+    "method": "GET",
+    "path": "/api/collab/v1/users",
+    "body": null,
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "user_id": "admin",
+          "display_name": "派单管理员",
+          "role": "student",
+          "is_admin": true
+        },
+        {
+          "user_id": "student",
+          "display_name": "初学者",
+          "role": "student",
+          "is_admin": false
+        },
+        {
+          "user_id": "reviewer",
+          "display_name": "研究生",
+          "role": "reviewer",
+          "is_admin": false
+        },
+        {
+          "user_id": "doctor",
+          "display_name": "终审医生",
+          "role": "doctor",
+          "is_admin": false
+        }
+      ]
+    },
+    "operation": "users"
+  },
+  {
+    "actor": "admin",
+    "method": "GET",
+    "path": "/api/collab/v1/datasets",
+    "body": null,
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "dataset_id": "ds-demo",
+          "task_id": "task-demo",
+          "name": "合成几何体 · 非临床影像",
+          "labels": {
+            "1": "模拟结构甲",
+            "2": "模拟结构乙"
+          },
+          "methods": [
+            {
+              "method_id": "manual_drawing",
+              "name": "手动",
+              "available": true,
+              "reason": "仅模拟，不加载模型"
+            },
+            {
+              "method_id": "ours_medsam2_bijros",
+              "name": "Ours",
+              "available": true,
+              "reason": "仅模拟，不加载模型"
+            }
+          ]
+        }
+      ]
+    },
+    "operation": "datasets"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/projects",
+    "body": {
+      "request_id": "p-1",
+      "name": "影像协作练习",
+      "dataset_id": "ds-demo",
+      "task_id": "task-demo",
+      "method_id": "ours_medsam2_bijros",
+      "member_ids": [
+        "student",
+        "reviewer",
+        "doctor"
+      ]
+    },
+    "status": 403,
+    "response": {
+      "request_id": "p-1",
+      "code": "FORBIDDEN",
+      "detail": "当前身份或处理阶段不允许此操作"
+    },
+    "operation": "createProject"
+  },
+  {
+    "actor": "admin",
+    "method": "POST",
+    "path": "/api/collab/v1/projects",
+    "body": {
+      "request_id": "p-1",
+      "name": "影像协作练习",
+      "dataset_id": "ds-demo",
+      "task_id": "task-demo",
+      "method_id": "ours_medsam2_bijros",
+      "member_ids": [
+        "student",
+        "reviewer",
+        "doctor"
+      ]
+    },
+    "status": 200,
+    "response": {
+      "project_id": "p1",
+      "settings_revision": 0,
+      "learning_enabled": false,
+      "external_allowed": false,
+      "protocol_version": null,
+      "name": "影像协作练习",
+      "dataset_id": "ds-demo",
+      "task_id": "task-demo",
+      "method_id": "ours_medsam2_bijros",
+      "member_ids": [
+        "student",
+        "reviewer",
+        "doctor"
+      ]
+    },
+    "operation": "createProject"
+  },
+  {
+    "actor": "student",
+    "method": "GET",
+    "path": "/api/collab/v1/projects",
+    "body": null,
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "project_id": "p1",
+          "settings_revision": 0,
+          "learning_enabled": false,
+          "external_allowed": false,
+          "protocol_version": null,
+          "name": "影像协作练习",
+          "dataset_id": "ds-demo",
+          "task_id": "task-demo",
+          "method_id": "ours_medsam2_bijros",
+          "member_ids": [
+            "student",
+            "reviewer",
+            "doctor"
+          ]
+        }
+      ]
+    },
+    "operation": "projects"
+  },
+  {
+    "actor": "admin",
+    "method": "GET",
+    "path": "/api/collab/v1/projects/p1/cases?assigned=false",
+    "body": null,
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "case_id": "case-demo",
+          "display_name": "模拟样本 001",
+          "age_months": 12,
+          "sequence": "T1",
+          "assigned": false
+        }
+      ]
+    },
+    "operation": "samples"
+  },
+  {
+    "actor": "admin",
+    "method": "POST",
+    "path": "/api/collab/v1/projects/p1/assignments",
+    "body": {
+      "request_id": "a-1",
+      "case_id": "case-demo",
+      "student_id": "student",
+      "reviewer_id": "reviewer",
+      "doctor_id": "doctor"
+    },
+    "status": 200,
+    "response": {
+      "assignment_id": "a1",
+      "project_id": "p1",
+      "task_id": "task-demo",
+      "state": "assigned",
+      "owner_id": "student",
+      "lock_version": 0,
+      "version": null,
+      "method_id": null,
+      "write_regions": [],
+      "notes": [],
+      "snapshots": [],
+      "resume": null,
+      "case_id": "case-demo",
+      "student_id": "student",
+      "reviewer_id": "reviewer",
+      "doctor_id": "doctor",
+      "can_edit": false,
+      "allowed_actions": []
+    },
+    "operation": "assign"
+  },
+  {
+    "actor": "admin",
+    "method": "POST",
+    "path": "/api/collab/v1/projects/p1/assignments",
+    "body": {
+      "request_id": "a-1",
+      "case_id": "case-demo",
+      "student_id": "student",
+      "reviewer_id": "reviewer",
+      "doctor_id": "doctor"
+    },
+    "status": 200,
+    "response": {
+      "assignment_id": "a1",
+      "project_id": "p1",
+      "task_id": "task-demo",
+      "state": "assigned",
+      "owner_id": "student",
+      "lock_version": 0,
+      "version": null,
+      "method_id": null,
+      "write_regions": [],
+      "notes": [],
+      "snapshots": [],
+      "resume": null,
+      "case_id": "case-demo",
+      "student_id": "student",
+      "reviewer_id": "reviewer",
+      "doctor_id": "doctor",
+      "can_edit": false,
+      "allowed_actions": []
+    },
+    "operation": "assign"
+  },
+  {
+    "actor": "admin",
+    "method": "POST",
+    "path": "/api/collab/v1/projects/p1/assignments",
+    "body": {
+      "request_id": "a-2",
+      "case_id": "case-demo",
+      "student_id": "student",
+      "reviewer_id": "reviewer",
+      "doctor_id": "doctor"
+    },
+    "status": 409,
+    "response": {
+      "request_id": "a-2",
+      "code": "CASE_ASSIGNED",
+      "detail": "该病例已分配"
+    },
+    "operation": "assign"
+  },
+  {
+    "actor": "admin",
+    "method": "GET",
+    "path": "/api/collab/v1/projects/p1/cases?assigned=false",
+    "body": null,
+    "status": 200,
+    "response": {
+      "items": []
+    },
+    "operation": "samples"
+  },
+  {
+    "actor": "student",
+    "method": "GET",
+    "path": "/api/collab/v1/assignments?mine=true&state=assigned",
+    "body": null,
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "assignment_id": "a1",
+          "project_id": "p1",
+          "task_id": "task-demo",
+          "state": "assigned",
+          "owner_id": "student",
+          "lock_version": 0,
+          "version": null,
+          "method_id": null,
+          "write_regions": [],
+          "notes": [],
+          "snapshots": [],
+          "resume": null,
+          "case_id": "case-demo",
+          "student_id": "student",
+          "reviewer_id": "reviewer",
+          "doctor_id": "doctor",
+          "can_edit": false,
+          "allowed_actions": []
+        }
+      ]
+    },
+    "operation": "inbox"
+  },
+  {
+    "actor": "admin",
+    "method": "GET",
+    "path": "/api/collab/v1/assignments/a1",
+    "body": null,
+    "status": 403,
+    "response": {
+      "request_id": "mock-trace-20",
+      "code": "FORBIDDEN",
+      "detail": "当前身份或处理阶段不允许此操作"
+    },
+    "operation": "detail"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/assignments/a1/runs",
+    "body": {
+      "request_id": "start-1",
+      "expected_lock_version": 0,
+      "method_id": "manual_drawing"
+    },
+    "status": 200,
+    "response": {
+      "run_id": "run1",
+      "assignment_id": "a1",
+      "status": "ready",
+      "version": {
+        "label_version_id": 101,
+        "revision": 0
+      },
+      "reason": "合成示例，未运行模型"
+    },
+    "operation": "start"
+  },
+  {
+    "actor": "student",
+    "method": "GET",
+    "path": "/api/collab/v1/assignments/a1/runs/run1",
+    "body": null,
+    "status": 200,
+    "response": {
+      "run_id": "run1",
+      "assignment_id": "a1",
+      "status": "ready",
+      "version": {
+        "label_version_id": 101,
+        "revision": 0
+      },
+      "reason": "合成示例，未运行模型"
+    },
+    "operation": "run"
+  },
+  {
+    "actor": "student",
+    "method": "GET",
+    "path": "/api/collab/v1/assignments/a1",
+    "body": null,
+    "status": 200,
+    "response": {
+      "assignment_id": "a1",
+      "project_id": "p1",
+      "task_id": "task-demo",
+      "state": "annotating",
+      "owner_id": "student",
+      "lock_version": 1,
+      "version": {
+        "label_version_id": 101,
+        "revision": 0
+      },
+      "method_id": "manual_drawing",
+      "write_regions": [],
+      "notes": [],
+      "snapshots": [
+        {
+          "snapshot_id": "snap-1",
+          "version": {
+            "label_version_id": 101,
+            "revision": 0
+          },
+          "stage": "initial",
+          "actor_id": "student",
+          "created_at": "2026-12-22T16:32:34.383533+00:00",
+          "parent_snapshot_id": null,
+          "valid": true,
+          "active_seconds": 0
+        }
+      ],
+      "resume": null,
+      "case_id": "case-demo",
+      "student_id": "student",
+      "reviewer_id": "reviewer",
+      "doctor_id": "doctor",
+      "can_edit": true,
+      "allowed_actions": [
+        "submit"
+      ]
+    },
+    "operation": "detail"
+  },
+  {
+    "actor": "student",
+    "method": "GET",
+    "path": "/api/collab/v1/assignments/a1/frame?plane=coronal&slice_index=7&label_value=1&include_labels=true",
+    "body": null,
+    "status": 200,
+    "response": {
+      "plane": "coronal",
+      "slice_index": 7,
+      "label_value": 1,
+      "label_version_id": 101,
+      "revision": 0,
+      "width": 16,
+      "height": 16,
+      "total": 16,
+      "image": "AAAADyQzPD88MyQPAAAAAAAAGzZLWmNmY1pLNhsAAAAAGzxXbHuEh4R7bFc8GwAADzZXcoeWn6KflodyVzYPACRLbIecq7S3tKuch2xLJAAzWnuWq7rDxsO6q5Z7WjMGPGOEn7TDzM/Mw7SfhGM8Dz9mh6K3xs/Sz8a3oodmPxI8Y4SftMPMz8zDtJ+EYzwPM1p7lqu6w8bDuquWe1ozBiRLbIecq7S3tKuch2xLJAAPNldyh5afop+Wh3JXNg8AABs8V2x7hIeEe2xXPBsAAAAAGzZLWmNmY1pLNhsAAAAAAAAPJDM8PzwzJA8AAAAAAAAAAAAGDxIPBgAAAAAAAA==",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "protected_mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "spacing": [
+        1,
+        1
+      ],
+      "orientation": {
+        "top": {
+          "letter": "S",
+          "zh": "上"
+        },
+        "bottom": {
+          "letter": "I",
+          "zh": "下"
+        },
+        "left": {
+          "letter": "R",
+          "zh": "右"
+        },
+        "right": {
+          "letter": "L",
+          "zh": "左"
+        }
+      },
+      "label_layers": {}
+    },
+    "operation": "frame"
+  },
+  {
+    "actor": "reviewer",
+    "method": "POST",
+    "path": "/api/collab/v1/assignments/a1/edits",
+    "body": {
+      "label_version_id": 101,
+      "expected_revision": 0,
+      "expected_lock_version": 1,
+      "plane": "coronal",
+      "slice_index": 7,
+      "label_value": 1,
+      "request_id": "edit-1",
+      "manual_add": {
+        "bbox": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "mask": "AQEBAQ=="
+      }
+    },
+    "status": 403,
+    "response": {
+      "request_id": "edit-1",
+      "code": "FORBIDDEN",
+      "detail": "当前身份或处理阶段不允许此操作"
+    },
+    "operation": "edit"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/assignments/a1/edits",
+    "body": {
+      "label_version_id": 101,
+      "expected_revision": 0,
+      "expected_lock_version": 1,
+      "plane": "coronal",
+      "slice_index": 7,
+      "label_value": 1,
+      "request_id": "edit-1",
+      "manual_add": {
+        "bbox": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "mask": "AQEBAQ=="
+      }
+    },
+    "status": 200,
+    "response": {
+      "assignment_id": "a1",
+      "project_id": "p1",
+      "task_id": "task-demo",
+      "state": "annotating",
+      "owner_id": "student",
+      "lock_version": 1,
+      "version": {
+        "label_version_id": 101,
+        "revision": 1
+      },
+      "method_id": "manual_drawing",
+      "write_regions": [],
+      "notes": [],
+      "snapshots": [
+        {
+          "snapshot_id": "snap-1",
+          "version": {
+            "label_version_id": 101,
+            "revision": 0
+          },
+          "stage": "initial",
+          "actor_id": "student",
+          "created_at": "2026-12-22T16:32:34.383533+00:00",
+          "parent_snapshot_id": null,
+          "valid": true,
+          "active_seconds": 0
+        }
+      ],
+      "resume": {
+        "plane": "coronal",
+        "slice_index": 7,
+        "label_value": 1
+      },
+      "case_id": "case-demo",
+      "student_id": "student",
+      "reviewer_id": "reviewer",
+      "doctor_id": "doctor",
+      "can_edit": true,
+      "allowed_actions": [
+        "submit"
+      ]
+    },
+    "operation": "edit"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/assignments/a1/edits",
+    "body": {
+      "label_version_id": 101,
+      "expected_revision": 0,
+      "expected_lock_version": 1,
+      "plane": "coronal",
+      "slice_index": 7,
+      "label_value": 1,
+      "request_id": "edit-1",
+      "manual_add": {
+        "bbox": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "mask": "AQEBAQ=="
+      }
+    },
+    "status": 200,
+    "response": {
+      "assignment_id": "a1",
+      "project_id": "p1",
+      "task_id": "task-demo",
+      "state": "annotating",
+      "owner_id": "student",
+      "lock_version": 1,
+      "version": {
+        "label_version_id": 101,
+        "revision": 1
+      },
+      "method_id": "manual_drawing",
+      "write_regions": [],
+      "notes": [],
+      "snapshots": [
+        {
+          "snapshot_id": "snap-1",
+          "version": {
+            "label_version_id": 101,
+            "revision": 0
+          },
+          "stage": "initial",
+          "actor_id": "student",
+          "created_at": "2026-12-22T16:32:34.383533+00:00",
+          "parent_snapshot_id": null,
+          "valid": true,
+          "active_seconds": 0
+        }
+      ],
+      "resume": {
+        "plane": "coronal",
+        "slice_index": 7,
+        "label_value": 1
+      },
+      "case_id": "case-demo",
+      "student_id": "student",
+      "reviewer_id": "reviewer",
+      "doctor_id": "doctor",
+      "can_edit": true,
+      "allowed_actions": [
+        "submit"
+      ]
+    },
+    "operation": "edit"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/assignments/a1/edits",
+    "body": {
+      "label_version_id": 101,
+      "expected_revision": 0,
+      "expected_lock_version": 1,
+      "plane": "coronal",
+      "slice_index": 7,
+      "label_value": 2,
+      "request_id": "edit-1",
+      "manual_add": {
+        "bbox": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "mask": "AQEBAQ=="
+      }
+    },
+    "status": 409,
+    "response": {
+      "request_id": "edit-1",
+      "code": "IDEMPOTENCY_MISMATCH",
+      "detail": "同一请求号对应不同内容"
+    },
+    "operation": "edit"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/assignments/a1/edits",
+    "body": {
+      "label_version_id": 101,
+      "expected_revision": 0,
+      "expected_lock_version": 1,
+      "plane": "coronal",
+      "slice_index": 7,
+      "label_value": 1,
+      "request_id": "edit-stale",
+      "manual_add": {
+        "bbox": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "mask": "AQEBAQ=="
+      }
+    },
+    "status": 409,
+    "response": {
+      "request_id": "edit-stale",
+      "code": "STALE_REVISION",
+      "detail": "请重新读取掩码",
+      "current_revision": 1
+    },
+    "operation": "edit"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/assignments/a1/edits",
+    "body": {
+      "label_version_id": 101,
+      "expected_revision": 1,
+      "expected_lock_version": 1,
+      "plane": "coronal",
+      "slice_index": 7,
+      "label_value": 2,
+      "request_id": "conflict",
+      "manual_add": {
+        "bbox": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "mask": "AQEBAQ=="
+      }
+    },
+    "status": 422,
+    "response": {
+      "request_id": "conflict",
+      "code": "PROTECTED_LABEL",
+      "detail": "区域涉及其他类别"
+    },
+    "operation": "edit"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/assignments/a1/notes",
+    "body": {
+      "label_version_id": 101,
+      "expected_revision": 1,
+      "expected_lock_version": 1,
+      "request_id": "bad-box",
+      "kind": "question",
+      "location": {
+        "plane": "coronal",
+        "slice_index": 7,
+        "label_value": 1,
+        "box": [
+          3,
+          4,
+          17,
+          6
+        ]
+      },
+      "body": "这里的边界应该保留吗？"
+    },
+    "status": 422,
+    "response": {
+      "request_id": "bad-box",
+      "code": "INVALID_REGION",
+      "detail": "范围须落在 16×16 内"
+    },
+    "operation": "note"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/assignments/a1/notes",
+    "body": {
+      "label_version_id": 101,
+      "expected_revision": 1,
+      "expected_lock_version": 1,
+      "request_id": "note-1",
+      "kind": "question",
+      "location": {
+        "plane": "coronal",
+        "slice_index": 7,
+        "label_value": 1,
+        "box": [
+          3,
+          4,
+          5,
+          6
+        ]
+      },
+      "body": "这里的边界应该保留吗？"
+    },
+    "status": 200,
+    "response": {
+      "assignment_id": "a1",
+      "project_id": "p1",
+      "task_id": "task-demo",
+      "state": "annotating",
+      "owner_id": "student",
+      "lock_version": 2,
+      "version": {
+        "label_version_id": 101,
+        "revision": 1
+      },
+      "method_id": "manual_drawing",
+      "write_regions": [],
+      "notes": [
+        {
+          "assignment_id": "a1",
+          "note_id": "n1",
+          "kind": "question",
+          "author_id": "student",
+          "version": {
+            "label_version_id": 101,
+            "revision": 1
+          },
+          "location": {
+            "plane": "coronal",
+            "slice_index": 7,
+            "label_value": 1,
+            "box": [
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "body": "这里的边界应该保留吗？",
+          "created_at": "2026-12-22T16:32:34.416629+00:00",
+          "resolved": false,
+          "published": false,
+          "confirmed_error": false,
+          "reply_to": null
+        }
+      ],
+      "snapshots": [
+        {
+          "snapshot_id": "snap-1",
+          "version": {
+            "label_version_id": 101,
+            "revision": 0
+          },
+          "stage": "initial",
+          "actor_id": "student",
+          "created_at": "2026-12-22T16:32:34.383533+00:00",
+          "parent_snapshot_id": null,
+          "valid": true,
+          "active_seconds": 0
+        }
+      ],
+      "resume": {
+        "plane": "coronal",
+        "slice_index": 7,
+        "label_value": 1
+      },
+      "case_id": "case-demo",
+      "student_id": "student",
+      "reviewer_id": "reviewer",
+      "doctor_id": "doctor",
+      "can_edit": true,
+      "allowed_actions": [
+        "submit"
+      ]
+    },
+    "operation": "note"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/assignments/a1/transitions",
+    "body": {
+      "label_version_id": 101,
+      "expected_revision": 1,
+      "expected_lock_version": 2,
+      "request_id": "submit-1",
+      "action": "submit",
+      "active_seconds": 18
+    },
+    "status": 409,
+    "response": {
+      "request_id": "submit-1",
+      "code": "STALE_ASSIGNMENT",
+      "detail": "工作单已更新",
+      "current_lock_version": 2
+    },
+    "operation": "transition"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/assignments/a1/transitions",
+    "body": {
+      "label_version_id": 101,
+      "expected_revision": 1,
+      "expected_lock_version": 2,
+      "request_id": "forged",
+      "action": "finalize",
+      "active_seconds": 18
+    },
+    "status": 403,
+    "response": {
+      "request_id": "forged",
+      "code": "FORBIDDEN",
+      "detail": "当前身份或处理阶段不允许此操作"
+    },
+    "operation": "transition"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/assignments/a1/transitions",
+    "body": {
+      "label_version_id": 101,
+      "expected_revision": 1,
+      "expected_lock_version": 2,
+      "request_id": "submit-1",
+      "action": "submit",
+      "active_seconds": 18
+    },
+    "status": 200,
+    "response": {
+      "assignment_id": "a1",
+      "project_id": "p1",
+      "task_id": "task-demo",
+      "state": "in_review",
+      "owner_id": "reviewer",
+      "lock_version": 3,
+      "version": {
+        "label_version_id": 101,
+        "revision": 1
+      },
+      "method_id": "manual_drawing",
+      "write_regions": [],
+      "notes": [
+        {
+          "assignment_id": "a1",
+          "note_id": "n1",
+          "kind": "question",
+          "author_id": "student",
+          "version": {
+            "label_version_id": 101,
+            "revision": 1
+          },
+          "location": {
+            "plane": "coronal",
+            "slice_index": 7,
+            "label_value": 1,
+            "box": [
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "body": "这里的边界应该保留吗？",
+          "created_at": "2026-12-22T16:32:34.416629+00:00",
+          "resolved": false,
+          "published": false,
+          "confirmed_error": false,
+          "reply_to": null
+        }
+      ],
+      "snapshots": [
+        {
+          "snapshot_id": "snap-1",
+          "version": {
+            "label_version_id": 101,
+            "revision": 0
+          },
+          "stage": "initial",
+          "actor_id": "student",
+          "created_at": "2026-12-22T16:32:34.383533+00:00",
+          "parent_snapshot_id": null,
+          "valid": true,
+          "active_seconds": 0
+        },
+        {
+          "snapshot_id": "snap-2",
+          "version": {
+            "label_version_id": 101,
+            "revision": 1
+          },
+          "stage": "student",
+          "actor_id": "student",
+          "created_at": "2026-12-22T16:32:34.420595+00:00",
+          "parent_snapshot_id": "snap-1",
+          "valid": true,
+          "active_seconds": 18
+        }
+      ],
+      "resume": {
+        "plane": "coronal",
+        "slice_index": 7,
+        "label_value": 1
+      },
+      "case_id": "case-demo",
+      "student_id": "student",
+      "reviewer_id": "reviewer",
+      "doctor_id": "doctor",
+      "can_edit": false,
+      "allowed_actions": []
+    },
+    "operation": "transition"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/assignments/a1/transitions",
+    "body": {
+      "label_version_id": 101,
+      "expected_revision": 1,
+      "expected_lock_version": 2,
+      "request_id": "submit-1",
+      "action": "submit",
+      "active_seconds": 18
+    },
+    "status": 200,
+    "response": {
+      "assignment_id": "a1",
+      "project_id": "p1",
+      "task_id": "task-demo",
+      "state": "in_review",
+      "owner_id": "reviewer",
+      "lock_version": 3,
+      "version": {
+        "label_version_id": 101,
+        "revision": 1
+      },
+      "method_id": "manual_drawing",
+      "write_regions": [],
+      "notes": [
+        {
+          "assignment_id": "a1",
+          "note_id": "n1",
+          "kind": "question",
+          "author_id": "student",
+          "version": {
+            "label_version_id": 101,
+            "revision": 1
+          },
+          "location": {
+            "plane": "coronal",
+            "slice_index": 7,
+            "label_value": 1,
+            "box": [
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "body": "这里的边界应该保留吗？",
+          "created_at": "2026-12-22T16:32:34.416629+00:00",
+          "resolved": false,
+          "published": false,
+          "confirmed_error": false,
+          "reply_to": null
+        }
+      ],
+      "snapshots": [
+        {
+          "snapshot_id": "snap-1",
+          "version": {
+            "label_version_id": 101,
+            "revision": 0
+          },
+          "stage": "initial",
+          "actor_id": "student",
+          "created_at": "2026-12-22T16:32:34.383533+00:00",
+          "parent_snapshot_id": null,
+          "valid": true,
+          "active_seconds": 0
+        },
+        {
+          "snapshot_id": "snap-2",
+          "version": {
+            "label_version_id": 101,
+            "revision": 1
+          },
+          "stage": "student",
+          "actor_id": "student",
+          "created_at": "2026-12-22T16:32:34.420595+00:00",
+          "parent_snapshot_id": "snap-1",
+          "valid": true,
+          "active_seconds": 18
+        }
+      ],
+      "resume": {
+        "plane": "coronal",
+        "slice_index": 7,
+        "label_value": 1
+      },
+      "case_id": "case-demo",
+      "student_id": "student",
+      "reviewer_id": "reviewer",
+      "doctor_id": "doctor",
+      "can_edit": false,
+      "allowed_actions": []
+    },
+    "operation": "transition"
+  },
+  {
+    "actor": "student",
+    "method": "POST",
+    "path": "/api/collab/v1/assignments/a1/edits",
+    "body": {
+      "label_version_id": 101,
+      "expected_revision": 1,
+      "expected_lock_version": 3,
+      "plane": "coronal",
+      "slice_index": 7,
+      "label_value": 1,
+      "request_id": "edit-after",
+      "manual_add": {
+        "bbox": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "mask": "AQEBAQ=="
+      }
+    },
+    "status": 403,
+    "response": {
+      "request_id": "edit-after",
+      "code": "FORBIDDEN",
+      "detail": "当前身份或处理阶段不允许此操作"
+    },
+    "operation": "edit"
+  },
+  {
+    "actor": "student",
+    "method": "GET",
+    "path": "/api/collab/v1/assignments?mine=true",
+    "body": null,
+    "status": 200,
+    "response": {
+      "items": []
+    },
+    "operation": "inbox"
+  },
+  {
+    "actor": "student",
+    "method": "GET",
+    "path": "/api/collab/v1/assignments?mine=false",
+    "body": null,
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "assignment_id": "a1",
+          "project_id": "p1",
+          "task_id": "task-demo",
+          "state": "in_review",
+          "owner_id": "reviewer",
+          "lock_version": 3,
+          "version": {
+            "label_version_id": 101,
+            "revision": 1
+          },
+          "method_id": "manual_drawing",
+          "write_regions": [],
+          "notes": [
+            {
+              "assignment_id": "a1",
+              "note_id": "n1",
+              "kind": "question",
+              "author_id": "student",
+              "version": {
+                "label_version_id": 101,
+                "revision": 1
+              },
+              "location": {
+                "plane": "coronal",
+                "slice_index": 7,
+                "label_value": 1,
+                "box": [
+                  3,
+                  4,
+                  5,
+                  6
+                ]
+              },
+              "body": "这里的边界应该保留吗？",
+              "created_at": "2026-12-22T16:32:34.416629+00:00",
+              "resolved": false,
+              "published": false,
+              "confirmed_error": false,
+              "reply_to": null
+            }
+          ],
+          "snapshots": [
+            {
+              "snapshot_id": "snap-1",
+              "version": {
+                "label_version_id": 101,
+                "revision": 0
+              },
+              "stage": "initial",
+              "actor_id": "student",
+              "created_at": "2026-12-22T16:32:34.383533+00:00",
+              "parent_snapshot_id": null,
+              "valid": true,
+              "active_seconds": 0
+            },
+            {
+              "snapshot_id": "snap-2",
+              "version": {
+                "label_version_id": 101,
+                "revision": 1
+              },
+              "stage": "student",
+              "actor_id": "student",
+              "created_at": "2026-12-22T16:32:34.420595+00:00",
+              "parent_snapshot_id": "snap-1",
+              "valid": true,
+              "active_seconds": 18
+            }
+          ],
+          "resume": {
+            "plane": "coronal",
+            "slice_index": 7,
+            "label_value": 1
+          },
+          "case_id": "case-demo",
+          "student_id": "student",
+          "reviewer_id": "reviewer",
+          "doctor_id": "doctor",
+          "can_edit": false,
+          "allowed_actions": []
+        }
+      ]
+    },
+    "operation": "inbox"
+  },
+  {
+    "actor": "reviewer",
+    "method": "GET",
+    "path": "/api/collab/v1/assignments?mine=true",
+    "body": null,
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "assignment_id": "a1",
+          "project_id": "p1",
+          "task_id": "task-demo",
+          "state": "in_review",
+          "owner_id": "reviewer",
+          "lock_version": 3,
+          "version": {
+            "label_version_id": 101,
+            "revision": 1
+          },
+          "method_id": "manual_drawing",
+          "write_regions": [],
+          "notes": [
+            {
+              "assignment_id": "a1",
+              "note_id": "n1",
+              "kind": "question",
+              "author_id": "student",
+              "version": {
+                "label_version_id": 101,
+                "revision": 1
+              },
+              "location": {
+                "plane": "coronal",
+                "slice_index": 7,
+                "label_value": 1,
+                "box": [
+                  3,
+                  4,
+                  5,
+                  6
+                ]
+              },
+              "body": "这里的边界应该保留吗？",
+              "created_at": "2026-12-22T16:32:34.416629+00:00",
+              "resolved": false,
+              "published": false,
+              "confirmed_error": false,
+              "reply_to": null
+            }
+          ],
+          "snapshots": [
+            {
+              "snapshot_id": "snap-1",
+              "version": {
+                "label_version_id": 101,
+                "revision": 0
+              },
+              "stage": "initial",
+              "actor_id": "student",
+              "created_at": "2026-12-22T16:32:34.383533+00:00",
+              "parent_snapshot_id": null,
+              "valid": true,
+              "active_seconds": 0
+            },
+            {
+              "snapshot_id": "snap-2",
+              "version": {
+                "label_version_id": 101,
+                "revision": 1
+              },
+              "stage": "student",
+              "actor_id": "student",
+              "created_at": "2026-12-22T16:32:34.420595+00:00",
+              "parent_snapshot_id": "snap-1",
+              "valid": true,
+              "active_seconds": 18
+            }
+          ],
+          "resume": {
+            "plane": "coronal",
+            "slice_index": 7,
+            "label_value": 1
+          },
+          "case_id": "case-demo",
+          "student_id": "student",
+          "reviewer_id": "reviewer",
+          "doctor_id": "doctor",
+          "can_edit": false,
+          "allowed_actions": []
+        }
+      ]
+    },
+    "operation": "inbox"
+  },
+  {
+    "actor": "reviewer",
+    "method": "GET",
+    "path": "/api/collab/v1/assignments/a1",
+    "body": null,
+    "status": 200,
+    "response": {
+      "assignment_id": "a1",
+      "project_id": "p1",
+      "task_id": "task-demo",
+      "state": "in_review",
+      "owner_id": "reviewer",
+      "lock_version": 3,
+      "version": {
+        "label_version_id": 101,
+        "revision": 1
+      },
+      "method_id": "manual_drawing",
+      "write_regions": [],
+      "notes": [
+        {
+          "assignment_id": "a1",
+          "note_id": "n1",
+          "kind": "question",
+          "author_id": "student",
+          "version": {
+            "label_version_id": 101,
+            "revision": 1
+          },
+          "location": {
+            "plane": "coronal",
+            "slice_index": 7,
+            "label_value": 1,
+            "box": [
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "body": "这里的边界应该保留吗？",
+          "created_at": "2026-12-22T16:32:34.416629+00:00",
+          "resolved": false,
+          "published": false,
+          "confirmed_error": false,
+          "reply_to": null
+        }
+      ],
+      "snapshots": [
+        {
+          "snapshot_id": "snap-1",
+          "version": {
+            "label_version_id": 101,
+            "revision": 0
+          },
+          "stage": "initial",
+          "actor_id": "student",
+          "created_at": "2026-12-22T16:32:34.383533+00:00",
+          "parent_snapshot_id": null,
+          "valid": true,
+          "active_seconds": 0
+        },
+        {
+          "snapshot_id": "snap-2",
+          "version": {
+            "label_version_id": 101,
+            "revision": 1
+          },
+          "stage": "student",
+          "actor_id": "student",
+          "created_at": "2026-12-22T16:32:34.420595+00:00",
+          "parent_snapshot_id": "snap-1",
+          "valid": true,
+          "active_seconds": 18
+        }
+      ],
+      "resume": {
+        "plane": "coronal",
+        "slice_index": 7,
+        "label_value": 1
+      },
+      "case_id": "case-demo",
+      "student_id": "student",
+      "reviewer_id": "reviewer",
+      "doctor_id": "doctor",
+      "can_edit": false,
+      "allowed_actions": []
+    },
+    "operation": "detail"
+  },
+  {
+    "actor": "reviewer",
+    "method": "GET",
+    "path": "/api/collab/v1/assignments/a1/frame?plane=coronal&slice_index=7&label_value=1&include_labels=true&label_version_id=101&view_revision=1",
+    "body": null,
+    "status": 200,
+    "response": {
+      "plane": "coronal",
+      "slice_index": 7,
+      "label_value": 1,
+      "label_version_id": 101,
+      "revision": 1,
+      "width": 16,
+      "height": 16,
+      "total": 16,
+      "image": "AAAADyQzPD88MyQPAAAAAAAAGzZLWmNmY1pLNhsAAAAAGzxXbHuEh4R7bFc8GwAADzZXcoeWn6KflodyVzYPACRLbIecq7S3tKuch2xLJAAzWnuWq7rDxsO6q5Z7WjMGPGOEn7TDzM/Mw7SfhGM8Dz9mh6K3xs/Sz8a3oodmPxI8Y4SftMPMz8zDtJ+EYzwPM1p7lqu6w8bDuquWe1ozBiRLbIecq7S3tKuch2xLJAAPNldyh5afop+Wh3JXNg8AABs8V2x7hIeEe2xXPBsAAAAAGzZLWmNmY1pLNhsAAAAAAAAPJDM8PzwzJA8AAAAAAAAAAAAGDxIPBgAAAAAAAA==",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAAAAAAAAAAAAAAAAAAABAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "protected_mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "spacing": [
+        1,
+        1
+      ],
+      "orientation": {
+        "top": {
+          "letter": "S",
+          "zh": "上"
+        },
+        "bottom": {
+          "letter": "I",
+          "zh": "下"
+        },
+        "left": {
+          "letter": "R",
+          "zh": "右"
+        },
+        "right": {
+          "letter": "L",
+          "zh": "左"
+        }
+      },
+      "label_layers": {
+        "1": "AAAAAAAAAAAYABgAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      }
+    },
+    "operation": "frame"
+  },
+  {
+    "actor": "reviewer",
+    "method": "GET",
+    "path": "/api/collab/v1/assignments/a1/frame?plane=coronal&slice_index=7&label_value=1&include_labels=true&label_version_id=101&view_revision=0",
+    "body": null,
+    "status": 200,
+    "response": {
+      "plane": "coronal",
+      "slice_index": 7,
+      "label_value": 1,
+      "label_version_id": 101,
+      "revision": 0,
+      "width": 16,
+      "height": 16,
+      "total": 16,
+      "image": "AAAADyQzPD88MyQPAAAAAAAAGzZLWmNmY1pLNhsAAAAAGzxXbHuEh4R7bFc8GwAADzZXcoeWn6KflodyVzYPACRLbIecq7S3tKuch2xLJAAzWnuWq7rDxsO6q5Z7WjMGPGOEn7TDzM/Mw7SfhGM8Dz9mh6K3xs/Sz8a3oodmPxI8Y4SftMPMz8zDtJ+EYzwPM1p7lqu6w8bDuquWe1ozBiRLbIecq7S3tKuch2xLJAAPNldyh5afop+Wh3JXNg8AABs8V2x7hIeEe2xXPBsAAAAAGzZLWmNmY1pLNhsAAAAAAAAPJDM8PzwzJA8AAAAAAAAAAAAGDxIPBgAAAAAAAA==",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "protected_mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "spacing": [
+        1,
+        1
+      ],
+      "orientation": {
+        "top": {
+          "letter": "S",
+          "zh": "上"
+        },
+        "bottom": {
+          "letter": "I",
+          "zh": "下"
+        },
+        "left": {
+          "letter": "R",
+          "zh": "右"
+        },
+        "right": {
+          "letter": "L",
+          "zh": "左"
+        }
+      },
+      "label_layers": {}
+    },
+    "operation": "frame"
+  },
+  {
+    "actor": "reviewer",
+    "method": "GET",
+    "path": "/api/collab/v1/assignments/a1/frame?plane=axial&slice_index=4&label_value=1",
+    "body": null,
+    "status": 200,
+    "response": {
+      "plane": "axial",
+      "slice_index": 4,
+      "label_value": 1,
+      "label_version_id": 101,
+      "revision": 1,
+      "width": 16,
+      "height": 16,
+      "total": 16,
+      "image": "AAAAAAkYISQhGAkAAAAAAAAAABswP0hLSD8wGwAAAAAAACE8UWBpbGlgUTwhAAAAABs8V2x7hIeEe2xXPBsAAAkwUWyBkJmcmZCBbFEwCQAYP2B7kJ+oq6ifkHtgPxgAIUhphJmosbSxqJmEaUghACRLbIecq7S3tKuch2xLJAAhSGmEmaixtLGomYRpSCEAGD9ge5CfqKuon5B7YD8YAAkwUWyBkJmcmZCBbFEwCQAAGzxXbHuEh4R7bFc8GwAAAAAhPFFgaWxpYFE8IQAAAAAAABswP0hLSD8wGwAAAAAAAAAACRghJCEYCQAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "protected_mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "spacing": [
+        1,
+        1
+      ],
+      "orientation": {
+        "top": {
+          "letter": "A",
+          "zh": "前"
+        },
+        "bottom": {
+          "letter": "P",
+          "zh": "后"
+        },
+        "left": {
+          "letter": "R",
+          "zh": "右"
+        },
+        "right": {
+          "letter": "L",
+          "zh": "左"
+        }
+      }
+    },
+    "operation": "frame"
+  },
+  {
+    "actor": "doctor",
+    "method": "POST",
+    "path": "/api/collab/v1/auth/logout",
+    "body": null,
+    "status": 200,
+    "response": {
+      "ok": true
+    },
+    "operation": "logout"
+  },
+  {
+    "actor": "doctor",
+    "method": "GET",
+    "path": "/api/collab/v1/me",
+    "body": null,
+    "status": 401,
+    "response": {
+      "request_id": "mock-trace-46",
+      "code": "UNAUTHENTICATED",
+      "detail": "请重新登录"
+    },
+    "operation": "me"
+  }
+]

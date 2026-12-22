@@ -6,6 +6,10 @@
 
 ![同一份合成脑 MRI 在三个切面显示全部标签，各结构按类别着色](docs/screenshots/guide/labels.webp)
 
+> **开发协作**　[双人接口协议与首轮联调](contracts/collab/v1/README.md) · [队员 1 开发指南](contracts/collab/v1/给队员1.txt) · [下载独立联调包](https://github.com/MyDear725/zhisuyiying/raw/refs/heads/main/contracts/collab/v1/zhisuyiying-collab-v1.zip)
+>
+> 协作接口处于设计与模拟联调阶段。解压后可用 Python 3.10 及以上版本运行 `python check.py`，无需安装平台、下载权重或导入病例。
+
 ## 页面导览
 
 第一次使用可以沿着这条路径走一遍：在「数据集浏览」导入影像，到「参考影像」打开样本，检查三视图和三维表面，然后点「开始标注」。下图使用合成脑 MRI 和胸部 CT，完整图解还包括框选复核、标注版本、练习和评分。

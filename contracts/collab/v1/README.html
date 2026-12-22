@@ -1,0 +1,766 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>智溯医影 · 双人开发接口协议 v1</title>
+<style>
+:root{--fg:#222f44;--mut:#516276;--line:#dedfdc;--blue:#23344a;--green:#09675b;--bg:#f6f5f1;--top:68px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px/1.8 "Microsoft YaHei UI","PingFang SC",Arial,sans-serif;color:var(--fg)}
+header{position:sticky;top:0;z-index:3;background:var(--blue);color:#fff}header>div{margin:auto;max-width:1460px;display:flex;align-items:center;min-height:var(--top);padding:0 4%;gap:16px}header b{font-size:19px;letter-spacing:2px}header small{color:#adcfca;letter-spacing:1px}
+nav{display:flex;margin-left:auto;gap:5px}button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 13px;background:#fff;cursor:pointer}button:hover{border-color:var(--green);color:var(--green)}button:focus-visible,a:focus-visible{outline:3px solid #ed9967}nav button{font-size:14px;color:#eee;background:none;border-color:transparent}nav button:hover{color:#f1d2b4}nav button.on{background:#f8eee2;color:#24384e}
+main{max-width:1460px;margin:auto;padding:34px 4% 80px}.wrap{display:grid;grid-template-columns:252px minmax(0,1fr);gap:42px}
+aside{position:sticky;top:96px;align-self:start;display:flex;flex-direction:column;gap:3px;max-height:calc(100vh - 120px);overflow:auto}aside>strong{font-size:13px;color:var(--green);margin:4px 10px 10px}aside a{color:var(--mut);text-decoration:none;font-size:14px;padding:8px 10px;border-radius:7px}aside a:hover,aside a.active{color:var(--green);background:#e1efea}
+article{min-width:0}section{scroll-margin-top:90px;border-top:1px solid var(--line);margin-top:32px;padding-top:17px}
+h1,h2,h3{line-height:1.36;margin:14px 0}h1{font-size:clamp(23px,3vw,34px);letter-spacing:.5px}h2{font-size:23px}h3{font-size:18px;margin-top:24px}p,ul,ol{margin:12px 0}li{margin-bottom:9px}ul,ol{padding-left:22px}
+blockquote{background:#e1eee9;border-left:4px solid #287d70;color:#144e48;padding:9px 19px;margin:16px 0; border-radius:0 9px 9px 0}
+.table{max-width:100%;overflow-x:auto;margin:18px 0;border:1px solid var(--line);border-radius:12px}
+table{border-spacing:0;width:100%;background:#fff;text-align:left;font-size:14px;line-height:1.75}th,td{padding:12px 15px;vertical-align:top;overflow-wrap:anywhere}th{font-size:13px;background:#e9eae6;color:#344358}td{border-top:1px solid #ebeae6}td:first-child{min-width:120px;font-weight:600}tr:hover td{background:#fbfbf7}
+code,pre{font-family:Consolas,"Cascadia Code",monospace;overflow-wrap:anywhere;font-size:14px}code{color:#06675d;background:#e6eeeb;border-radius:4px;padding:2px 4px}
+pre{padding:18px;margin:8px 0 16px;background:#17283c;white-space:pre-wrap;color:#e2f6f1;line-height:1.5;border-radius:11px;max-height:480px;overflow:auto}pre code{color:inherit;padding:0;background:transparent}small,.mut{color:var(--mut);font-size:13px}
+.filter{display:flex;gap:12px;margin:17px 0;flex-wrap:wrap}input{width:min(450px,100%);cursor:text;min-width:0}.filter small{align-self:center}
+.explorer{display:grid;grid-template-columns:360px minmax(0,1fr);gap:22px}.listing{max-height:calc(100vh - 250px);overflow:auto;display:flex;flex-direction:column;gap:5px;padding-right:8px}
+.listing button{text-align:left;font-size:14px;overflow-wrap:anywhere}.listing button.on{border-color:var(--green);background:#dfeee8}.listing small{display:block;font:13px/1.6 Consolas,monospace}.pill{display:inline-block;font:600 12px/1.5 Consolas,monospace;color:#0a6459;padding:2px 6px;background:#dcefe8;border-radius:4px;margin-right:7px}.post{color:#7d401b;background:#fbebda}
+.panel{background:white;border:1px solid var(--line);border-radius:12px;padding:12px 22px;min-width:0;overflow-wrap:anywhere;max-height:calc(100vh - 250px);overflow:auto}.panel h2{font-size:21px}.panel h3{font-size:16px}summary{cursor:pointer;padding:6px 0;font-weight:bold;color:var(--green)}.field{display:inline-block;font:14px Consolas,monospace;color:#135c57;padding:4px 6px;margin:1px;border-color:#badad1}.panel td{padding:6px 9px}.panel td:first-child{min-width:0}.hint{margin:16px 0 10px;color:#28514d;font-size:14px}.copy{font-size:12px;float:right;padding:1px 9px;margin-left:5px}
+@media(max-width:970px){.wrap,.explorer{display:block}aside{display:none}header small{display:none}header>div{gap:0}nav{gap:0}nav button{font-size:13px;padding:7px}header b{font-size:16px}main{padding-top:15px}.listing{max-height:230px;margin-bottom:18px}.panel{max-height:none;padding:12px}td,th{padding:8px}td:first-child{min-width:70px}.table table{min-width:505px}}
+@media print{header,aside,.copy,.filter{display:none}.wrap{display:block}main{padding:0}section{break-before:auto}h2,h3{break-after:avoid}tr,pre{break-inside:avoid}pre{max-height:none;color:black;background:#efefef}.table{overflow:visible}}
+</style></head>
+<body>
+<header><div><b>智溯医影</b><small>COLLAB　/　v1.0.0</small><nav><button class="on" data-tab="docs">交接指南</button><button data-tab="apis">接口速查</button><button data-tab="logs">联调实录</button></nav></div></header>
+<main>
+<div id="docs"><div class="wrap"><aside><strong>协作协议　 /　 目录</strong><a href="#s1">01　两个人从哪里开始</a><a href="#s2">02　先用模拟病例把页面跑起来</a><a href="#s3">03　共用规则</a><a href="#s4">04　首轮验收只走这条线</a><a href="#s5">05　影像与框选怎么对齐</a><a href="#s6">06　第二轮交接状态</a><a href="#s7">07　第三轮 Agent 的两人分界</a><a href="#s8">08　第四轮权重与下一例</a><a href="#s9">09　接口索引</a><a href="#s10">10　给队员 1 的验收清单</a><p class="hint">首次联调只看 01–05。接口速查可展开请求和响应字段。</p><button id="go">查看首轮接口 →</button></aside><article><h1>智溯医影 · 双人开发接口协议</h1>
+<p><strong>v1.0.0　｜　队长 A × 队员 1 B　｜　首轮联调稿</strong></p>
+<blockquote>
+<p>第一轮只验收一件事。管理员分配一例，学生画完并框选提问，研究生在收件箱打开学生提交的同一版、同一张切片、同一个框。双方今天就可以分别动手。</p>
+</blockquote><section id="s1"><h2>01　两个人从哪里开始</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>队长 A · 前端与 Agent 策略</th>
+<th>队员 1 B · 后端与影像算法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>先做</td>
+<td>A01–03 登录、派单、我的任务、编辑器、提交回执、研究生收件</td>
+<td>B01–03 身份、项目成员、派单、初稿与修订存储、框选疑问、提交事务</td>
+</tr>
+<tr>
+<td>怎么独立做</td>
+<td>用包内 <code>contracts.ts</code> 和模拟服务，先接 <code>/me</code>、<code>/assignments</code> 和详情</td>
+<td>按 <code>openapi.json</code> 的第 1 轮写 FastAPI 路由，用 <code>examples/first-round.json</code> 对照请求和预期结果</td>
+</tr>
+<tr>
+<td>尽量别改同一处</td>
+<td><code>frontend/src/</code>，另负责新模块 <code>backend/app/collab_agent/strategy.py</code> 的工具决策和复核排序</td>
+<td>新模块 <code>backend/app/collab/</code>，负责主路由注册、数据库迁移、授权、模型与实际像素操作</td>
+</tr>
+<tr>
+<td>第一次合并</td>
+<td>保留原三视图、手绘和版本 UI，只把数据源切回真实后端</td>
+<td>先提供手绘路径。无权重时关闭对应模型入口并返回原因，不能阻塞手绘联调</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>先接最小一组</strong>　B 先在测试环境预置账号和已派单病例。A 用登录、身份、我的工作单、详情、读片五个接口完成只读联调。再接手绘起稿、保存、提问和提交。详细字段在“接口速查”中按路径搜索。</p>
+<p><strong>交接顺序</strong>　B 补齐项目、成员和派单接口时，A 同步做管理页。然后一起对照下文第 4 节核对一次提交。首轮通过后再做返修和终审。其余轮次是预留协议，第一轮无需全部实现。</p>
+<p>本稿以本机 <code>2b01c82</code> 为核对基线。新增前缀 <code>/api/collab/v1</code>，这些路由待接入正式平台。现有 <code>/api/admin</code> 和 <code>contracts/imaging-review/v2</code> 留给原单机流程。包内只含协议、类型、合成样例和联调程序。</p></section><section id="s2"><h2>02　先用模拟病例把页面跑起来</h2>
+<p>把压缩包完整解压，在该目录打开 PowerShell。Python 3.10 及以上即可，无需安装依赖。以下命令也可用 <code>python</code> 替代 <code>py -3</code>。</p>
+<pre><code class="language-powershell">py -3 check.py
+py -3 mock_server.py
+</code></pre>
+<p>第一条启动临时实例，跑完两条路径自动退出。第二条启动空白服务，保持窗口打开。前端开发时把协作接口前缀设为 <code>http://127.0.0.1:8091/api/collab/v1</code>。服务只返回 JSON，界面仍由平台前端提供。允许本机 localhost 或 127.0.0.1 的 HTTP 开发端口访问。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>想先做哪页</th>
+<th>如何准备</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>管理员派单、学生工作台</td>
+<td>空白实例用 <code>admin</code> 登录，建项目后派单。切换 <code>student</code> 查看收件。按第 4 节操作</td>
+</tr>
+<tr>
+<td>研究生收件、学生已提交页</td>
+<td>保持刚启动的空白服务，另开终端在同一目录运行 <code>py -3 check.py --seed</code>。使用 <code>reviewer</code> 登录，或用 <code>student</code> 查 <code>mine=false</code></td>
+</tr>
+<tr>
+<td>从头再来</td>
+<td>Ctrl+C 停止后重启，内存清空。演示只有一个项目、一个病例，不能重复灌入</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>模拟账号</strong>　<code>admin</code> 是学生兼管理员，<code>student</code> 是获派学生，<code>reviewer</code> 是研究生，<code>doctor</code> 是终审医生。四个模拟口令均为 <code>demo-only</code>。真实环境由 B 从服务器创建账号，不导入这些口令。用不同浏览器上下文测试身份切换。</p>
+<h3>队长可直接复制的调用</h3>
+<pre><code class="language-typescript">import type { Session, AssignmentList } from &quot;./contracts&quot;
+
+const api = &quot;http://127.0.0.1:8091/api/collab/v1&quot;
+const login = await fetch(api + &quot;/auth/login&quot;, {
+  method: &quot;POST&quot;, headers: { &quot;Content-Type&quot;: &quot;application/json&quot; },
+  body: JSON.stringify({ username: &quot;reviewer&quot;, password: &quot;demo-only&quot; })
+})
+if (!login.ok) throw new Error((await login.json()).detail)
+const session: Session = await login.json()
+const inbox = await fetch(api + &quot;/assignments?mine=true&quot;, {
+  headers: { Authorization: &quot;Bearer &quot; + session.access_token }
+})
+if (!inbox.ok) throw new Error((await inbox.json()).detail)
+const { items }: AssignmentList = await inbox.json()
+// 预填后 items[0].notes[0].location 可直接交给三视图定位。
+</code></pre>
+<p><code>contracts.ts</code> 同时导出 <code>Operations</code>。例如 <code>Operations["edit"]["body"]</code> 约束保存请求，<code>Operations["edit"]["response"]</code> 约束返回的工作单。正式环境仅切换服务地址和登录凭据。模拟服务为 16³ 几何体，Ours 分支只放入预设掩码，无法衡量分割精度。第 2–4 轮专用路由在模拟服务返回 <code>503 NOT_MOCKED</code>。</p></section><section id="s3"><h2>03　共用规则</h2>
+<h3>身份和可见范围</h3>
+<ul>
+<li>采用服务端会话，登录返回 <code>access_token</code> 和 <code>user</code>。后续请求带 <code>Authorization: Bearer &lt;access_token&gt;</code>，登出废止会话。正式部署使用 HTTPS，令牌留在内存。登录过期提示重新登录，保留未提交笔迹供本人核对。</li>
+<li>服务端从会话读取 <code>user_id / role / is_admin</code>。不采信前端身份、<code>X-Demo-Role</code> 或请求体自报操作者。<code>is_admin</code> 是附加管理权限，不自动获得阅片、终审、导出或训练权。旧演示入口在协作部署须隔离或统一鉴权。</li>
+<li>项目有成员清单，管理员从中为每例指定三位不同的参与者。学生不能自领。<code>(project_id, case_id)</code> 只保留一张有效工作单。管理员可看派单进度，未参与时隐藏批注、影像、快照和位置。未分配给本人的影像、历史、文件与 Agent 资料均受相同检查。</li>
+<li><code>GET /assignments</code> 默认 <code>mine=true</code>，仅返回当前待我处理的工作单。<code>mine=false</code> 返回本人可见的全部状态，含已提交记录。管理员用 <code>mine=false&amp;project_id=…</code> 看进度。空列表固定 <code>{"items":[]}</code>。待起稿入口仅对 assigned 状态的获派学生显示。交接和编辑按钮依据 <code>allowed_actions</code> 和 <code>can_edit</code>，服务器再次检查。</li>
+<li>普通账号只能读取本人有权处理或已交接给本人的版本。研究生在首次提交后拿到影像，医生在送审后拿到影像。学生提交后仍能看本人快照、返修要求、已发布讲解和获准展示的对照版，不能读取上级私有草稿。无权访问的对象可统一返回 404。</li>
+</ul>
+<h3>标识符各管什么</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>字段</th>
+<th>类型</th>
+<th>双方约定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>project_id</code></td>
+<td>string</td>
+<td>一组成员、规范、方法与权限的边界</td>
+</tr>
+<tr>
+<td><code>dataset_id / task_id / case_id</code></td>
+<td>string</td>
+<td>影像集合、原平台影像任务及类别字典、具体样本。三者由后端校验，工作单路径中无需重复提交</td>
+</tr>
+<tr>
+<td><code>assignment_id</code></td>
+<td>string</td>
+<td>某项目中一例的协作工作单。跨角色流转、重开都沿用该编号</td>
+</tr>
+<tr>
+<td><code>label_version_id / revision</code></td>
+<td>正整数 / 非负整数</td>
+<td>原影像版本与像素修订号。二者共同指向一份精确掩码，初稿修订为 0。新建前 <code>version=null</code></td>
+</tr>
+<tr>
+<td><code>snapshot_id</code></td>
+<td>string</td>
+<td>服务端冻结的交接记录，含版本、父快照、操作者、阶段、时间。可同一掩码多次交接</td>
+</tr>
+<tr>
+<td><code>lock_version</code></td>
+<td>非负整数</td>
+<td>工作单并发锁。派单从 0 开始，起稿完成、增批注、发布、交接、重开时递增。仅改像素递增 <code>revision</code></td>
+</tr>
+<tr>
+<td><code>request_id</code></td>
+<td>string</td>
+<td>每次写操作新建唯一 ID，推荐复用 <code>newRequestId()</code>。超时重发使用同一 ID 及原请求体</td>
+</tr>
+<tr>
+<td><code>settings_revision</code></td>
+<td>非负整数</td>
+<td>项目配置单独加锁，不与影像修订混用</td>
+</tr>
+</tbody>
+</table></div>
+<h3>写入和失败</h3>
+<p>传输 UTF-8 JSON，字段使用 snake_case，时间为带时区的 ISO 8601，响应成功统一 200。任务受理后读 <code>status</code>，不能把受理当完成。路径参数必传，表内查询名后的 <code>?</code> 代表可省略。无值仅在声明可空时传 null。请求不带未声明字段。</p>
+<p>写掩码、提问、交接和预览都带 <code>expected_lock_version</code>、<code>label_version_id</code>、<code>expected_revision</code>，起稿只带工作单锁和方法。每次成功用回包更新状态，异步起稿在 <code>ready</code> 后重新 GET 详情。先校验会话与资源可见性，再查幂等回执，最后检查处理人、版本和动作。相同用户、相同请求号及内容复用原回执，异内容返回冲突。并发检查、掩码落库、冻结快照与交接按操作在同一事务完成。收到旧回执时不让页面倒退，必要时重新拉取详情。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>状态码与示例</th>
+<th>前端处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>401 <code>UNAUTHENTICATED</code></td>
+<td>重新登录</td>
+</tr>
+<tr>
+<td>403 <code>FORBIDDEN</code> / 404 <code>NOT_FOUND</code></td>
+<td>停止写入并刷新权限或列表</td>
+</tr>
+<tr>
+<td>409 <code>STALE_ASSIGNMENT</code> / <code>STALE_REVISION</code></td>
+<td>保留本地笔迹，读取当前锁、版本和差异，让用户决定重做。禁止静默覆盖</td>
+</tr>
+<tr>
+<td>409 <code>CASE_ASSIGNED</code> / <code>IDEMPOTENCY_MISMATCH</code> / <code>INVALID_STATE</code></td>
+<td>刷新派单或状态，检查是否重用了请求号</td>
+</tr>
+<tr>
+<td>410 <code>PREVIEW_EXPIRED</code></td>
+<td>复用原框重新预览</td>
+</tr>
+<tr>
+<td>422 <code>INVALID_REGION</code> / <code>PROTECTED_LABEL</code> / <code>NO_CHANGE</code></td>
+<td>保留本次选择，解释越界、标签保护或没有变化</td>
+</tr>
+<tr>
+<td>503 <code>MODEL_UNAVAILABLE</code> / <code>NOT_MOCKED</code></td>
+<td>保留手绘入口。后者只用于未模拟的路由</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-json">{&quot;code&quot;:&quot;STALE_REVISION&quot;,&quot;detail&quot;:&quot;请重新读取掩码&quot;,&quot;request_id&quot;:&quot;edit-stale&quot;,&quot;current_revision&quot;:1}
+</code></pre></section><section id="s4"><h2>04　首轮验收只走这条线</h2>
+<p>全部路径省略公共前缀。可以直接在 <code>examples/first-round.json</code> 按顺序查看请求和完整回包。示例令牌为占位符，登录时用本次真实返回的令牌。以下用空白手绘起稿，避免互相等模型。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>操作者</th>
+<th>请求</th>
+<th>应看到的变化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>管理员</td>
+<td><code>GET /users</code>、<code>GET /datasets</code>，再 <code>POST /projects</code></td>
+<td>项目 <code>p1</code> 绑定三名成员和一个影像任务</td>
+</tr>
+<tr>
+<td>管理员</td>
+<td><code>GET /projects/p1/cases?assigned=false</code>，再 <code>POST /projects/p1/assignments</code></td>
+<td><code>a1</code> 归 student，锁 0。已分配病例从待派列表消失</td>
+</tr>
+<tr>
+<td>学生</td>
+<td><code>GET /assignments?mine=true</code>，<code>POST /assignments/a1/runs</code></td>
+<td>空白或配置方法二选一。<code>GET /assignments/a1/runs/run1</code> 就绪后读详情，版本 101、修订 0、锁 1</td>
+</tr>
+<tr>
+<td>学生</td>
+<td><code>GET /assignments/a1/frame?plane=coronal&amp;slice_index=7&amp;label_value=1</code>，再请求 <code>/edits</code></td>
+<td>冠状位第 8 片，补 4 像素。修订 1、锁 1，重进仍在这里</td>
+</tr>
+<tr>
+<td>学生</td>
+<td><code>POST /assignments/a1/notes</code></td>
+<td>问题绑定 101 r1 和矩形，锁 2。疑问只留给上级，未调用 Agent</td>
+</tr>
+<tr>
+<td>学生</td>
+<td><code>POST /assignments/a1/transitions</code></td>
+<td><code>in_review</code>，锁 3，<code>owner_id=reviewer</code>，学生变只读。刷新“已提交”仍可查</td>
+</tr>
+<tr>
+<td>研究生</td>
+<td><code>GET /assignments?mine=true</code>，再读 <code>/assignments/a1</code> 与对应历史切片</td>
+<td><code>notes[0].location</code> 与原框一致，<code>snapshots</code> 最后一项绑定 101 r1</td>
+</tr>
+</tbody>
+</table></div>
+<h3>首轮请求体速查</h3>
+<p><strong>admin</strong>　<code>POST /projects</code></p>
+<pre><code class="language-json">{
+  &quot;request_id&quot;: &quot;p-1&quot;,
+  &quot;name&quot;: &quot;影像协作练习&quot;,
+  &quot;dataset_id&quot;: &quot;ds-demo&quot;,
+  &quot;task_id&quot;: &quot;task-demo&quot;,
+  &quot;method_id&quot;: &quot;ours_medsam2_bijros&quot;,
+  &quot;member_ids&quot;: [
+    &quot;student&quot;,
+    &quot;reviewer&quot;,
+    &quot;doctor&quot;
+  ]
+}
+</code></pre>
+<p><strong>admin</strong>　<code>POST /projects/p1/assignments</code></p>
+<pre><code class="language-json">{
+  &quot;request_id&quot;: &quot;a-1&quot;,
+  &quot;case_id&quot;: &quot;case-demo&quot;,
+  &quot;student_id&quot;: &quot;student&quot;,
+  &quot;reviewer_id&quot;: &quot;reviewer&quot;,
+  &quot;doctor_id&quot;: &quot;doctor&quot;
+}
+</code></pre>
+<p><strong>student</strong>　<code>POST /assignments/a1/runs</code></p>
+<pre><code class="language-json">{
+  &quot;request_id&quot;: &quot;start-1&quot;,
+  &quot;expected_lock_version&quot;: 0,
+  &quot;method_id&quot;: &quot;manual_drawing&quot;
+}
+</code></pre>
+<p><strong>student</strong>　<code>POST /assignments/a1/edits</code></p>
+<pre><code class="language-json">{
+  &quot;label_version_id&quot;: 101,
+  &quot;expected_revision&quot;: 0,
+  &quot;expected_lock_version&quot;: 1,
+  &quot;plane&quot;: &quot;coronal&quot;,
+  &quot;slice_index&quot;: 7,
+  &quot;label_value&quot;: 1,
+  &quot;request_id&quot;: &quot;edit-1&quot;,
+  &quot;manual_add&quot;: {
+    &quot;bbox&quot;: [
+      3,
+      4,
+      5,
+      6
+    ],
+    &quot;mask&quot;: &quot;AQEBAQ==&quot;
+  }
+}
+</code></pre>
+<p><strong>student</strong>　<code>POST /assignments/a1/notes</code></p>
+<pre><code class="language-json">{
+  &quot;label_version_id&quot;: 101,
+  &quot;expected_revision&quot;: 1,
+  &quot;expected_lock_version&quot;: 1,
+  &quot;request_id&quot;: &quot;note-1&quot;,
+  &quot;kind&quot;: &quot;question&quot;,
+  &quot;location&quot;: {
+    &quot;plane&quot;: &quot;coronal&quot;,
+    &quot;slice_index&quot;: 7,
+    &quot;label_value&quot;: 1,
+    &quot;box&quot;: [
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  &quot;body&quot;: &quot;这里的边界应该保留吗？&quot;
+}
+</code></pre>
+<p><strong>student</strong>　<code>POST /assignments/a1/transitions</code></p>
+<pre><code class="language-json">{
+  &quot;label_version_id&quot;: 101,
+  &quot;expected_revision&quot;: 1,
+  &quot;expected_lock_version&quot;: 2,
+  &quot;request_id&quot;: &quot;submit-1&quot;,
+  &quot;action&quot;: &quot;submit&quot;,
+  &quot;active_seconds&quot;: 18
+}
+</code></pre>
+<p><strong>真实联调通过标准</strong>　浏览器 1 提交后关闭，浏览器 2 登录研究生号，从收件箱进入并看到 4 个新增像素和原疑问。重复提交只出现一条记录。学生旧页面再次保存被拒绝。服务重启后记录仍在。持久化和多浏览器验收由正式后端执行，模拟程序仅测内存内交互。</p></section><section id="s5"><h2>05　影像与框选怎么对齐</h2>
+<ol>
+<li><code>plane</code> 取 <code>axial / sagittal / coronal</code>。<code>slice_index</code> 从 0 开始，界面显示加 1。<code>label_value</code> 用当前任务字典中的正整数。“全部标签”仅显示，读片时传有效类别和 <code>include_labels=true</code>，写入前必须选定一个目标类别。</li>
+<li><code>box</code> 与 <code>bbox</code> 都是显示方向下未缩放的图像像素 <code>[x0,y0,x1,y1)</code>。左上为原点，x 向右、y 向下。<code>0 ≤ x0 &lt; x1 ≤ width</code>，y 同理。疑问用 <code>location.box</code>，手绘补丁用 <code>bbox</code>。框选先逆变换屏幕平移、缩放和物理间距。三视图回跳时以原切面为主，其他切面通过同一体素定位。</li>
+<li><code>spacing=[行间距,列间距]</code>，单位毫米。<code>orientation</code> 以服务端返回的四边标记为准。影像、掩码、选区均沿用已有 <code>extract_slice</code> 方向，前端不二次旋转。不固定体积、像素间距和标签集合。读取历史片时 <code>label_version_id</code> 与 <code>view_revision</code> 成对传递，省略时读取当前被授权的版本。</li>
+<li><code>image</code> 为灰度 uint8，<code>mask</code> 和 <code>protected_mask</code> 为 0/1，每个像素 1 字节，逐行排列后 Base64。<code>label_layers</code> 按标签值字符串分层，每 8 个像素低位在前打包后 Base64。画笔补丁与候选局部掩码按框逐行 0/1 编码，长度为框宽 × 高。示例 <code>AQEBAQ==</code> 解码为四个 1。<code>manual_add</code> 和 <code>manual_remove</code> 至少有一项，不可交叠。</li>
+<li>传给后端的每次修改都检查有效框、掩码大小、版本、类别保护和返修白名单。若任一像素违规，整次拒绝。三视图切片、3D 和缩略图共享已保存修订。切换病例、标签或版本时清掉不匹配的预览和过期请求，保留当前版本可恢复的位置。</li>
+</ol></section><section id="s6"><h2>06　第二轮交接状态</h2>
+<p><code>/transitions</code> 是唯一的审核流转写入口。起稿 <code>/runs</code> 成功后进入初标。研究生和医生接件时以提交快照为底稿，后续编辑追加修订，交接记录不随之变化。若复制新版本，必须记录父快照并回传新的 <code>version</code>。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>当前状态</th>
+<th>谁执行什么</th>
+<th>结果和下一位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>assigned</code></td>
+<td>学生起稿，手绘或项目已配置且兼容的方法</td>
+<td><code>annotating</code>，学生。起稿失败仍待起稿，可改手绘</td>
+</tr>
+<tr>
+<td><code>annotating</code></td>
+<td>学生 <code>submit</code></td>
+<td><code>in_review</code>，研究生。冻结学生稿</td>
+</tr>
+<tr>
+<td><code>in_review</code></td>
+<td>研究生标为 <code>dispute</code> 的批注，执行 <code>escalate</code></td>
+<td>保留争议供医生裁决，工作单仍由研究生处理，可继续纠正或退回其他位置</td>
+</tr>
+<tr>
+<td><code>in_review</code></td>
+<td>研究生 <code>return_student</code></td>
+<td><code>revision_requested</code>，学生。必须提供退回原因及非空 <code>note_ids</code></td>
+</tr>
+<tr>
+<td><code>revision_requested</code></td>
+<td>学生 <code>resubmit</code></td>
+<td><code>in_review</code>，研究生。仅指定位置可修改，再次冻结学生稿</td>
+</tr>
+<tr>
+<td><code>in_review</code></td>
+<td>研究生 <code>send_doctor</code></td>
+<td><code>in_final</code>，医生。冻结复核稿，附待裁决争议</td>
+</tr>
+<tr>
+<td><code>in_final</code></td>
+<td>医生 <code>return_reviewer</code></td>
+<td><code>in_review</code>，研究生。含退回原因及定位批注</td>
+</tr>
+<tr>
+<td><code>in_final</code></td>
+<td>医生 <code>finalize</code></td>
+<td><code>finalized</code>，无当前处理人。未裁决争议禁止签字。冻结终稿并归档</td>
+</tr>
+<tr>
+<td><code>finalized</code></td>
+<td>原终审医生 <code>reopen</code>，附原因</td>
+<td><code>in_final</code>，原医生。撤销本次归档效力，保留历史。暂停依赖该终稿的训练与权重</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>can_edit=false</code> 一律只读。为 true 时，普通编辑 <code>write_regions=[]</code> 表示当前任务允许的全部区域。局部返修必须返回非空列表，只能修改对应切面、片号、类别及框内像素的并集。列表缺失或为空时返修锁定。禁止通过换轴、撤销或候选写入绕开。</li>
+<li><code>return_student / return_reviewer</code> 引用本单的 <code>return</code> 批注。<code>escalate</code> 引用本单 <code>dispute</code>。医生用 <code>resolution</code> 加 <code>reply_to</code> 回应争议，后端标记原争议已解决。研究生可直改、改后写讲解、局部退回、保留争议。发布讲解不改像素。</li>
+<li>学生用 <code>question</code>，研究生和医生可新增 <code>correction / explanation / risk</code> 等批注。每项记录定位与当时版本。草稿对学生不可见，下一位处理人能看到交接所需意见。发布前由研究生或医生确认 <code>body</code>，只有 <code>published &amp;&amp; confirmed_error</code> 才进入错题档案。需要对比时指定前后快照，普通差异不自动算错。</li>
+<li>事件记录服务器确认的操作者、时间、来源与版本。<code>active_seconds</code> 是本次交接前有效操作秒数，页面隐藏或闲置时暂停，由服务端做范围校验，不能替代审计时间。导出按授权和签字版本生成，下载时再检查有效性。</li>
+</ul></section><section id="s7"><h2>07　第三轮 Agent 的两人分界</h2>
+<p><strong>入口由队长负责。</strong> 仅在用户主动发消息时调用 <code>POST /assignments/{assignment_id}/agent/messages</code>。对话按用户、角色、工作单隔离。队员 1 从会话、项目、工作单补齐角色、数据集、月龄、标签名称与上下文。客户端的框是位置提示，不能据此默认整框增删。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>顺序</th>
+<th>责任人</th>
+<th>数据交接</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>B</td>
+<td>校验 <code>Ask</code> 的权限、版本、当前片、目标类别和单次授权。准备 <code>AgentInput</code>，包括疑问、真实修改、邻片信号、可引用资料和可用工具</td>
+</tr>
+<tr>
+<td>2</td>
+<td>A</td>
+<td><code>plan(context: AgentInput) → AgentPlan</code>，给出排序、拟调用的工具和区域。证据不足可返回空步骤及澄清问题</td>
+</tr>
+<tr>
+<td>3</td>
+<td>B</td>
+<td>逐步校验工具白名单和切片范围，执行本地取片、候选、检索或视觉调用。返回 <code>ToolResults</code>，记录真实像素数及执行回执</td>
+</tr>
+<tr>
+<td>4</td>
+<td>A</td>
+<td><code>compose(context, plan, results) → Narrative</code>，对不同角色说明依据、建议和不确定位置，输出讲解草稿</td>
+</tr>
+<tr>
+<td>5</td>
+<td>B</td>
+<td>将说明与真实回执、候选、来源合为 <code>Reply</code>。A 在界面展示改前改后及勾选项，用户点接受才调用 <code>/previews/accept</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>两个函数归 A，在 <code>backend/app/collab_agent/strategy.py</code> 内实现，参数和返回值用与同名 JSON Schema 一致的字典。B 负责 Pydantic 校验与调用，不直接改 A 的策略。先用 <code>examples/agent.json</code> 的同一份输入独立开发，字段定义见 <code>openapi.json → components.schemas</code>。工具名称仅允许 <code>locate / compare / evidence / quality / preview / teaching / explain</code>。</p>
+<ul>
+<li>A 的排序把已提争议、学生疑问、算法信号分开，保留定位和来源。B 只检索同项目可见规范及已发布批注。助手没有 GT、终审、发布教学、训练及自动保存权限。</li>
+<li>默认本地。仅当项目允许、操作者有权、<code>mode=vision</code> 且 <code>consent_external=true</code> 时才能进行本次外部请求。需先向用户说明实际发送的视图和文字，发送后重置授权。未授权请求不得外发。外部服务失败明确标明失败或本地回退。病人标识、原始影像正文及密钥不进入日志。</li>
+<li>建议文字与像素回执分别呈现。<code>no_change</code> 时解释原因，禁止显示“已修改”。像素数为候选变化量。预览绑定操作者、工作单、当前版、框和类别。<code>region_ids</code> 仅允许本人本次预览的可选区域，冲突像素不可应用。拒绝时本地丢弃，接受后重读当前修订。<code>restore</code> 仅能恢复本阶段获准范围，并追加新修订。</li>
+<li>框内局部删除、跨层延伸和清空整框属于不同意图。无法可靠定位时先询问，不能擅自扩大范围。学生问答以解释和定位为主，研究生看差异与教学，医生看争议和风险。</li>
+</ul></section><section id="s8"><h2>08　第四轮权重与下一例</h2>
+<p>项目先允许人工标注与已兼容的整例分割方法。训练默认关闭。<code>PATCH /settings</code> 指定模型、规范版本及授权开关，后端保管所有模型密钥。月龄字段按实际模型校验，本版儿童 Ours 对接沿用 6–24 整月，且还要检查 T1、年龄组、字典、权重和任务兼容性。未知月龄不猜测，不妨碍手绘。</p>
+<ol>
+<li>项目已授权开启增量学习时，医生签字成功后由 B 幂等排队。另提供 <code>POST /learning/jobs</code> 给已授权管理员补发失败任务。必须绑定生效的 <code>snapshot_id</code>、确切 <code>source_version</code> 与上游 <code>base_weight_id</code>。不能只看旧版 <code>completed</code>。</li>
+<li>同项目、年龄组串行，一份有效签字只允许一次有效训练。按源样本防重复计入，重开后重新签字须核查旧权重谱系。状态依次为 <code>queued → running → validating → ready</code>，失败进入 <code>failed / rejected</code>。验证记录包含策略版本、结论与报告编号。</li>
+<li>第一版将“训练结束”和“可以使用”分开。验证通过后授权管理员 <code>publish</code>，校验当前生效权重仍是 <code>expected_weight_id</code>。权重按项目、年龄组、代次管理。若指定 <code>next_assignment_id</code>，仅为同项目、同年龄组、尚未起稿且已派单的下一例创建初稿，并记录实际 <code>weight_id</code>。不覆盖已有草稿，不自动领取新病例。</li>
+<li>失败保留旧权重与已签字成果。<code>rollback</code> 回到最近有效父权重。签字撤销使对应源和后代暂停生效，记录受影响任务，病例历史保留。样本、标签清单和权重按权限单独导出。</li>
+</ol></section><section id="s9"><h2>09　接口索引</h2>
+<p>共用前缀 <code>/api/collab/v1</code>。先接第 1 轮，后续只按当前轮次加功能。请求和响应字段以 <code>openapi.json</code> 为准，角色、阶段、并发和联调行为以本文为准。协议变化先改定义、示例和类型，再由两人一起切换。v1 内只加可选字段，改名、删字段或改含义另开版本。</p>
+<h3>第1轮 · 学生提交 → 研究生接件</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>接口</th>
+<th>请求体 → 成功响应</th>
+<th>用途和权限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /auth/login</code></td>
+<td><code>Login</code> → <code>Session</code></td>
+<td>登录 · 公开，仅此接口免令牌</td>
+</tr>
+<tr>
+<td><code>GET /me</code></td>
+<td><code>—</code> → <code>User</code></td>
+<td>恢复身份 · 本人</td>
+</tr>
+<tr>
+<td><code>POST /auth/logout</code></td>
+<td><code>—</code> → <code>Ok</code></td>
+<td>退出并废止会话 · 本人</td>
+</tr>
+<tr>
+<td><code>GET /users</code></td>
+<td><code>—</code> → <code>UserList</code></td>
+<td>选择项目成员 · 管理员</td>
+</tr>
+<tr>
+<td><code>GET /datasets</code></td>
+<td><code>—</code> → <code>DatasetList</code></td>
+<td>查看数据集、任务、类别和方法 · 管理员；成员仅限已加入项目</td>
+</tr>
+<tr>
+<td><code>POST /projects</code></td>
+<td><code>NewProject</code> → <code>Project</code></td>
+<td>建项目并指定成员 · 管理员</td>
+</tr>
+<tr>
+<td><code>GET /projects</code></td>
+<td><code>—</code> → <code>ProjectList</code></td>
+<td>项目列表 · 管理员或项目成员</td>
+</tr>
+<tr>
+<td><code>GET /projects/{project_id}/cases</code> 查询 <code>assigned?</code></td>
+<td><code>—</code> → <code>SampleList</code></td>
+<td>按分配状态选病例 · 管理员</td>
+</tr>
+<tr>
+<td><code>POST /projects/{project_id}/assignments</code></td>
+<td><code>Assign</code> → <code>Assignment</code></td>
+<td>一例指定一名学生、一名研究生、一名医生 · 管理员</td>
+</tr>
+<tr>
+<td><code>GET /assignments</code> 查询 <code>project_id?</code>、<code>state?</code>、<code>mine?</code></td>
+<td><code>—</code> → <code>AssignmentList</code></td>
+<td>我的工作单 · 本人；管理员可看进度</td>
+</tr>
+<tr>
+<td><code>GET /assignments/{assignment_id}</code></td>
+<td><code>—</code> → <code>Assignment</code></td>
+<td>读取版本、疑问和可用操作 · 工作单参与人</td>
+</tr>
+<tr>
+<td><code>POST /assignments/{assignment_id}/runs</code></td>
+<td><code>Start</code> → <code>Run</code></td>
+<td>生成初稿或新建空白版本 · 获派学生</td>
+</tr>
+<tr>
+<td><code>GET /assignments/{assignment_id}/runs/{run_id}</code></td>
+<td><code>—</code> → <code>Run</code></td>
+<td>轮询初稿进度 · 工作单参与人</td>
+</tr>
+<tr>
+<td><code>GET /assignments/{assignment_id}/frame</code> 查询 <code>plane</code>、<code>slice_index</code>、<code>label_value</code>、<code>label_version_id?</code>、<code>view_revision?</code>、<code>include_labels?</code></td>
+<td><code>—</code> → <code>Frame</code></td>
+<td>读取当前或历史切片 · 工作单参与人</td>
+</tr>
+<tr>
+<td><code>POST /assignments/{assignment_id}/edits</code></td>
+<td><code>ManualEdit</code> → <code>Assignment</code></td>
+<td>保存手绘增删 · 当前处理人</td>
+</tr>
+<tr>
+<td><code>POST /assignments/{assignment_id}/notes</code></td>
+<td><code>NewNote</code> → <code>Assignment</code></td>
+<td>新增框选疑问或复核批注 · 当前处理人</td>
+</tr>
+<tr>
+<td><code>POST /assignments/{assignment_id}/transitions</code></td>
+<td><code>Transition</code> → <code>Assignment</code></td>
+<td>交接工作单，首轮仅 submit · 当前处理人；重开限原终审医生</td>
+</tr>
+</tbody>
+</table></div>
+<h3>第2轮 · 返修、裁决、学习反馈</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>接口</th>
+<th>请求体 → 成功响应</th>
+<th>用途和权限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /assignments/{assignment_id}/events</code></td>
+<td><code>—</code> → <code>EventList</code></td>
+<td>查询操作记录及有效用时 · 按可见范围</td>
+</tr>
+<tr>
+<td><code>GET /assignments/{assignment_id}/diff</code> 查询 <code>plane</code>、<code>slice_index</code>、<code>label_value</code>、<code>from_snapshot_id</code>、<code>to_snapshot_id</code></td>
+<td><code>—</code> → <code>Diff</code></td>
+<td>两版逐片比较 · 按快照可见范围</td>
+</tr>
+<tr>
+<td><code>POST /assignments/{assignment_id}/notes/{note_id}/publish</code></td>
+<td><code>Publish</code> → <code>Assignment</code></td>
+<td>教师审核并发布讲解 · 当前研究生或医生</td>
+</tr>
+<tr>
+<td><code>GET /me/feedback</code> 查询 <code>assignment_id?</code>、<code>label_value?</code>、<code>confirmed_error?</code></td>
+<td><code>—</code> → <code>NoteList</code></td>
+<td>读取反馈和已确认错误 · 学生本人</td>
+</tr>
+<tr>
+<td><code>GET /projects/{project_id}/archive</code></td>
+<td><code>—</code> → <code>ArchiveItemList</code></td>
+<td>已生效的签字版本清单 · 项目授权管理员或终审医生</td>
+</tr>
+<tr>
+<td><code>POST /projects/{project_id}/exports</code></td>
+<td><code>Export</code> → <code>FileTicket</code></td>
+<td>创建导出任务 · 有导出授权的管理员或终审医生</td>
+</tr>
+<tr>
+<td><code>GET /projects/{project_id}/exports/{export_id}</code></td>
+<td><code>—</code> → <code>FileTicket</code></td>
+<td>查看导出状态 · 已授权的发起人</td>
+</tr>
+<tr>
+<td><code>GET /projects/{project_id}/exports/{export_id}/file</code></td>
+<td><code>—</code> → <code>BINARY</code></td>
+<td>下载 ZIP · 已授权的发起人</td>
+</tr>
+</tbody>
+</table></div>
+<h3>第3轮 · 按需调用 Agent</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>接口</th>
+<th>请求体 → 成功响应</th>
+<th>用途和权限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /assignments/{assignment_id}/agent/messages</code></td>
+<td><code>—</code> → <code>Conversation</code></td>
+<td>恢复本人的对话 · 同一用户、角色、工作单</td>
+</tr>
+<tr>
+<td><code>POST /assignments/{assignment_id}/agent/messages</code></td>
+<td><code>Ask</code> → <code>Reply</code></td>
+<td>主动问答、工具调用或预览 · 有该版本阅读权限的参与人</td>
+</tr>
+<tr>
+<td><code>POST /assignments/{assignment_id}/previews/accept</code></td>
+<td><code>Accept</code> → <code>Assignment</code></td>
+<td>确认选中区域并写入 · 当前处理人</td>
+</tr>
+<tr>
+<td><code>POST /assignments/{assignment_id}/restore</code></td>
+<td><code>Restore</code> → <code>Assignment</code></td>
+<td>撤销到本阶段历史修订，追加新修订 · 当前处理人</td>
+</tr>
+<tr>
+<td><code>POST /assignments/{assignment_id}/evidence</code></td>
+<td><code>EvidenceQuery</code> → <code>SourceList</code></td>
+<td>检索项目规范与获准批注 · 工作单参与人</td>
+</tr>
+<tr>
+<td><code>POST /projects/{project_id}/protocols</code></td>
+<td><code>Protocol</code> → <code>Source</code></td>
+<td>录入规范并生成引用版本 · 管理员</td>
+</tr>
+</tbody>
+</table></div>
+<h3>第4轮 · 增量学习与权重发布</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>接口</th>
+<th>请求体 → 成功响应</th>
+<th>用途和权限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PATCH /projects/{project_id}/settings</code></td>
+<td><code>Settings</code> → <code>Project</code></td>
+<td>更新项目配置 · 管理员</td>
+</tr>
+<tr>
+<td><code>PATCH /projects/{project_id}/cases/{case_id}/age</code></td>
+<td><code>Age</code> → <code>Sample</code></td>
+<td>补录婴幼儿项目月龄 · 管理员</td>
+</tr>
+<tr>
+<td><code>POST /projects/{project_id}/learning/jobs</code></td>
+<td><code>Learn</code> → <code>Job</code></td>
+<td>创建训练任务 · 获项目授权的管理员</td>
+</tr>
+<tr>
+<td><code>GET /projects/{project_id}/learning/jobs</code></td>
+<td><code>—</code> → <code>JobList</code></td>
+<td>查询训练与验证状态 · 管理员、项目医生</td>
+</tr>
+<tr>
+<td><code>GET /projects/{project_id}/weights</code></td>
+<td><code>—</code> → <code>WeightList</code></td>
+<td>查询权重代次及生效状态 · 管理员、项目医生</td>
+</tr>
+<tr>
+<td><code>POST /projects/{project_id}/learning/jobs/{job_id}/release</code></td>
+<td><code>Release</code> → <code>Job</code></td>
+<td>发布或回滚权重 · 获项目授权的管理员</td>
+</tr>
+</tbody>
+</table></div></section><section id="s10"><h2>10　给队员 1 的验收清单</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>对应任务</th>
+<th>两人一起验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A01–03 / B01–03</td>
+<td>换账号能看对任务，手绘和自动起稿都能提交，续画不丢，研究生定位正确。双击只生成一次交接，非成员不能下载</td>
+</tr>
+<tr>
+<td>A04–06 / B04–06</td>
+<td>同例直改、局部退回、争议裁决可以组合。返修框外写入被拒，医生终稿可重开。学生只能看到已发布意见</td>
+</tr>
+<tr>
+<td>A07–09 / B07–09</td>
+<td>用户不提问时不自动发送。相同框可定位到同一片。候选为零、预览过期、模型离线均可继续手绘。讲解草稿经人工确认才发布</td>
+</tr>
+<tr>
+<td>A10–12 / B10–12</td>
+<td>未终审、重复提交或已撤销的终稿不能触发有效训练。新权重可追溯和回滚。两机一致、备份可恢复，三视图、3D、全标签配色、档案页无回归</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>原项目对照位置</strong>　前端 <code>frontend/src/lib/api.ts</code>、<code>imaging.ts</code>、<code>sliceDisplay.ts</code>、<code>volumeLabels.ts</code>。后端 <code>backend/app/main.py</code>、<code>imaging_routes.py</code>、<code>imaging_workspace.py</code>、<code>ours_learning.py</code>。B 在协作路由鉴权后复用原有读片、保存、整例计算、预览能力。A 用独立的协作客户端适配现有组件。保留原任务、原影像版本、旧记录及原多方法入口。</p></section></article></div></div>
+<div id="explore" hidden><h1 id="name"></h1><p class="mut" id="desc"></p><div class="filter"><input type="search" id="q" placeholder="搜索路径、操作、类型或错误码" aria-label="搜索"><select id="phase" aria-label="筛选"></select><small id="count"></small></div><div class="explorer"><div class="listing" id="list"></div><div id="detail" class="panel"></div></div></div>
+</main>
+<script>
+const [ops,schemes,logs,agent]=[[{"id":"login","path":"/api/collab/v1/auth/login","method":"POST","phase":"第1轮","title":"登录","who":"公开，仅此接口免令牌","params":[],"req":"Login","res":"Session","mock":true,"example":{"actor":"admin","method":"POST","path":"/api/collab/v1/auth/login","body":{"username":"admin","password":"demo-only"},"status":200,"response":{"access_token":"DEMO_TOKEN_admin","user":{"user_id":"admin","display_name":"派单管理员","role":"student","is_admin":true},"expires_at":"2026-12-22T17:32:34.290368+00:00"},"operation":"login"}},{"id":"me","path":"/api/collab/v1/me","method":"GET","phase":"第1轮","title":"恢复身份","who":"本人","params":[],"req":"","res":"User","mock":true,"example":{"actor":"admin","method":"GET","path":"/api/collab/v1/me","body":null,"status":200,"response":{"user_id":"admin","display_name":"派单管理员","role":"student","is_admin":true},"operation":"me"}},{"id":"logout","path":"/api/collab/v1/auth/logout","method":"POST","phase":"第1轮","title":"退出并废止会话","who":"本人","params":[],"req":"","res":"Ok","mock":true,"example":{"actor":"doctor","method":"POST","path":"/api/collab/v1/auth/logout","body":null,"status":200,"response":{"ok":true},"operation":"logout"}},{"id":"users","path":"/api/collab/v1/users","method":"GET","phase":"第1轮","title":"选择项目成员","who":"管理员","params":[],"req":"","res":"UserList","mock":true,"example":{"actor":"admin","method":"GET","path":"/api/collab/v1/users","body":null,"status":200,"response":{"items":[{"user_id":"admin","display_name":"派单管理员","role":"student","is_admin":true},{"user_id":"student","display_name":"初学者","role":"student","is_admin":false},{"user_id":"reviewer","display_name":"研究生","role":"reviewer","is_admin":false},{"user_id":"doctor","display_name":"终审医生","role":"doctor","is_admin":false}]},"operation":"users"}},{"id":"datasets","path":"/api/collab/v1/datasets","method":"GET","phase":"第1轮","title":"查看数据集、任务、类别和方法","who":"管理员；成员仅限已加入项目","params":[],"req":"","res":"DatasetList","mock":true,"example":{"actor":"admin","method":"GET","path":"/api/collab/v1/datasets","body":null,"status":200,"response":{"items":[{"dataset_id":"ds-demo","task_id":"task-demo","name":"合成几何体 · 非临床影像","labels":{"1":"模拟结构甲","2":"模拟结构乙"},"methods":[{"method_id":"manual_drawing","name":"手动","available":true,"reason":"仅模拟，不加载模型"},{"method_id":"ours_medsam2_bijros","name":"Ours","available":true,"reason":"仅模拟，不加载模型"}]}]},"operation":"datasets"}},{"id":"createProject","path":"/api/collab/v1/projects","method":"POST","phase":"第1轮","title":"建项目并指定成员","who":"管理员","params":[],"req":"NewProject","res":"Project","mock":true,"example":{"actor":"admin","method":"POST","path":"/api/collab/v1/projects","body":{"request_id":"p-1","name":"影像协作练习","dataset_id":"ds-demo","task_id":"task-demo","method_id":"ours_medsam2_bijros","member_ids":["student","reviewer","doctor"]},"status":200,"response":{"project_id":"p1","settings_revision":0,"learning_enabled":false,"external_allowed":false,"protocol_version":null,"name":"影像协作练习","dataset_id":"ds-demo","task_id":"task-demo","method_id":"ours_medsam2_bijros","member_ids":["student","reviewer","doctor"]},"operation":"createProject"}},{"id":"projects","path":"/api/collab/v1/projects","method":"GET","phase":"第1轮","title":"项目列表","who":"管理员或项目成员","params":[],"req":"","res":"ProjectList","mock":true,"example":{"actor":"student","method":"GET","path":"/api/collab/v1/projects","body":null,"status":200,"response":{"items":[{"project_id":"p1","settings_revision":0,"learning_enabled":false,"external_allowed":false,"protocol_version":null,"name":"影像协作练习","dataset_id":"ds-demo","task_id":"task-demo","method_id":"ours_medsam2_bijros","member_ids":["student","reviewer","doctor"]}]},"operation":"projects"}},{"id":"samples","path":"/api/collab/v1/projects/{project_id}/cases","method":"GET","phase":"第1轮","title":"按分配状态选病例","who":"管理员","params":[{"name":"project_id","in":"path","required":true,"schema":{"type":"string","minLength":1}},{"name":"assigned","in":"query","required":false,"schema":{"type":"boolean"}}],"req":"","res":"SampleList","mock":true,"example":{"actor":"admin","method":"GET","path":"/api/collab/v1/projects/p1/cases?assigned=false","body":null,"status":200,"response":{"items":[{"case_id":"case-demo","display_name":"模拟样本 001","age_months":12,"sequence":"T1","assigned":false}]},"operation":"samples"}},{"id":"assign","path":"/api/collab/v1/projects/{project_id}/assignments","method":"POST","phase":"第1轮","title":"一例指定一名学生、一名研究生、一名医生","who":"管理员","params":[{"name":"project_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"Assign","res":"Assignment","mock":true,"example":{"actor":"admin","method":"POST","path":"/api/collab/v1/projects/p1/assignments","body":{"request_id":"a-1","case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor"},"status":200,"response":{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"assigned","owner_id":"student","lock_version":0,"version":null,"method_id":null,"write_regions":[],"notes":[],"snapshots":[],"resume":null,"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":false,"allowed_actions":[]},"operation":"assign"}},{"id":"inbox","path":"/api/collab/v1/assignments","method":"GET","phase":"第1轮","title":"我的工作单","who":"本人；管理员可看进度","params":[{"name":"project_id","in":"query","required":false,"schema":{"type":"string","minLength":1}},{"name":"state","in":"query","required":false,"schema":{"$ref":"#/components/schemas/State"}},{"name":"mine","in":"query","required":false,"schema":{"type":"boolean"}}],"req":"","res":"AssignmentList","mock":true,"example":{"actor":"student","method":"GET","path":"/api/collab/v1/assignments?mine=true&state=assigned","body":null,"status":200,"response":{"items":[{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"assigned","owner_id":"student","lock_version":0,"version":null,"method_id":null,"write_regions":[],"notes":[],"snapshots":[],"resume":null,"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":false,"allowed_actions":[]}]},"operation":"inbox"}},{"id":"detail","path":"/api/collab/v1/assignments/{assignment_id}","method":"GET","phase":"第1轮","title":"读取版本、疑问和可用操作","who":"工作单参与人","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"","res":"Assignment","mock":true,"example":{"actor":"student","method":"GET","path":"/api/collab/v1/assignments/a1","body":null,"status":200,"response":{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"annotating","owner_id":"student","lock_version":1,"version":{"label_version_id":101,"revision":0},"method_id":"manual_drawing","write_regions":[],"notes":[],"snapshots":[{"snapshot_id":"snap-1","version":{"label_version_id":101,"revision":0},"stage":"initial","actor_id":"student","created_at":"2026-12-22T16:32:34.383533+00:00","parent_snapshot_id":null,"valid":true,"active_seconds":0}],"resume":null,"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":true,"allowed_actions":["submit"]},"operation":"detail"}},{"id":"start","path":"/api/collab/v1/assignments/{assignment_id}/runs","method":"POST","phase":"第1轮","title":"生成初稿或新建空白版本","who":"获派学生","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"Start","res":"Run","mock":true,"example":{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/runs","body":{"request_id":"start-1","expected_lock_version":0,"method_id":"manual_drawing"},"status":200,"response":{"run_id":"run1","assignment_id":"a1","status":"ready","version":{"label_version_id":101,"revision":0},"reason":"合成示例，未运行模型"},"operation":"start"}},{"id":"run","path":"/api/collab/v1/assignments/{assignment_id}/runs/{run_id}","method":"GET","phase":"第1轮","title":"轮询初稿进度","who":"工作单参与人","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}},{"name":"run_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"","res":"Run","mock":true,"example":{"actor":"student","method":"GET","path":"/api/collab/v1/assignments/a1/runs/run1","body":null,"status":200,"response":{"run_id":"run1","assignment_id":"a1","status":"ready","version":{"label_version_id":101,"revision":0},"reason":"合成示例，未运行模型"},"operation":"run"}},{"id":"frame","path":"/api/collab/v1/assignments/{assignment_id}/frame","method":"GET","phase":"第1轮","title":"读取当前或历史切片","who":"工作单参与人","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}},{"name":"plane","in":"query","required":true,"schema":{"$ref":"#/components/schemas/Plane"}},{"name":"slice_index","in":"query","required":true,"schema":{"type":"integer","minimum":0}},{"name":"label_value","in":"query","required":true,"schema":{"type":"integer","minimum":1}},{"name":"label_version_id","in":"query","required":false,"schema":{"type":"integer","minimum":1}},{"name":"view_revision","in":"query","required":false,"schema":{"type":"integer","minimum":0}},{"name":"include_labels","in":"query","required":false,"schema":{"type":"boolean"}}],"req":"","res":"Frame","mock":true,"example":{"actor":"student","method":"GET","path":"/api/collab/v1/assignments/a1/frame?plane=coronal&slice_index=7&label_value=1&include_labels=true","body":null,"status":200,"response":{"plane":"coronal","slice_index":7,"label_value":1,"label_version_id":101,"revision":0,"width":16,"height":16,"total":16,"image":"AAAADyQzPD88MyQPAAAAAAAAGzZLWmNmY1pLNhsAAAAAGzxXbHuEh4R7bFc8GwAADzZXcoeWn6KflodyVzYPACRLbIecq7S3tKuch2xLJAAzWnuWq7rDxsO6q5Z7WjMGPGOEn7TDzM/Mw7SfhGM8Dz9mh6K3xs/Sz8a3oodmPxI8Y4SftMPMz8zDtJ+EYzwPM1p7lqu6w8bDuquWe1ozBiRLbIecq7S3tKuch2xLJAAPNldyh5afop+Wh3JXNg8AABs8V2x7hIeEe2xXPBsAAAAAGzZLWmNmY1pLNhsAAAAAAAAPJDM8PzwzJA8AAAAAAAAAAAAGDxIPBgAAAAAAAA==","mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","protected_mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","spacing":[1,1],"orientation":{"top":{"letter":"S","zh":"上"},"bottom":{"letter":"I","zh":"下"},"left":{"letter":"R","zh":"右"},"right":{"letter":"L","zh":"左"}},"label_layers":{}},"operation":"frame"}},{"id":"edit","path":"/api/collab/v1/assignments/{assignment_id}/edits","method":"POST","phase":"第1轮","title":"保存手绘增删","who":"当前处理人","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"ManualEdit","res":"Assignment","mock":true,"example":{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/edits","body":{"label_version_id":101,"expected_revision":0,"expected_lock_version":1,"plane":"coronal","slice_index":7,"label_value":1,"request_id":"edit-1","manual_add":{"bbox":[3,4,5,6],"mask":"AQEBAQ=="}},"status":200,"response":{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"annotating","owner_id":"student","lock_version":1,"version":{"label_version_id":101,"revision":1},"method_id":"manual_drawing","write_regions":[],"notes":[],"snapshots":[{"snapshot_id":"snap-1","version":{"label_version_id":101,"revision":0},"stage":"initial","actor_id":"student","created_at":"2026-12-22T16:32:34.383533+00:00","parent_snapshot_id":null,"valid":true,"active_seconds":0}],"resume":{"plane":"coronal","slice_index":7,"label_value":1},"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":true,"allowed_actions":["submit"]},"operation":"edit"}},{"id":"note","path":"/api/collab/v1/assignments/{assignment_id}/notes","method":"POST","phase":"第1轮","title":"新增框选疑问或复核批注","who":"当前处理人","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"NewNote","res":"Assignment","mock":true,"example":{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/notes","body":{"label_version_id":101,"expected_revision":1,"expected_lock_version":1,"request_id":"note-1","kind":"question","location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"body":"这里的边界应该保留吗？"},"status":200,"response":{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"annotating","owner_id":"student","lock_version":2,"version":{"label_version_id":101,"revision":1},"method_id":"manual_drawing","write_regions":[],"notes":[{"assignment_id":"a1","note_id":"n1","kind":"question","author_id":"student","version":{"label_version_id":101,"revision":1},"location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"body":"这里的边界应该保留吗？","created_at":"2026-12-22T16:32:34.416629+00:00","resolved":false,"published":false,"confirmed_error":false,"reply_to":null}],"snapshots":[{"snapshot_id":"snap-1","version":{"label_version_id":101,"revision":0},"stage":"initial","actor_id":"student","created_at":"2026-12-22T16:32:34.383533+00:00","parent_snapshot_id":null,"valid":true,"active_seconds":0}],"resume":{"plane":"coronal","slice_index":7,"label_value":1},"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":true,"allowed_actions":["submit"]},"operation":"note"}},{"id":"transition","path":"/api/collab/v1/assignments/{assignment_id}/transitions","method":"POST","phase":"第1轮","title":"交接工作单，首轮仅 submit","who":"当前处理人；重开限原终审医生","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"Transition","res":"Assignment","mock":true,"example":{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/transitions","body":{"label_version_id":101,"expected_revision":1,"expected_lock_version":2,"request_id":"submit-1","action":"submit","active_seconds":18},"status":200,"response":{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"in_review","owner_id":"reviewer","lock_version":3,"version":{"label_version_id":101,"revision":1},"method_id":"manual_drawing","write_regions":[],"notes":[{"assignment_id":"a1","note_id":"n1","kind":"question","author_id":"student","version":{"label_version_id":101,"revision":1},"location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"body":"这里的边界应该保留吗？","created_at":"2026-12-22T16:32:34.416629+00:00","resolved":false,"published":false,"confirmed_error":false,"reply_to":null}],"snapshots":[{"snapshot_id":"snap-1","version":{"label_version_id":101,"revision":0},"stage":"initial","actor_id":"student","created_at":"2026-12-22T16:32:34.383533+00:00","parent_snapshot_id":null,"valid":true,"active_seconds":0},{"snapshot_id":"snap-2","version":{"label_version_id":101,"revision":1},"stage":"student","actor_id":"student","created_at":"2026-12-22T16:32:34.420595+00:00","parent_snapshot_id":"snap-1","valid":true,"active_seconds":18}],"resume":{"plane":"coronal","slice_index":7,"label_value":1},"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":false,"allowed_actions":[]},"operation":"transition"}},{"id":"events","path":"/api/collab/v1/assignments/{assignment_id}/events","method":"GET","phase":"第2轮","title":"查询操作记录及有效用时","who":"按可见范围","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"","res":"EventList","mock":false,"example":null},{"id":"diff","path":"/api/collab/v1/assignments/{assignment_id}/diff","method":"GET","phase":"第2轮","title":"两版逐片比较","who":"按快照可见范围","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}},{"name":"plane","in":"query","required":true,"schema":{"$ref":"#/components/schemas/Plane"}},{"name":"slice_index","in":"query","required":true,"schema":{"type":"integer","minimum":0}},{"name":"label_value","in":"query","required":true,"schema":{"type":"integer","minimum":1}},{"name":"from_snapshot_id","in":"query","required":true,"schema":{"type":"string","minLength":1}},{"name":"to_snapshot_id","in":"query","required":true,"schema":{"type":"string","minLength":1}}],"req":"","res":"Diff","mock":false,"example":null},{"id":"publishNote","path":"/api/collab/v1/assignments/{assignment_id}/notes/{note_id}/publish","method":"POST","phase":"第2轮","title":"教师审核并发布讲解","who":"当前研究生或医生","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}},{"name":"note_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"Publish","res":"Assignment","mock":false,"example":null},{"id":"feedback","path":"/api/collab/v1/me/feedback","method":"GET","phase":"第2轮","title":"读取反馈和已确认错误","who":"学生本人","params":[{"name":"assignment_id","in":"query","required":false,"schema":{"type":"string","minLength":1}},{"name":"label_value","in":"query","required":false,"schema":{"type":"integer","minimum":1}},{"name":"confirmed_error","in":"query","required":false,"schema":{"type":"boolean"}}],"req":"","res":"NoteList","mock":false,"example":null},{"id":"archive","path":"/api/collab/v1/projects/{project_id}/archive","method":"GET","phase":"第2轮","title":"已生效的签字版本清单","who":"项目授权管理员或终审医生","params":[{"name":"project_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"","res":"ArchiveItemList","mock":false,"example":null},{"id":"export","path":"/api/collab/v1/projects/{project_id}/exports","method":"POST","phase":"第2轮","title":"创建导出任务","who":"有导出授权的管理员或终审医生","params":[{"name":"project_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"Export","res":"FileTicket","mock":false,"example":null},{"id":"exportState","path":"/api/collab/v1/projects/{project_id}/exports/{export_id}","method":"GET","phase":"第2轮","title":"查看导出状态","who":"已授权的发起人","params":[{"name":"project_id","in":"path","required":true,"schema":{"type":"string","minLength":1}},{"name":"export_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"","res":"FileTicket","mock":false,"example":null},{"id":"download","path":"/api/collab/v1/projects/{project_id}/exports/{export_id}/file","method":"GET","phase":"第2轮","title":"下载 ZIP","who":"已授权的发起人","params":[{"name":"project_id","in":"path","required":true,"schema":{"type":"string","minLength":1}},{"name":"export_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"","res":"","mock":false,"example":null},{"id":"conversation","path":"/api/collab/v1/assignments/{assignment_id}/agent/messages","method":"GET","phase":"第3轮","title":"恢复本人的对话","who":"同一用户、角色、工作单","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"","res":"Conversation","mock":false,"example":null},{"id":"ask","path":"/api/collab/v1/assignments/{assignment_id}/agent/messages","method":"POST","phase":"第3轮","title":"主动问答、工具调用或预览","who":"有该版本阅读权限的参与人","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"Ask","res":"Reply","mock":false,"example":{"body":{"request_id":"ask-r1","expected_lock_version":3,"label_version_id":101,"expected_revision":1,"mode":"local","consent_external":false,"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6],"intent":"remove","message":"这块是不是多标了？请只预览有依据的部分。"},"response":{"conversation_id":"c1","request_id":"ask-r1","answer":"框内本片标了 4 个像素，相邻两片都没有。仅凭这个差异无法判断该删除。本次没有可移除候选，未写入。","focus":[{"location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"reason":"学生提问的位置","source_ids":["measure-1"]}],"teaching_draft":null,"receipts":[{"tool":"compare","mode":"local","status":"succeeded","external_sent":false,"added_pixels":0,"removed_pixels":0,"reason":"已读取本片和邻片"},{"tool":"preview","mode":"local","status":"no_change","external_sent":false,"added_pixels":0,"removed_pixels":0,"reason":"邻片差异不足以自动去除"}],"sources":[{"source_id":"measure-1","title":"合成示例 · 邻片标签对照","locator":"coronal/7/1","excerpt":"框内本片有 4 个前景像素，前后片各 0 个。","source_type":"image_measurement"}],"preview":null},"static_example":true}},{"id":"accept","path":"/api/collab/v1/assignments/{assignment_id}/previews/accept","method":"POST","phase":"第3轮","title":"确认选中区域并写入","who":"当前处理人","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"Accept","res":"Assignment","mock":false,"example":{"body":{"request_id":"accept-1","expected_lock_version":3,"label_version_id":101,"expected_revision":1,"preview_id":"pv1","region_ids":["r1"]},"response":null,"static_example":true}},{"id":"restore","path":"/api/collab/v1/assignments/{assignment_id}/restore","method":"POST","phase":"第3轮","title":"撤销到本阶段历史修订，追加新修订","who":"当前处理人","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"Restore","res":"Assignment","mock":false,"example":null},{"id":"evidence","path":"/api/collab/v1/assignments/{assignment_id}/evidence","method":"POST","phase":"第3轮","title":"检索项目规范与获准批注","who":"工作单参与人","params":[{"name":"assignment_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"EvidenceQuery","res":"SourceList","mock":false,"example":null},{"id":"protocol","path":"/api/collab/v1/projects/{project_id}/protocols","method":"POST","phase":"第3轮","title":"录入规范并生成引用版本","who":"管理员","params":[{"name":"project_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"Protocol","res":"Source","mock":false,"example":null},{"id":"settings","path":"/api/collab/v1/projects/{project_id}/settings","method":"PATCH","phase":"第4轮","title":"更新项目配置","who":"管理员","params":[{"name":"project_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"Settings","res":"Project","mock":false,"example":null},{"id":"age","path":"/api/collab/v1/projects/{project_id}/cases/{case_id}/age","method":"PATCH","phase":"第4轮","title":"补录婴幼儿项目月龄","who":"管理员","params":[{"name":"project_id","in":"path","required":true,"schema":{"type":"string","minLength":1}},{"name":"case_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"Age","res":"Sample","mock":false,"example":null},{"id":"learn","path":"/api/collab/v1/projects/{project_id}/learning/jobs","method":"POST","phase":"第4轮","title":"创建训练任务","who":"获项目授权的管理员","params":[{"name":"project_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"Learn","res":"Job","mock":false,"example":null},{"id":"jobs","path":"/api/collab/v1/projects/{project_id}/learning/jobs","method":"GET","phase":"第4轮","title":"查询训练与验证状态","who":"管理员、项目医生","params":[{"name":"project_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"","res":"JobList","mock":false,"example":null},{"id":"weights","path":"/api/collab/v1/projects/{project_id}/weights","method":"GET","phase":"第4轮","title":"查询权重代次及生效状态","who":"管理员、项目医生","params":[{"name":"project_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"","res":"WeightList","mock":false,"example":null},{"id":"release","path":"/api/collab/v1/projects/{project_id}/learning/jobs/{job_id}/release","method":"POST","phase":"第4轮","title":"发布或回滚权重","who":"获项目授权的管理员","params":[{"name":"project_id","in":"path","required":true,"schema":{"type":"string","minLength":1}},{"name":"job_id","in":"path","required":true,"schema":{"type":"string","minLength":1}}],"req":"Release","res":"Job","mock":false,"example":null}],{"Role":{"type":"string","enum":["student","reviewer","doctor"]},"State":{"type":"string","enum":["assigned","annotating","in_review","revision_requested","in_final","finalized"]},"Action":{"type":"string","enum":["submit","return_student","resubmit","escalate","send_doctor","return_reviewer","finalize","reopen"]},"Plane":{"type":"string","enum":["axial","sagittal","coronal"]},"Intent":{"type":"string","enum":["add","remove","reshape"]},"Tool":{"type":"string","enum":["locate","compare","evidence","quality","preview","teaching","explain"]},"NoteKind":{"type":"string","enum":["question","correction","explanation","return","dispute","resolution","risk"]},"JobState":{"type":"string","enum":["queued","running","validating","ready","published","rejected","failed","revoked"]},"Box":{"type":"array","items":{"type":"integer","minimum":0},"minItems":4,"maxItems":4,"description":"显示图像中的整数 [x0,y0,x1,y1)，左上为原点，不包含右、下边界。"},"Labels":{"type":"object","additionalProperties":{"type":"string","minLength":1}},"Timestamp":{"type":"string","format":"date-time"},"Months":{"type":"integer","minimum":0,"maximum":216},"Message":{"type":"string","minLength":1,"maxLength":240},"Error":{"type":"object","properties":{"code":{"type":"string","minLength":1},"detail":{"type":"string","minLength":1},"request_id":{"type":"string","minLength":1},"current_lock_version":{"type":"integer","minimum":0},"current_revision":{"type":"integer","minimum":0}},"additionalProperties":false,"required":["code","detail","request_id"]},"User":{"type":"object","properties":{"user_id":{"type":"string","minLength":1},"display_name":{"type":"string","minLength":1},"role":{"$ref":"#/components/schemas/Role"},"is_admin":{"type":"boolean"}},"additionalProperties":false,"required":["user_id","display_name","role","is_admin"]},"Login":{"type":"object","properties":{"username":{"type":"string","minLength":1},"password":{"type":"string","minLength":1,"writeOnly":true}},"additionalProperties":false,"required":["username","password"]},"Session":{"type":"object","properties":{"access_token":{"type":"string","minLength":1},"user":{"$ref":"#/components/schemas/User"},"expires_at":{"$ref":"#/components/schemas/Timestamp"}},"additionalProperties":false,"required":["access_token","user","expires_at"]},"Ok":{"type":"object","properties":{"ok":{"type":"boolean"}},"additionalProperties":false,"required":["ok"]},"Ref":{"type":"object","properties":{"label_version_id":{"type":"integer","minimum":1},"revision":{"type":"integer","minimum":0}},"additionalProperties":false,"required":["label_version_id","revision"]},"Location":{"type":"object","properties":{"plane":{"$ref":"#/components/schemas/Plane"},"slice_index":{"type":"integer","minimum":0},"label_value":{"type":"integer","minimum":1}},"additionalProperties":false,"required":["plane","slice_index","label_value"]},"Region":{"type":"object","properties":{"plane":{"$ref":"#/components/schemas/Plane"},"slice_index":{"type":"integer","minimum":0},"label_value":{"type":"integer","minimum":1},"box":{"$ref":"#/components/schemas/Box"}},"additionalProperties":false,"required":["plane","slice_index","label_value","box"]},"Dataset":{"type":"object","properties":{"dataset_id":{"type":"string","minLength":1},"name":{"type":"string","minLength":1},"task_id":{"type":"string","minLength":1},"labels":{"$ref":"#/components/schemas/Labels"},"methods":{"type":"array","items":{"$ref":"#/components/schemas/Method"},"minItems":0}},"additionalProperties":false,"required":["dataset_id","name","task_id","labels","methods"]},"Method":{"type":"object","properties":{"method_id":{"type":"string","minLength":1},"name":{"type":"string","minLength":1},"available":{"type":"boolean"},"reason":{"type":"string"}},"additionalProperties":false,"required":["method_id","name","available","reason"]},"Sample":{"type":"object","properties":{"case_id":{"type":"string","minLength":1},"display_name":{"type":"string","minLength":1},"assigned":{"type":"boolean"},"age_months":{"anyOf":[{"$ref":"#/components/schemas/Months"},{"type":"null"}]},"sequence":{"type":"string","minLength":1}},"additionalProperties":false,"required":["case_id","display_name","assigned","age_months","sequence"]},"NewProject":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"name":{"type":"string","minLength":1},"dataset_id":{"type":"string","minLength":1},"task_id":{"type":"string","minLength":1},"method_id":{"type":"string","minLength":1},"member_ids":{"type":"array","items":{"type":"string","minLength":1},"minItems":3}},"additionalProperties":false,"required":["request_id","name","dataset_id","task_id","method_id","member_ids"]},"Project":{"type":"object","properties":{"project_id":{"type":"string","minLength":1},"name":{"type":"string","minLength":1},"dataset_id":{"type":"string","minLength":1},"task_id":{"type":"string","minLength":1},"method_id":{"type":"string","minLength":1},"member_ids":{"type":"array","items":{"type":"string","minLength":1},"minItems":3},"settings_revision":{"type":"integer","minimum":0},"learning_enabled":{"type":"boolean"},"external_allowed":{"type":"boolean"},"protocol_version":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]}},"additionalProperties":false,"required":["project_id","name","dataset_id","task_id","method_id","member_ids","settings_revision","learning_enabled","external_allowed","protocol_version"]},"Assign":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"case_id":{"type":"string","minLength":1},"student_id":{"type":"string","minLength":1},"reviewer_id":{"type":"string","minLength":1},"doctor_id":{"type":"string","minLength":1}},"additionalProperties":false,"required":["request_id","case_id","student_id","reviewer_id","doctor_id"]},"Start":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"expected_lock_version":{"type":"integer","minimum":0},"method_id":{"type":"string","minLength":1}},"additionalProperties":false,"required":["request_id","expected_lock_version","method_id"]},"Run":{"type":"object","properties":{"run_id":{"type":"string","minLength":1},"status":{"type":"string","enum":["queued","running","ready","failed"]},"reason":{"type":"string"},"assignment_id":{"type":"string","minLength":1},"version":{"anyOf":[{"$ref":"#/components/schemas/Ref"},{"type":"null"}]},"weight_id":{"type":"string","minLength":1},"generation":{"type":"integer","minimum":0}},"additionalProperties":false,"required":["run_id","status","reason","assignment_id","version"]},"Snapshot":{"type":"object","properties":{"snapshot_id":{"type":"string","minLength":1},"version":{"$ref":"#/components/schemas/Ref"},"stage":{"type":"string","enum":["initial","student","reviewer","doctor","return","dispute"]},"actor_id":{"type":"string","minLength":1},"created_at":{"$ref":"#/components/schemas/Timestamp"},"parent_snapshot_id":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]},"valid":{"type":"boolean"},"active_seconds":{"type":"integer","minimum":0}},"additionalProperties":false,"required":["snapshot_id","version","stage","actor_id","created_at","parent_snapshot_id","valid","active_seconds"]},"Note":{"type":"object","properties":{"assignment_id":{"type":"string","minLength":1},"note_id":{"type":"string","minLength":1},"kind":{"$ref":"#/components/schemas/NoteKind"},"author_id":{"type":"string","minLength":1},"version":{"$ref":"#/components/schemas/Ref"},"location":{"$ref":"#/components/schemas/Region"},"body":{"type":"string","minLength":1},"created_at":{"$ref":"#/components/schemas/Timestamp"},"resolved":{"type":"boolean"},"published":{"type":"boolean"},"confirmed_error":{"type":"boolean"},"reply_to":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]},"before_snapshot_id":{"type":"string","minLength":1},"after_snapshot_id":{"type":"string","minLength":1}},"additionalProperties":false,"required":["assignment_id","note_id","kind","author_id","version","location","body","created_at","resolved","published","confirmed_error","reply_to"]},"Assignment":{"type":"object","properties":{"assignment_id":{"type":"string","minLength":1},"project_id":{"type":"string","minLength":1},"task_id":{"type":"string","minLength":1},"case_id":{"type":"string","minLength":1},"student_id":{"type":"string","minLength":1},"reviewer_id":{"type":"string","minLength":1},"doctor_id":{"type":"string","minLength":1},"state":{"$ref":"#/components/schemas/State"},"owner_id":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]},"lock_version":{"type":"integer","minimum":0},"version":{"anyOf":[{"$ref":"#/components/schemas/Ref"},{"type":"null"}]},"method_id":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]},"allowed_actions":{"type":"array","items":{"$ref":"#/components/schemas/Action"},"minItems":0},"can_edit":{"type":"boolean"},"write_regions":{"type":"array","items":{"$ref":"#/components/schemas/Region"},"minItems":0},"notes":{"type":"array","items":{"$ref":"#/components/schemas/Note"},"minItems":0},"snapshots":{"type":"array","items":{"$ref":"#/components/schemas/Snapshot"},"minItems":0},"resume":{"anyOf":[{"$ref":"#/components/schemas/Location"},{"type":"null"}]}},"additionalProperties":false,"required":["assignment_id","project_id","task_id","case_id","student_id","reviewer_id","doctor_id","state","owner_id","lock_version","version","method_id","allowed_actions","can_edit","write_regions","notes","snapshots","resume"]},"Transition":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"expected_lock_version":{"type":"integer","minimum":0},"label_version_id":{"type":"integer","minimum":1},"expected_revision":{"type":"integer","minimum":0},"action":{"$ref":"#/components/schemas/Action"},"reason":{"type":"string","minLength":1},"note_ids":{"type":"array","items":{"type":"string","minLength":1},"minItems":1},"active_seconds":{"type":"integer","minimum":0}},"additionalProperties":false,"required":["request_id","expected_lock_version","label_version_id","expected_revision","action"]},"NewNote":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"expected_lock_version":{"type":"integer","minimum":0},"label_version_id":{"type":"integer","minimum":1},"expected_revision":{"type":"integer","minimum":0},"kind":{"$ref":"#/components/schemas/NoteKind"},"location":{"$ref":"#/components/schemas/Region"},"body":{"type":"string","minLength":1},"reply_to":{"type":"string","minLength":1}},"additionalProperties":false,"required":["request_id","expected_lock_version","label_version_id","expected_revision","kind","location","body"]},"Publish":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"expected_lock_version":{"type":"integer","minimum":0},"label_version_id":{"type":"integer","minimum":1},"expected_revision":{"type":"integer","minimum":0},"confirmed_error":{"type":"boolean"},"body":{"type":"string","minLength":1},"before_snapshot_id":{"type":"string","minLength":1},"after_snapshot_id":{"type":"string","minLength":1}},"additionalProperties":false,"required":["request_id","expected_lock_version","label_version_id","expected_revision","confirmed_error","body"]},"Patch":{"type":"object","properties":{"bbox":{"$ref":"#/components/schemas/Box"},"mask":{"type":"string","minLength":1}},"additionalProperties":false,"required":["bbox","mask"]},"ManualEdit":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"expected_lock_version":{"type":"integer","minimum":0},"label_version_id":{"type":"integer","minimum":1},"expected_revision":{"type":"integer","minimum":0},"plane":{"$ref":"#/components/schemas/Plane"},"slice_index":{"type":"integer","minimum":0},"label_value":{"type":"integer","minimum":1},"manual_add":{"$ref":"#/components/schemas/Patch"},"manual_remove":{"$ref":"#/components/schemas/Patch"}},"additionalProperties":false,"required":["request_id","expected_lock_version","label_version_id","expected_revision","plane","slice_index","label_value"]},"Edge":{"type":"object","properties":{"letter":{"type":"string","minLength":1},"zh":{"type":"string","minLength":1}},"additionalProperties":false,"required":["letter","zh"]},"Orientation":{"type":"object","properties":{"top":{"$ref":"#/components/schemas/Edge"},"bottom":{"$ref":"#/components/schemas/Edge"},"left":{"$ref":"#/components/schemas/Edge"},"right":{"$ref":"#/components/schemas/Edge"}},"additionalProperties":false,"required":["top","bottom","left","right"]},"Frame":{"type":"object","properties":{"plane":{"$ref":"#/components/schemas/Plane"},"slice_index":{"type":"integer","minimum":0},"label_value":{"type":"integer","minimum":1},"label_version_id":{"type":"integer","minimum":1},"revision":{"type":"integer","minimum":0},"width":{"type":"integer","minimum":1},"height":{"type":"integer","minimum":1},"total":{"type":"integer","minimum":1},"image":{"type":"string","minLength":1},"mask":{"type":"string","minLength":1},"protected_mask":{"type":"string","minLength":1},"orientation":{"$ref":"#/components/schemas/Orientation"},"spacing":{"type":"array","items":{"type":"number","exclusiveMinimum":0},"minItems":2,"maxItems":2},"label_layers":{"$ref":"#/components/schemas/Labels"}},"additionalProperties":false,"required":["plane","slice_index","label_value","label_version_id","revision","width","height","total","image","mask","protected_mask","orientation","spacing"]},"Event":{"type":"object","properties":{"event_id":{"type":"string","minLength":1},"actor_id":{"type":"string","minLength":1},"event":{"type":"string","minLength":1},"version":{"anyOf":[{"$ref":"#/components/schemas/Ref"},{"type":"null"}]},"at":{"$ref":"#/components/schemas/Timestamp"},"location":{"$ref":"#/components/schemas/Region"},"reason":{"type":"string","minLength":1},"active_seconds":{"type":"integer","minimum":0}},"additionalProperties":false,"required":["event_id","actor_id","event","version","at"]},"Diff":{"type":"object","properties":{"before":{"$ref":"#/components/schemas/Ref"},"after":{"$ref":"#/components/schemas/Ref"},"plane":{"$ref":"#/components/schemas/Plane"},"slice_index":{"type":"integer","minimum":0},"label_value":{"type":"integer","minimum":1},"width":{"type":"integer","minimum":1},"height":{"type":"integer","minimum":1},"added_pixels":{"type":"integer","minimum":0},"removed_pixels":{"type":"integer","minimum":0},"add_mask":{"type":"string","minLength":1},"remove_mask":{"type":"string","minLength":1}},"additionalProperties":false,"required":["before","after","plane","slice_index","label_value","width","height","added_pixels","removed_pixels","add_mask","remove_mask"]},"ArchiveItem":{"type":"object","properties":{"assignment_id":{"type":"string","minLength":1},"snapshot_id":{"type":"string","minLength":1},"version":{"$ref":"#/components/schemas/Ref"},"confirmed_at":{"$ref":"#/components/schemas/Timestamp"},"case_id":{"type":"string","minLength":1},"task_id":{"type":"string","minLength":1},"mask_sha256":{"type":"string","minLength":1}},"additionalProperties":false,"required":["assignment_id","snapshot_id","version","confirmed_at","case_id","task_id","mask_sha256"]},"Source":{"type":"object","properties":{"source_id":{"type":"string","minLength":1},"title":{"type":"string","minLength":1},"locator":{"type":"string","minLength":1},"excerpt":{"type":"string","minLength":1},"source_type":{"type":"string","enum":["protocol","published_note","image_measurement"]}},"additionalProperties":false,"required":["source_id","title","locator","excerpt","source_type"]},"Candidate":{"type":"object","properties":{"region_id":{"type":"string","minLength":1},"bbox":{"$ref":"#/components/schemas/Box"},"action":{"$ref":"#/components/schemas/Intent"},"status":{"type":"string","enum":["suggested","uncertain","blocked"]},"reason":{"type":"string","minLength":1},"add_mask":{"type":"string","minLength":1},"remove_mask":{"type":"string","minLength":1},"conflict_mask":{"type":"string","minLength":1},"added_pixels":{"type":"integer","minimum":0},"removed_pixels":{"type":"integer","minimum":0},"evidence_ids":{"type":"array","items":{"type":"string","minLength":1},"minItems":0}},"additionalProperties":false,"required":["region_id","bbox","action","status","reason","add_mask","remove_mask","conflict_mask","added_pixels","removed_pixels","evidence_ids"]},"Preview":{"type":"object","properties":{"preview_id":{"type":"string","minLength":1},"base_revision":{"type":"integer","minimum":0},"regions":{"type":"array","items":{"$ref":"#/components/schemas/Candidate"},"minItems":0},"expires_at":{"$ref":"#/components/schemas/Timestamp"},"reason":{"type":"string"}},"additionalProperties":false,"required":["preview_id","base_revision","regions","expires_at","reason"]},"Receipt":{"type":"object","properties":{"tool":{"$ref":"#/components/schemas/Tool"},"status":{"type":"string","enum":["succeeded","no_change","blocked","failed","skipped"]},"mode":{"type":"string","enum":["local","vision"]},"external_sent":{"type":"boolean"},"added_pixels":{"type":"integer","minimum":0},"removed_pixels":{"type":"integer","minimum":0},"reason":{"type":"string"}},"additionalProperties":false,"required":["tool","status","mode","external_sent","added_pixels","removed_pixels","reason"]},"Focus":{"type":"object","properties":{"location":{"$ref":"#/components/schemas/Region"},"reason":{"type":"string","minLength":1},"source_ids":{"type":"array","items":{"type":"string","minLength":1},"minItems":0}},"additionalProperties":false,"required":["location","reason","source_ids"]},"Ask":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"expected_lock_version":{"type":"integer","minimum":0},"label_version_id":{"type":"integer","minimum":1},"expected_revision":{"type":"integer","minimum":0},"message":{"$ref":"#/components/schemas/Message"},"plane":{"$ref":"#/components/schemas/Plane"},"slice_index":{"type":"integer","minimum":0},"label_value":{"type":"integer","minimum":1},"mode":{"type":"string","enum":["local","vision"]},"consent_external":{"type":"boolean"},"box":{"$ref":"#/components/schemas/Box"},"intent":{"$ref":"#/components/schemas/Intent"},"compare_to":{"$ref":"#/components/schemas/Ref"},"conversation_id":{"type":"string","minLength":1}},"additionalProperties":false,"required":["request_id","expected_lock_version","label_version_id","expected_revision","message","plane","slice_index","label_value","mode","consent_external"]},"Reply":{"type":"object","properties":{"conversation_id":{"type":"string","minLength":1},"request_id":{"type":"string","minLength":1},"answer":{"type":"string","minLength":1},"focus":{"type":"array","items":{"$ref":"#/components/schemas/Focus"},"minItems":0},"sources":{"type":"array","items":{"$ref":"#/components/schemas/Source"},"minItems":0},"receipts":{"type":"array","items":{"$ref":"#/components/schemas/Receipt"},"minItems":0},"preview":{"anyOf":[{"$ref":"#/components/schemas/Preview"},{"type":"null"}]},"teaching_draft":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]}},"additionalProperties":false,"required":["conversation_id","request_id","answer","focus","sources","receipts","preview","teaching_draft"]},"Accept":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"expected_lock_version":{"type":"integer","minimum":0},"label_version_id":{"type":"integer","minimum":1},"expected_revision":{"type":"integer","minimum":0},"preview_id":{"type":"string","minLength":1},"region_ids":{"type":"array","items":{"type":"string","minLength":1},"minItems":1}},"additionalProperties":false,"required":["request_id","expected_lock_version","label_version_id","expected_revision","preview_id","region_ids"]},"Restore":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"expected_lock_version":{"type":"integer","minimum":0},"label_version_id":{"type":"integer","minimum":1},"expected_revision":{"type":"integer","minimum":0},"restore_revision":{"type":"integer","minimum":0},"reason":{"type":"string","minLength":1}},"additionalProperties":false,"required":["request_id","expected_lock_version","label_version_id","expected_revision","restore_revision","reason"]},"EvidenceQuery":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"query":{"$ref":"#/components/schemas/Message"},"limit":{"type":"integer","minimum":1,"maximum":10}},"additionalProperties":false,"required":["request_id","query","limit"]},"Signal":{"type":"object","properties":{"signal_id":{"type":"string","minLength":1},"kind":{"type":"string","enum":["question","dispute","changed","neighbor","conflict"]},"location":{"$ref":"#/components/schemas/Region"},"description":{"type":"string","minLength":1},"source_ids":{"type":"array","items":{"type":"string","minLength":1},"minItems":0}},"additionalProperties":false,"required":["signal_id","kind","location","description","source_ids"]},"AgentInput":{"type":"object","properties":{"assignment_id":{"type":"string","minLength":1},"version":{"$ref":"#/components/schemas/Ref"},"role":{"$ref":"#/components/schemas/Role"},"target_name":{"type":"string","minLength":1},"dataset_id":{"type":"string","minLength":1},"modality":{"type":"string","minLength":1},"age_months":{"anyOf":[{"$ref":"#/components/schemas/Months"},{"type":"null"}]},"request":{"$ref":"#/components/schemas/Ask"},"signals":{"type":"array","items":{"$ref":"#/components/schemas/Signal"},"minItems":0},"sources":{"type":"array","items":{"$ref":"#/components/schemas/Source"},"minItems":0},"allowed_tools":{"type":"array","items":{"$ref":"#/components/schemas/Tool"},"minItems":0},"history":{"type":"array","items":{"$ref":"#/components/schemas/Turn"},"minItems":0}},"additionalProperties":false,"required":["assignment_id","version","role","target_name","dataset_id","modality","age_months","request","signals","sources","allowed_tools","history"]},"Turn":{"type":"object","properties":{"message":{"type":"string","minLength":1},"answer":{"type":"string","minLength":1}},"additionalProperties":false,"required":["message","answer"]},"Conversation":{"type":"object","properties":{"conversation_id":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]},"items":{"type":"array","items":{"$ref":"#/components/schemas/Turn"},"minItems":0}},"additionalProperties":false,"required":["conversation_id","items"]},"Step":{"type":"object","properties":{"tool":{"$ref":"#/components/schemas/Tool"},"signal_ids":{"type":"array","items":{"type":"string","minLength":1},"minItems":0},"reason":{"type":"string","minLength":1},"intent":{"$ref":"#/components/schemas/Intent"},"location":{"$ref":"#/components/schemas/Region"}},"additionalProperties":false,"required":["tool","signal_ids","reason"]},"AgentPlan":{"type":"object","properties":{"steps":{"type":"array","items":{"$ref":"#/components/schemas/Step"},"minItems":0},"ranked_signal_ids":{"type":"array","items":{"type":"string","minLength":1},"minItems":0},"clarification":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]}},"additionalProperties":false,"required":["steps","ranked_signal_ids","clarification"]},"ToolResults":{"type":"object","properties":{"receipts":{"type":"array","items":{"$ref":"#/components/schemas/Receipt"},"minItems":0},"sources":{"type":"array","items":{"$ref":"#/components/schemas/Source"},"minItems":0},"preview":{"anyOf":[{"$ref":"#/components/schemas/Preview"},{"type":"null"}]},"model_reply":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]}},"additionalProperties":false,"required":["receipts","sources","preview","model_reply"]},"Narrative":{"type":"object","properties":{"answer":{"type":"string","minLength":1},"focus":{"type":"array","items":{"$ref":"#/components/schemas/Focus"},"minItems":0},"teaching_draft":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]}},"additionalProperties":false,"required":["answer","focus","teaching_draft"]},"Settings":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"expected_settings_revision":{"type":"integer","minimum":0},"learning_enabled":{"type":"boolean"},"external_allowed":{"type":"boolean"},"method_id":{"type":"string","minLength":1},"protocol_version":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]}},"additionalProperties":false,"required":["request_id","expected_settings_revision","learning_enabled","external_allowed","method_id","protocol_version"]},"Protocol":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"title":{"type":"string","minLength":1},"body":{"type":"string","minLength":1}},"additionalProperties":false,"required":["request_id","title","body"]},"Age":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"age_months":{"type":"integer","minimum":6,"maximum":24}},"additionalProperties":false,"required":["request_id","age_months"]},"Learn":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"assignment_id":{"type":"string","minLength":1},"snapshot_id":{"type":"string","minLength":1},"base_weight_id":{"type":"string","minLength":1},"next_assignment_id":{"type":"string","minLength":1}},"additionalProperties":false,"required":["request_id","assignment_id","snapshot_id","base_weight_id"]},"Job":{"type":"object","properties":{"job_id":{"type":"string","minLength":1},"project_id":{"type":"string","minLength":1},"age_group":{"type":"string","minLength":1},"assignment_id":{"type":"string","minLength":1},"snapshot_id":{"type":"string","minLength":1},"source_version":{"$ref":"#/components/schemas/Ref"},"base_weight_id":{"type":"string","minLength":1},"candidate_weight_id":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]},"status":{"$ref":"#/components/schemas/JobState"},"reason":{"type":"string"},"next_assignment_id":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]},"next_run_id":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]},"validation":{"anyOf":[{"$ref":"#/components/schemas/Validation"},{"type":"null"}]}},"additionalProperties":false,"required":["job_id","project_id","age_group","assignment_id","snapshot_id","source_version","base_weight_id","candidate_weight_id","status","reason","next_assignment_id","next_run_id","validation"]},"Validation":{"type":"object","properties":{"passed":{"type":"boolean"},"policy_version":{"type":"string","minLength":1},"report_id":{"type":"string","minLength":1},"summary":{"type":"string","minLength":1}},"additionalProperties":false,"required":["passed","policy_version","report_id","summary"]},"Release":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"expected_weight_id":{"type":"string","minLength":1},"action":{"type":"string","enum":["publish","rollback"]},"reason":{"type":"string","minLength":1}},"additionalProperties":false,"required":["request_id","expected_weight_id","action","reason"]},"Weight":{"type":"object","properties":{"weight_id":{"type":"string","minLength":1},"age_group":{"type":"string","minLength":1},"parent_weight_id":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]},"generation":{"type":"integer","minimum":0},"active":{"type":"boolean"},"source_job_id":{"anyOf":[{"type":"string","minLength":1},{"type":"null"}]}},"additionalProperties":false,"required":["weight_id","age_group","parent_weight_id","generation","active","source_job_id"]},"Export":{"type":"object","properties":{"request_id":{"type":"string","minLength":1},"scope":{"type":"string","enum":["manifest","labels","feedback","weights"]}},"additionalProperties":false,"required":["request_id","scope"]},"FileTicket":{"type":"object","properties":{"export_id":{"type":"string","minLength":1},"status":{"type":"string","enum":["queued","ready","failed"]},"reason":{"type":"string"}},"additionalProperties":false,"required":["export_id","status","reason"]},"UserList":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/User"},"minItems":0}},"additionalProperties":false,"required":["items"]},"DatasetList":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/Dataset"},"minItems":0}},"additionalProperties":false,"required":["items"]},"SampleList":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/Sample"},"minItems":0}},"additionalProperties":false,"required":["items"]},"ProjectList":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/Project"},"minItems":0}},"additionalProperties":false,"required":["items"]},"AssignmentList":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/Assignment"},"minItems":0}},"additionalProperties":false,"required":["items"]},"EventList":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/Event"},"minItems":0}},"additionalProperties":false,"required":["items"]},"NoteList":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/Note"},"minItems":0}},"additionalProperties":false,"required":["items"]},"SourceList":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/Source"},"minItems":0}},"additionalProperties":false,"required":["items"]},"ArchiveItemList":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/ArchiveItem"},"minItems":0}},"additionalProperties":false,"required":["items"]},"JobList":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/Job"},"minItems":0}},"additionalProperties":false,"required":["items"]},"WeightList":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/Weight"},"minItems":0}},"additionalProperties":false,"required":["items"]}},[{"actor":"guest","method":"GET","path":"/api/collab/v1/me","body":null,"status":401,"response":{"request_id":"mock-trace-00","code":"UNAUTHENTICATED","detail":"请重新登录"},"operation":"me"},{"actor":"admin","method":"POST","path":"/api/collab/v1/auth/login","body":{"username":"admin","password":"demo-only"},"status":200,"response":{"access_token":"DEMO_TOKEN_admin","user":{"user_id":"admin","display_name":"派单管理员","role":"student","is_admin":true},"expires_at":"2026-12-22T17:32:34.290368+00:00"},"operation":"login"},{"actor":"admin","method":"GET","path":"/api/collab/v1/me","body":null,"status":200,"response":{"user_id":"admin","display_name":"派单管理员","role":"student","is_admin":true},"operation":"me"},{"actor":"student","method":"POST","path":"/api/collab/v1/auth/login","body":{"username":"student","password":"demo-only"},"status":200,"response":{"access_token":"DEMO_TOKEN_student","user":{"user_id":"student","display_name":"初学者","role":"student","is_admin":false},"expires_at":"2026-12-22T17:32:34.306066+00:00"},"operation":"login"},{"actor":"student","method":"GET","path":"/api/collab/v1/me","body":null,"status":200,"response":{"user_id":"student","display_name":"初学者","role":"student","is_admin":false},"operation":"me"},{"actor":"reviewer","method":"POST","path":"/api/collab/v1/auth/login","body":{"username":"reviewer","password":"demo-only"},"status":200,"response":{"access_token":"DEMO_TOKEN_reviewer","user":{"user_id":"reviewer","display_name":"研究生","role":"reviewer","is_admin":false},"expires_at":"2026-12-22T17:32:34.322812+00:00"},"operation":"login"},{"actor":"reviewer","method":"GET","path":"/api/collab/v1/me","body":null,"status":200,"response":{"user_id":"reviewer","display_name":"研究生","role":"reviewer","is_admin":false},"operation":"me"},{"actor":"doctor","method":"POST","path":"/api/collab/v1/auth/login","body":{"username":"doctor","password":"demo-only"},"status":200,"response":{"access_token":"DEMO_TOKEN_doctor","user":{"user_id":"doctor","display_name":"终审医生","role":"doctor","is_admin":false},"expires_at":"2026-12-22T17:32:34.325318+00:00"},"operation":"login"},{"actor":"doctor","method":"GET","path":"/api/collab/v1/me","body":null,"status":200,"response":{"user_id":"doctor","display_name":"终审医生","role":"doctor","is_admin":false},"operation":"me"},{"actor":"admin","method":"GET","path":"/api/collab/v1/users","body":null,"status":200,"response":{"items":[{"user_id":"admin","display_name":"派单管理员","role":"student","is_admin":true},{"user_id":"student","display_name":"初学者","role":"student","is_admin":false},{"user_id":"reviewer","display_name":"研究生","role":"reviewer","is_admin":false},{"user_id":"doctor","display_name":"终审医生","role":"doctor","is_admin":false}]},"operation":"users"},{"actor":"admin","method":"GET","path":"/api/collab/v1/datasets","body":null,"status":200,"response":{"items":[{"dataset_id":"ds-demo","task_id":"task-demo","name":"合成几何体 · 非临床影像","labels":{"1":"模拟结构甲","2":"模拟结构乙"},"methods":[{"method_id":"manual_drawing","name":"手动","available":true,"reason":"仅模拟，不加载模型"},{"method_id":"ours_medsam2_bijros","name":"Ours","available":true,"reason":"仅模拟，不加载模型"}]}]},"operation":"datasets"},{"actor":"student","method":"POST","path":"/api/collab/v1/projects","body":{"request_id":"p-1","name":"影像协作练习","dataset_id":"ds-demo","task_id":"task-demo","method_id":"ours_medsam2_bijros","member_ids":["student","reviewer","doctor"]},"status":403,"response":{"request_id":"p-1","code":"FORBIDDEN","detail":"当前身份或处理阶段不允许此操作"},"operation":"createProject"},{"actor":"admin","method":"POST","path":"/api/collab/v1/projects","body":{"request_id":"p-1","name":"影像协作练习","dataset_id":"ds-demo","task_id":"task-demo","method_id":"ours_medsam2_bijros","member_ids":["student","reviewer","doctor"]},"status":200,"response":{"project_id":"p1","settings_revision":0,"learning_enabled":false,"external_allowed":false,"protocol_version":null,"name":"影像协作练习","dataset_id":"ds-demo","task_id":"task-demo","method_id":"ours_medsam2_bijros","member_ids":["student","reviewer","doctor"]},"operation":"createProject"},{"actor":"student","method":"GET","path":"/api/collab/v1/projects","body":null,"status":200,"response":{"items":[{"project_id":"p1","settings_revision":0,"learning_enabled":false,"external_allowed":false,"protocol_version":null,"name":"影像协作练习","dataset_id":"ds-demo","task_id":"task-demo","method_id":"ours_medsam2_bijros","member_ids":["student","reviewer","doctor"]}]},"operation":"projects"},{"actor":"admin","method":"GET","path":"/api/collab/v1/projects/p1/cases?assigned=false","body":null,"status":200,"response":{"items":[{"case_id":"case-demo","display_name":"模拟样本 001","age_months":12,"sequence":"T1","assigned":false}]},"operation":"samples"},{"actor":"admin","method":"POST","path":"/api/collab/v1/projects/p1/assignments","body":{"request_id":"a-1","case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor"},"status":200,"response":{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"assigned","owner_id":"student","lock_version":0,"version":null,"method_id":null,"write_regions":[],"notes":[],"snapshots":[],"resume":null,"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":false,"allowed_actions":[]},"operation":"assign"},{"actor":"admin","method":"POST","path":"/api/collab/v1/projects/p1/assignments","body":{"request_id":"a-1","case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor"},"status":200,"response":{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"assigned","owner_id":"student","lock_version":0,"version":null,"method_id":null,"write_regions":[],"notes":[],"snapshots":[],"resume":null,"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":false,"allowed_actions":[]},"operation":"assign"},{"actor":"admin","method":"POST","path":"/api/collab/v1/projects/p1/assignments","body":{"request_id":"a-2","case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor"},"status":409,"response":{"request_id":"a-2","code":"CASE_ASSIGNED","detail":"该病例已分配"},"operation":"assign"},{"actor":"admin","method":"GET","path":"/api/collab/v1/projects/p1/cases?assigned=false","body":null,"status":200,"response":{"items":[]},"operation":"samples"},{"actor":"student","method":"GET","path":"/api/collab/v1/assignments?mine=true&state=assigned","body":null,"status":200,"response":{"items":[{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"assigned","owner_id":"student","lock_version":0,"version":null,"method_id":null,"write_regions":[],"notes":[],"snapshots":[],"resume":null,"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":false,"allowed_actions":[]}]},"operation":"inbox"},{"actor":"admin","method":"GET","path":"/api/collab/v1/assignments/a1","body":null,"status":403,"response":{"request_id":"mock-trace-20","code":"FORBIDDEN","detail":"当前身份或处理阶段不允许此操作"},"operation":"detail"},{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/runs","body":{"request_id":"start-1","expected_lock_version":0,"method_id":"manual_drawing"},"status":200,"response":{"run_id":"run1","assignment_id":"a1","status":"ready","version":{"label_version_id":101,"revision":0},"reason":"合成示例，未运行模型"},"operation":"start"},{"actor":"student","method":"GET","path":"/api/collab/v1/assignments/a1/runs/run1","body":null,"status":200,"response":{"run_id":"run1","assignment_id":"a1","status":"ready","version":{"label_version_id":101,"revision":0},"reason":"合成示例，未运行模型"},"operation":"run"},{"actor":"student","method":"GET","path":"/api/collab/v1/assignments/a1","body":null,"status":200,"response":{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"annotating","owner_id":"student","lock_version":1,"version":{"label_version_id":101,"revision":0},"method_id":"manual_drawing","write_regions":[],"notes":[],"snapshots":[{"snapshot_id":"snap-1","version":{"label_version_id":101,"revision":0},"stage":"initial","actor_id":"student","created_at":"2026-12-22T16:32:34.383533+00:00","parent_snapshot_id":null,"valid":true,"active_seconds":0}],"resume":null,"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":true,"allowed_actions":["submit"]},"operation":"detail"},{"actor":"student","method":"GET","path":"/api/collab/v1/assignments/a1/frame?plane=coronal&slice_index=7&label_value=1&include_labels=true","body":null,"status":200,"response":{"plane":"coronal","slice_index":7,"label_value":1,"label_version_id":101,"revision":0,"width":16,"height":16,"total":16,"image":"AAAADyQzPD88MyQPAAAAAAAAGzZLWmNmY1pLNhsAAAAAGzxXbHuEh4R7bFc8GwAADzZXcoeWn6KflodyVzYPACRLbIecq7S3tKuch2xLJAAzWnuWq7rDxsO6q5Z7WjMGPGOEn7TDzM/Mw7SfhGM8Dz9mh6K3xs/Sz8a3oodmPxI8Y4SftMPMz8zDtJ+EYzwPM1p7lqu6w8bDuquWe1ozBiRLbIecq7S3tKuch2xLJAAPNldyh5afop+Wh3JXNg8AABs8V2x7hIeEe2xXPBsAAAAAGzZLWmNmY1pLNhsAAAAAAAAPJDM8PzwzJA8AAAAAAAAAAAAGDxIPBgAAAAAAAA==","mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","protected_mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","spacing":[1,1],"orientation":{"top":{"letter":"S","zh":"上"},"bottom":{"letter":"I","zh":"下"},"left":{"letter":"R","zh":"右"},"right":{"letter":"L","zh":"左"}},"label_layers":{}},"operation":"frame"},{"actor":"reviewer","method":"POST","path":"/api/collab/v1/assignments/a1/edits","body":{"label_version_id":101,"expected_revision":0,"expected_lock_version":1,"plane":"coronal","slice_index":7,"label_value":1,"request_id":"edit-1","manual_add":{"bbox":[3,4,5,6],"mask":"AQEBAQ=="}},"status":403,"response":{"request_id":"edit-1","code":"FORBIDDEN","detail":"当前身份或处理阶段不允许此操作"},"operation":"edit"},{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/edits","body":{"label_version_id":101,"expected_revision":0,"expected_lock_version":1,"plane":"coronal","slice_index":7,"label_value":1,"request_id":"edit-1","manual_add":{"bbox":[3,4,5,6],"mask":"AQEBAQ=="}},"status":200,"response":{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"annotating","owner_id":"student","lock_version":1,"version":{"label_version_id":101,"revision":1},"method_id":"manual_drawing","write_regions":[],"notes":[],"snapshots":[{"snapshot_id":"snap-1","version":{"label_version_id":101,"revision":0},"stage":"initial","actor_id":"student","created_at":"2026-12-22T16:32:34.383533+00:00","parent_snapshot_id":null,"valid":true,"active_seconds":0}],"resume":{"plane":"coronal","slice_index":7,"label_value":1},"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":true,"allowed_actions":["submit"]},"operation":"edit"},{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/edits","body":{"label_version_id":101,"expected_revision":0,"expected_lock_version":1,"plane":"coronal","slice_index":7,"label_value":1,"request_id":"edit-1","manual_add":{"bbox":[3,4,5,6],"mask":"AQEBAQ=="}},"status":200,"response":{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"annotating","owner_id":"student","lock_version":1,"version":{"label_version_id":101,"revision":1},"method_id":"manual_drawing","write_regions":[],"notes":[],"snapshots":[{"snapshot_id":"snap-1","version":{"label_version_id":101,"revision":0},"stage":"initial","actor_id":"student","created_at":"2026-12-22T16:32:34.383533+00:00","parent_snapshot_id":null,"valid":true,"active_seconds":0}],"resume":{"plane":"coronal","slice_index":7,"label_value":1},"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":true,"allowed_actions":["submit"]},"operation":"edit"},{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/edits","body":{"label_version_id":101,"expected_revision":0,"expected_lock_version":1,"plane":"coronal","slice_index":7,"label_value":2,"request_id":"edit-1","manual_add":{"bbox":[3,4,5,6],"mask":"AQEBAQ=="}},"status":409,"response":{"request_id":"edit-1","code":"IDEMPOTENCY_MISMATCH","detail":"同一请求号对应不同内容"},"operation":"edit"},{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/edits","body":{"label_version_id":101,"expected_revision":0,"expected_lock_version":1,"plane":"coronal","slice_index":7,"label_value":1,"request_id":"edit-stale","manual_add":{"bbox":[3,4,5,6],"mask":"AQEBAQ=="}},"status":409,"response":{"request_id":"edit-stale","code":"STALE_REVISION","detail":"请重新读取掩码","current_revision":1},"operation":"edit"},{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/edits","body":{"label_version_id":101,"expected_revision":1,"expected_lock_version":1,"plane":"coronal","slice_index":7,"label_value":2,"request_id":"conflict","manual_add":{"bbox":[3,4,5,6],"mask":"AQEBAQ=="}},"status":422,"response":{"request_id":"conflict","code":"PROTECTED_LABEL","detail":"区域涉及其他类别"},"operation":"edit"},{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/notes","body":{"label_version_id":101,"expected_revision":1,"expected_lock_version":1,"request_id":"bad-box","kind":"question","location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,17,6]},"body":"这里的边界应该保留吗？"},"status":422,"response":{"request_id":"bad-box","code":"INVALID_REGION","detail":"范围须落在 16×16 内"},"operation":"note"},{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/notes","body":{"label_version_id":101,"expected_revision":1,"expected_lock_version":1,"request_id":"note-1","kind":"question","location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"body":"这里的边界应该保留吗？"},"status":200,"response":{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"annotating","owner_id":"student","lock_version":2,"version":{"label_version_id":101,"revision":1},"method_id":"manual_drawing","write_regions":[],"notes":[{"assignment_id":"a1","note_id":"n1","kind":"question","author_id":"student","version":{"label_version_id":101,"revision":1},"location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"body":"这里的边界应该保留吗？","created_at":"2026-12-22T16:32:34.416629+00:00","resolved":false,"published":false,"confirmed_error":false,"reply_to":null}],"snapshots":[{"snapshot_id":"snap-1","version":{"label_version_id":101,"revision":0},"stage":"initial","actor_id":"student","created_at":"2026-12-22T16:32:34.383533+00:00","parent_snapshot_id":null,"valid":true,"active_seconds":0}],"resume":{"plane":"coronal","slice_index":7,"label_value":1},"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":true,"allowed_actions":["submit"]},"operation":"note"},{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/transitions","body":{"label_version_id":101,"expected_revision":1,"expected_lock_version":2,"request_id":"submit-1","action":"submit","active_seconds":18},"status":409,"response":{"request_id":"submit-1","code":"STALE_ASSIGNMENT","detail":"工作单已更新","current_lock_version":2},"operation":"transition"},{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/transitions","body":{"label_version_id":101,"expected_revision":1,"expected_lock_version":2,"request_id":"forged","action":"finalize","active_seconds":18},"status":403,"response":{"request_id":"forged","code":"FORBIDDEN","detail":"当前身份或处理阶段不允许此操作"},"operation":"transition"},{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/transitions","body":{"label_version_id":101,"expected_revision":1,"expected_lock_version":2,"request_id":"submit-1","action":"submit","active_seconds":18},"status":200,"response":{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"in_review","owner_id":"reviewer","lock_version":3,"version":{"label_version_id":101,"revision":1},"method_id":"manual_drawing","write_regions":[],"notes":[{"assignment_id":"a1","note_id":"n1","kind":"question","author_id":"student","version":{"label_version_id":101,"revision":1},"location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"body":"这里的边界应该保留吗？","created_at":"2026-12-22T16:32:34.416629+00:00","resolved":false,"published":false,"confirmed_error":false,"reply_to":null}],"snapshots":[{"snapshot_id":"snap-1","version":{"label_version_id":101,"revision":0},"stage":"initial","actor_id":"student","created_at":"2026-12-22T16:32:34.383533+00:00","parent_snapshot_id":null,"valid":true,"active_seconds":0},{"snapshot_id":"snap-2","version":{"label_version_id":101,"revision":1},"stage":"student","actor_id":"student","created_at":"2026-12-22T16:32:34.420595+00:00","parent_snapshot_id":"snap-1","valid":true,"active_seconds":18}],"resume":{"plane":"coronal","slice_index":7,"label_value":1},"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":false,"allowed_actions":[]},"operation":"transition"},{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/transitions","body":{"label_version_id":101,"expected_revision":1,"expected_lock_version":2,"request_id":"submit-1","action":"submit","active_seconds":18},"status":200,"response":{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"in_review","owner_id":"reviewer","lock_version":3,"version":{"label_version_id":101,"revision":1},"method_id":"manual_drawing","write_regions":[],"notes":[{"assignment_id":"a1","note_id":"n1","kind":"question","author_id":"student","version":{"label_version_id":101,"revision":1},"location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"body":"这里的边界应该保留吗？","created_at":"2026-12-22T16:32:34.416629+00:00","resolved":false,"published":false,"confirmed_error":false,"reply_to":null}],"snapshots":[{"snapshot_id":"snap-1","version":{"label_version_id":101,"revision":0},"stage":"initial","actor_id":"student","created_at":"2026-12-22T16:32:34.383533+00:00","parent_snapshot_id":null,"valid":true,"active_seconds":0},{"snapshot_id":"snap-2","version":{"label_version_id":101,"revision":1},"stage":"student","actor_id":"student","created_at":"2026-12-22T16:32:34.420595+00:00","parent_snapshot_id":"snap-1","valid":true,"active_seconds":18}],"resume":{"plane":"coronal","slice_index":7,"label_value":1},"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":false,"allowed_actions":[]},"operation":"transition"},{"actor":"student","method":"POST","path":"/api/collab/v1/assignments/a1/edits","body":{"label_version_id":101,"expected_revision":1,"expected_lock_version":3,"plane":"coronal","slice_index":7,"label_value":1,"request_id":"edit-after","manual_add":{"bbox":[3,4,5,6],"mask":"AQEBAQ=="}},"status":403,"response":{"request_id":"edit-after","code":"FORBIDDEN","detail":"当前身份或处理阶段不允许此操作"},"operation":"edit"},{"actor":"student","method":"GET","path":"/api/collab/v1/assignments?mine=true","body":null,"status":200,"response":{"items":[]},"operation":"inbox"},{"actor":"student","method":"GET","path":"/api/collab/v1/assignments?mine=false","body":null,"status":200,"response":{"items":[{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"in_review","owner_id":"reviewer","lock_version":3,"version":{"label_version_id":101,"revision":1},"method_id":"manual_drawing","write_regions":[],"notes":[{"assignment_id":"a1","note_id":"n1","kind":"question","author_id":"student","version":{"label_version_id":101,"revision":1},"location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"body":"这里的边界应该保留吗？","created_at":"2026-12-22T16:32:34.416629+00:00","resolved":false,"published":false,"confirmed_error":false,"reply_to":null}],"snapshots":[{"snapshot_id":"snap-1","version":{"label_version_id":101,"revision":0},"stage":"initial","actor_id":"student","created_at":"2026-12-22T16:32:34.383533+00:00","parent_snapshot_id":null,"valid":true,"active_seconds":0},{"snapshot_id":"snap-2","version":{"label_version_id":101,"revision":1},"stage":"student","actor_id":"student","created_at":"2026-12-22T16:32:34.420595+00:00","parent_snapshot_id":"snap-1","valid":true,"active_seconds":18}],"resume":{"plane":"coronal","slice_index":7,"label_value":1},"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":false,"allowed_actions":[]}]},"operation":"inbox"},{"actor":"reviewer","method":"GET","path":"/api/collab/v1/assignments?mine=true","body":null,"status":200,"response":{"items":[{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"in_review","owner_id":"reviewer","lock_version":3,"version":{"label_version_id":101,"revision":1},"method_id":"manual_drawing","write_regions":[],"notes":[{"assignment_id":"a1","note_id":"n1","kind":"question","author_id":"student","version":{"label_version_id":101,"revision":1},"location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"body":"这里的边界应该保留吗？","created_at":"2026-12-22T16:32:34.416629+00:00","resolved":false,"published":false,"confirmed_error":false,"reply_to":null}],"snapshots":[{"snapshot_id":"snap-1","version":{"label_version_id":101,"revision":0},"stage":"initial","actor_id":"student","created_at":"2026-12-22T16:32:34.383533+00:00","parent_snapshot_id":null,"valid":true,"active_seconds":0},{"snapshot_id":"snap-2","version":{"label_version_id":101,"revision":1},"stage":"student","actor_id":"student","created_at":"2026-12-22T16:32:34.420595+00:00","parent_snapshot_id":"snap-1","valid":true,"active_seconds":18}],"resume":{"plane":"coronal","slice_index":7,"label_value":1},"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":false,"allowed_actions":[]}]},"operation":"inbox"},{"actor":"reviewer","method":"GET","path":"/api/collab/v1/assignments/a1","body":null,"status":200,"response":{"assignment_id":"a1","project_id":"p1","task_id":"task-demo","state":"in_review","owner_id":"reviewer","lock_version":3,"version":{"label_version_id":101,"revision":1},"method_id":"manual_drawing","write_regions":[],"notes":[{"assignment_id":"a1","note_id":"n1","kind":"question","author_id":"student","version":{"label_version_id":101,"revision":1},"location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"body":"这里的边界应该保留吗？","created_at":"2026-12-22T16:32:34.416629+00:00","resolved":false,"published":false,"confirmed_error":false,"reply_to":null}],"snapshots":[{"snapshot_id":"snap-1","version":{"label_version_id":101,"revision":0},"stage":"initial","actor_id":"student","created_at":"2026-12-22T16:32:34.383533+00:00","parent_snapshot_id":null,"valid":true,"active_seconds":0},{"snapshot_id":"snap-2","version":{"label_version_id":101,"revision":1},"stage":"student","actor_id":"student","created_at":"2026-12-22T16:32:34.420595+00:00","parent_snapshot_id":"snap-1","valid":true,"active_seconds":18}],"resume":{"plane":"coronal","slice_index":7,"label_value":1},"case_id":"case-demo","student_id":"student","reviewer_id":"reviewer","doctor_id":"doctor","can_edit":false,"allowed_actions":[]},"operation":"detail"},{"actor":"reviewer","method":"GET","path":"/api/collab/v1/assignments/a1/frame?plane=coronal&slice_index=7&label_value=1&include_labels=true&label_version_id=101&view_revision=1","body":null,"status":200,"response":{"plane":"coronal","slice_index":7,"label_value":1,"label_version_id":101,"revision":1,"width":16,"height":16,"total":16,"image":"AAAADyQzPD88MyQPAAAAAAAAGzZLWmNmY1pLNhsAAAAAGzxXbHuEh4R7bFc8GwAADzZXcoeWn6KflodyVzYPACRLbIecq7S3tKuch2xLJAAzWnuWq7rDxsO6q5Z7WjMGPGOEn7TDzM/Mw7SfhGM8Dz9mh6K3xs/Sz8a3oodmPxI8Y4SftMPMz8zDtJ+EYzwPM1p7lqu6w8bDuquWe1ozBiRLbIecq7S3tKuch2xLJAAPNldyh5afop+Wh3JXNg8AABs8V2x7hIeEe2xXPBsAAAAAGzZLWmNmY1pLNhsAAAAAAAAPJDM8PzwzJA8AAAAAAAAAAAAGDxIPBgAAAAAAAA==","mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAAAAAAAAAAAAAAAAAAABAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","protected_mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","spacing":[1,1],"orientation":{"top":{"letter":"S","zh":"上"},"bottom":{"letter":"I","zh":"下"},"left":{"letter":"R","zh":"右"},"right":{"letter":"L","zh":"左"}},"label_layers":{"1":"AAAAAAAAAAAYABgAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}},"operation":"frame"},{"actor":"reviewer","method":"GET","path":"/api/collab/v1/assignments/a1/frame?plane=coronal&slice_index=7&label_value=1&include_labels=true&label_version_id=101&view_revision=0","body":null,"status":200,"response":{"plane":"coronal","slice_index":7,"label_value":1,"label_version_id":101,"revision":0,"width":16,"height":16,"total":16,"image":"AAAADyQzPD88MyQPAAAAAAAAGzZLWmNmY1pLNhsAAAAAGzxXbHuEh4R7bFc8GwAADzZXcoeWn6KflodyVzYPACRLbIecq7S3tKuch2xLJAAzWnuWq7rDxsO6q5Z7WjMGPGOEn7TDzM/Mw7SfhGM8Dz9mh6K3xs/Sz8a3oodmPxI8Y4SftMPMz8zDtJ+EYzwPM1p7lqu6w8bDuquWe1ozBiRLbIecq7S3tKuch2xLJAAPNldyh5afop+Wh3JXNg8AABs8V2x7hIeEe2xXPBsAAAAAGzZLWmNmY1pLNhsAAAAAAAAPJDM8PzwzJA8AAAAAAAAAAAAGDxIPBgAAAAAAAA==","mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","protected_mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","spacing":[1,1],"orientation":{"top":{"letter":"S","zh":"上"},"bottom":{"letter":"I","zh":"下"},"left":{"letter":"R","zh":"右"},"right":{"letter":"L","zh":"左"}},"label_layers":{}},"operation":"frame"},{"actor":"reviewer","method":"GET","path":"/api/collab/v1/assignments/a1/frame?plane=axial&slice_index=4&label_value=1","body":null,"status":200,"response":{"plane":"axial","slice_index":4,"label_value":1,"label_version_id":101,"revision":1,"width":16,"height":16,"total":16,"image":"AAAAAAkYISQhGAkAAAAAAAAAABswP0hLSD8wGwAAAAAAACE8UWBpbGlgUTwhAAAAABs8V2x7hIeEe2xXPBsAAAkwUWyBkJmcmZCBbFEwCQAYP2B7kJ+oq6ifkHtgPxgAIUhphJmosbSxqJmEaUghACRLbIecq7S3tKuch2xLJAAhSGmEmaixtLGomYRpSCEAGD9ge5CfqKuon5B7YD8YAAkwUWyBkJmcmZCBbFEwCQAAGzxXbHuEh4R7bFc8GwAAAAAhPFFgaWxpYFE8IQAAAAAAABswP0hLSD8wGwAAAAAAAAAACRghJCEYCQAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","protected_mask":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","spacing":[1,1],"orientation":{"top":{"letter":"A","zh":"前"},"bottom":{"letter":"P","zh":"后"},"left":{"letter":"R","zh":"右"},"right":{"letter":"L","zh":"左"}}},"operation":"frame"},{"actor":"doctor","method":"POST","path":"/api/collab/v1/auth/logout","body":null,"status":200,"response":{"ok":true},"operation":"logout"},{"actor":"doctor","method":"GET","path":"/api/collab/v1/me","body":null,"status":401,"response":{"request_id":"mock-trace-46","code":"UNAUTHENTICATED","detail":"请重新登录"},"operation":"me"}],{"Ask":{"request_id":"ask-r1","expected_lock_version":3,"label_version_id":101,"expected_revision":1,"mode":"local","consent_external":false,"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6],"intent":"remove","message":"这块是不是多标了？请只预览有依据的部分。"},"AgentInput":{"assignment_id":"a1","version":{"label_version_id":101,"revision":1},"role":"reviewer","target_name":"模拟结构甲","dataset_id":"ds-demo","modality":"MRI","age_months":12,"request":{"request_id":"ask-r1","expected_lock_version":3,"label_version_id":101,"expected_revision":1,"mode":"local","consent_external":false,"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6],"intent":"remove","message":"这块是不是多标了？请只预览有依据的部分。"},"signals":[{"signal_id":"sig1","kind":"question","location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"description":"这里的边界应该保留吗？","source_ids":["measure-1"]}],"sources":[{"source_id":"measure-1","title":"合成示例 · 邻片标签对照","locator":"coronal/7/1","excerpt":"框内本片有 4 个前景像素，前后片各 0 个。","source_type":"image_measurement"}],"allowed_tools":["locate","compare","preview","explain"],"history":[]},"AgentPlan":{"steps":[{"tool":"compare","signal_ids":["sig1"],"reason":"先看邻片变化","location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]}},{"tool":"preview","signal_ids":["sig1"],"reason":"在指定范围检查可移除区域","intent":"remove","location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]}}],"ranked_signal_ids":["sig1"],"clarification":null},"ToolResults":{"receipts":[{"tool":"compare","mode":"local","status":"succeeded","external_sent":false,"added_pixels":0,"removed_pixels":0,"reason":"已读取本片和邻片"},{"tool":"preview","mode":"local","status":"no_change","external_sent":false,"added_pixels":0,"removed_pixels":0,"reason":"邻片差异不足以自动去除"}],"sources":[{"source_id":"measure-1","title":"合成示例 · 邻片标签对照","locator":"coronal/7/1","excerpt":"框内本片有 4 个前景像素，前后片各 0 个。","source_type":"image_measurement"}],"preview":null,"model_reply":null},"Narrative":{"answer":"框内本片标了 4 个像素，相邻两片都没有。仅凭这个差异无法判断该删除。本次没有可移除候选，未写入。","focus":[{"location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"reason":"学生提问的位置","source_ids":["measure-1"]}],"teaching_draft":null},"Reply":{"conversation_id":"c1","request_id":"ask-r1","answer":"框内本片标了 4 个像素，相邻两片都没有。仅凭这个差异无法判断该删除。本次没有可移除候选，未写入。","focus":[{"location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"reason":"学生提问的位置","source_ids":["measure-1"]}],"teaching_draft":null,"receipts":[{"tool":"compare","mode":"local","status":"succeeded","external_sent":false,"added_pixels":0,"removed_pixels":0,"reason":"已读取本片和邻片"},{"tool":"preview","mode":"local","status":"no_change","external_sent":false,"added_pixels":0,"removed_pixels":0,"reason":"邻片差异不足以自动去除"}],"sources":[{"source_id":"measure-1","title":"合成示例 · 邻片标签对照","locator":"coronal/7/1","excerpt":"框内本片有 4 个前景像素，前后片各 0 个。","source_type":"image_measurement"}],"preview":null},"example_note":"以下为独立的假设成功分支，只供第三轮静态联调，与本地模拟服务无关。","positive_example":{"Ask":{"request_id":"ask-r2","expected_lock_version":3,"label_version_id":101,"expected_revision":1,"mode":"local","consent_external":false,"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6],"intent":"remove","message":"只预览左上角这一个像素。"},"Reply":{"conversation_id":"c1","request_id":"ask-r2","answer":"演练预览选中了 1 个像素，尚未保存。","focus":[{"location":{"plane":"coronal","slice_index":7,"label_value":1,"box":[3,4,5,6]},"reason":"学生提问的位置","source_ids":["measure-1"]}],"teaching_draft":null,"receipts":[{"tool":"compare","mode":"local","status":"succeeded","external_sent":false,"added_pixels":0,"removed_pixels":0,"reason":"已读取本片和邻片"},{"tool":"preview","mode":"local","status":"succeeded","external_sent":false,"added_pixels":0,"removed_pixels":1,"reason":"演练候选 1 个像素"}],"sources":[{"source_id":"measure-1","title":"合成示例 · 邻片标签对照","locator":"coronal/7/1","excerpt":"框内本片有 4 个前景像素，前后片各 0 个。","source_type":"image_measurement"}],"preview":{"preview_id":"pv1","base_revision":1,"regions":[{"region_id":"r1","bbox":[3,4,5,6],"action":"remove","status":"uncertain","reason":"假设人工指定了左上像素，供界面演练","add_mask":"AAAAAA==","remove_mask":"AQAAAA==","conflict_mask":"AAAAAA==","added_pixels":0,"removed_pixels":1,"evidence_ids":["measure-1"]}],"expires_at":"2030-01-01T00:00:00Z","reason":"合成预览，仅用于页面测试"}},"Accept":{"request_id":"accept-1","expected_lock_version":3,"label_version_id":101,"expected_revision":1,"preview_id":"pv1","region_ids":["r1"]}}}];
+const $=id=>document.getElementById(id);
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const box=x=>'<pre>'+esc(JSON.stringify(x,null,2))+'</pre>';
+function clip(){document.querySelectorAll('pre:not([data-copy])').forEach(el=>{el.dataset.copy=1;const b=document.createElement('button');b.className="copy";b.textContent='复制';b.onclick=async()=>{try{await navigator.clipboard.writeText(el.textContent);b.textContent='已复制'}catch{const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='已选中'}setTimeout(()=>b.textContent='复制',1500)};el.before(b)})}
+let mode='docs',all=[];
+function tab(t){mode=t;scrollTo(0,0);$('docs').hidden=t!='docs';$('explore').hidden=t=='docs';document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.tab==t?'on':'');if(t==='docs')return;const api=t==='apis';$('q').value='';$('name').textContent=api?'接口速查':'联调实录 · 首轮手绘路径';$('desc').textContent=api?'点击接口查看字段。点击绿色类型查看嵌套结构。第 1 轮提供本地模拟，其余为待实现约定。':'仅展示合成病例的真实模拟回包，含故意触发的失败用例。演示令牌已替换，页面不会联网。';$('phase').innerHTML=(api?['全部','第1轮','第2轮','第3轮','第4轮']:['全部','成功','拒绝或冲突']).map(x=>'<option>'+x+'</option>').join('');all=api?ops:logs;filter()}
+function filter(){
+ const query=$('q').value.toLowerCase().trim(),p=$('phase').value;
+ const rows=all.map((v,i)=>({...v,i})).filter(v=>(p=='全部'||(mode=='apis'?p==v.phase:(p=='成功')==(v.status==200)))&&[v.path,v.method,v.req,v.res,v.title,v.id,v.actor,v.operation,v.response?.code,v.who].join(' ').toLowerCase().includes(query))
+ $('count').textContent=rows.length+' 项';$('list').innerHTML=rows.map(v=>'<button data-i="'+v.i+'"><span class="pill '+(v.method!='GET'?'post':'')+'">'+v.method+'</span>'+esc(mode=='apis'?v.title:'#'+(v.i+1)+'　'+v.actor+'　'+v.status)+'<small>'+esc(v.path.replace('/api/collab/v1',''))+'</small></button>').join('')
+ $('list').scrollTop=0;$('detail').textContent='没有匹配项。';$('list').querySelectorAll('button').forEach(b=>b.onclick=()=>show(+b.dataset.i));if(rows.length)show(rows[0].i)
+}
+function typename(s){
+ if(s.$ref){const k=s.$ref.split('/').pop();return '<button class="field" data-type="'+k+'">'+k+'</button>'}
+ if(s.anyOf)return s.anyOf.map(typename).join(' / ')
+ if(s.enum)return esc(s.enum.join(' | '))
+ if(s.type==='array')return typename(s.items)+'[]'
+ return s.type+(s.minimum!=null?' ≥ '+s.minimum:'')
+}
+function fields(name){if(!name)return '—';const t=schemes[name];if(!t.properties)return box(t);return '<div class="table"><table><tr><th>字段</th><th>类型</th><th>必填</th></tr>'+Object.entries(t.properties).map(([f,s])=>'<tr><td>'+esc(f)+'</td><td>'+typename(s)+'</td><td>'+(t.required?.includes(f)?'是':'否')+'</td></tr>').join('')+'</table></div>'}
+function show(i){
+ const x=all[i];document.querySelectorAll('.listing button').forEach(b=>b.className=+b.dataset.i===i?'on':'')
+ let out='<h2>'+esc(x.title||('#'+(i+1)+'　'+x.actor+' · '+x.status))+'</h2><code>'+esc(x.method+' '+x.path)+'</code>'
+ if(mode==='apis'){
+ out+='<p>'+esc(x.phase+' · '+x.who)+'</p>'+ (x.params.length?'<h3>路径与查询</h3>'+x.params.map(p=>'<code>'+esc(p.name)+'</code> '+p.in+' · '+typename(p.schema)+' · '+(p.required?'必填':'可省略')).join('<br>'):'')
+ out+='<h3>请求体　'+(x.req||'无')+'</h3>'+fields(x.req)+'<h3>200　'+(x.res||'ZIP')+'</h3>'+fields(x.res)+'<details><summary>失败响应　Error</summary>'+fields('Error')+'</details>'
+ if(x.example)out+='<details><summary>'+(x.mock?'成功样例':'静态样例')+'</summary>'+box(x.example)+'</details>'
+ if(x.id==='ask')out+='<details><summary>策略输入、工具回执与两种结果</summary>'+box(agent)+'</details>'
+ }else out+='<h3>请求体</h3>'+box(x.body)+'<h3>响应体</h3>'+box(x.response)
+ $('detail').innerHTML=out;$('detail').scrollTop=0;clip()
+}
+$('detail').onclick=e=>{const k=e.target.dataset.type;if(k){const root=e.target.closest('.table')||e.target;let block=root.nextElementSibling;if(!block?.classList.contains('subtype')){block=document.createElement('div');block.className='subtype';root.after(block)}block.innerHTML='<details open><summary>'+k+'</summary>'+fields(k)+'</details>';block.scrollIntoView({block:'nearest'});clip()}}
+$('q').oninput=filter;$('phase').onchange=filter;$('go').onclick=()=>{tab('apis');$('phase').value='第1轮';filter()};document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.tab))
+window.addEventListener('scroll',()=>{if(mode!=='docs')return;let cur='s1';document.querySelectorAll('section').forEach(s=>{if(s.getBoundingClientRect().top<=118)cur=s.id});document.querySelectorAll('aside a').forEach(a=>a.classList.toggle('active',a.hash==='#'+cur))})
+clip()
+</script></body></html>

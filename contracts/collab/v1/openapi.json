@@ -1,0 +1,5051 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "智溯医影 · 双人协作接口",
+    "version": "1.0.0",
+    "description": "拟实施的协作接口，非线上现状。Mock 仅开放 x-mock=true 的路由。更细的角色、状态与幂等条件见 README。"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8091",
+      "description": "本地合成联调"
+    }
+  ],
+  "security": [
+    {
+      "session": []
+    }
+  ],
+  "paths": {
+    "/api/collab/v1/auth/login": {
+      "post": {
+        "operationId": "login",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "登录",
+        "description": "公开，仅此接口免令牌",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true,
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Login"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/me": {
+      "get": {
+        "operationId": "me",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "恢复身份",
+        "description": "本人",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true
+      }
+    },
+    "/api/collab/v1/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "退出并废止会话",
+        "description": "本人",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true
+      }
+    },
+    "/api/collab/v1/users": {
+      "get": {
+        "operationId": "users",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "选择项目成员",
+        "description": "管理员",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true
+      }
+    },
+    "/api/collab/v1/datasets": {
+      "get": {
+        "operationId": "datasets",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "查看数据集、任务、类别和方法",
+        "description": "管理员；成员仅限已加入项目",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true
+      }
+    },
+    "/api/collab/v1/projects": {
+      "post": {
+        "operationId": "createProject",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "建项目并指定成员",
+        "description": "管理员",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewProject"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "projects",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "项目列表",
+        "description": "管理员或项目成员",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true
+      }
+    },
+    "/api/collab/v1/projects/{project_id}/cases": {
+      "get": {
+        "operationId": "samples",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "按分配状态选病例",
+        "description": "管理员",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "assigned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true
+      }
+    },
+    "/api/collab/v1/projects/{project_id}/assignments": {
+      "post": {
+        "operationId": "assign",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "一例指定一名学生、一名研究生、一名医生",
+        "description": "管理员",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Assign"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/assignments": {
+      "get": {
+        "operationId": "inbox",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "我的工作单",
+        "description": "本人；管理员可看进度",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/State"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true
+      }
+    },
+    "/api/collab/v1/assignments/{assignment_id}": {
+      "get": {
+        "operationId": "detail",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "读取版本、疑问和可用操作",
+        "description": "工作单参与人",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true
+      }
+    },
+    "/api/collab/v1/assignments/{assignment_id}/runs": {
+      "post": {
+        "operationId": "start",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "生成初稿或新建空白版本",
+        "description": "获派学生",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Start"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/assignments/{assignment_id}/runs/{run_id}": {
+      "get": {
+        "operationId": "run",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "轮询初稿进度",
+        "description": "工作单参与人",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true
+      }
+    },
+    "/api/collab/v1/assignments/{assignment_id}/frame": {
+      "get": {
+        "operationId": "frame",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "读取当前或历史切片",
+        "description": "工作单参与人",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "plane",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Plane"
+            }
+          },
+          {
+            "name": "slice_index",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "label_value",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "label_version_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "view_revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "include_labels",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Frame"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true
+      }
+    },
+    "/api/collab/v1/assignments/{assignment_id}/edits": {
+      "post": {
+        "operationId": "edit",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "保存手绘增删",
+        "description": "当前处理人",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualEdit"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/assignments/{assignment_id}/notes": {
+      "post": {
+        "operationId": "note",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "新增框选疑问或复核批注",
+        "description": "当前处理人",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewNote"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/assignments/{assignment_id}/transitions": {
+      "post": {
+        "operationId": "transition",
+        "tags": [
+          "第1轮"
+        ],
+        "summary": "交接工作单，首轮仅 submit",
+        "description": "当前处理人；重开限原终审医生",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Transition"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/assignments/{assignment_id}/events": {
+      "get": {
+        "operationId": "events",
+        "tags": [
+          "第2轮"
+        ],
+        "summary": "查询操作记录及有效用时",
+        "description": "按可见范围",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false
+      }
+    },
+    "/api/collab/v1/assignments/{assignment_id}/diff": {
+      "get": {
+        "operationId": "diff",
+        "tags": [
+          "第2轮"
+        ],
+        "summary": "两版逐片比较",
+        "description": "按快照可见范围",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "plane",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Plane"
+            }
+          },
+          {
+            "name": "slice_index",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "label_value",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "from_snapshot_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "to_snapshot_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Diff"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false
+      }
+    },
+    "/api/collab/v1/assignments/{assignment_id}/notes/{note_id}/publish": {
+      "post": {
+        "operationId": "publishNote",
+        "tags": [
+          "第2轮"
+        ],
+        "summary": "教师审核并发布讲解",
+        "description": "当前研究生或医生",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Publish"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/me/feedback": {
+      "get": {
+        "operationId": "feedback",
+        "tags": [
+          "第2轮"
+        ],
+        "summary": "读取反馈和已确认错误",
+        "description": "学生本人",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "label_value",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "confirmed_error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false
+      }
+    },
+    "/api/collab/v1/projects/{project_id}/archive": {
+      "get": {
+        "operationId": "archive",
+        "tags": [
+          "第2轮"
+        ],
+        "summary": "已生效的签字版本清单",
+        "description": "项目授权管理员或终审医生",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveItemList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false
+      }
+    },
+    "/api/collab/v1/projects/{project_id}/exports": {
+      "post": {
+        "operationId": "export",
+        "tags": [
+          "第2轮"
+        ],
+        "summary": "创建导出任务",
+        "description": "有导出授权的管理员或终审医生",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileTicket"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Export"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/projects/{project_id}/exports/{export_id}": {
+      "get": {
+        "operationId": "exportState",
+        "tags": [
+          "第2轮"
+        ],
+        "summary": "查看导出状态",
+        "description": "已授权的发起人",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileTicket"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false
+      }
+    },
+    "/api/collab/v1/projects/{project_id}/exports/{export_id}/file": {
+      "get": {
+        "operationId": "download",
+        "tags": [
+          "第2轮"
+        ],
+        "summary": "下载 ZIP",
+        "description": "已授权的发起人",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false
+      }
+    },
+    "/api/collab/v1/assignments/{assignment_id}/agent/messages": {
+      "get": {
+        "operationId": "conversation",
+        "tags": [
+          "第3轮"
+        ],
+        "summary": "恢复本人的对话",
+        "description": "同一用户、角色、工作单",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversation"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false
+      },
+      "post": {
+        "operationId": "ask",
+        "tags": [
+          "第3轮"
+        ],
+        "summary": "主动问答、工具调用或预览",
+        "description": "有该版本阅读权限的参与人",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reply"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ask"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/assignments/{assignment_id}/previews/accept": {
+      "post": {
+        "operationId": "accept",
+        "tags": [
+          "第3轮"
+        ],
+        "summary": "确认选中区域并写入",
+        "description": "当前处理人",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Accept"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/assignments/{assignment_id}/restore": {
+      "post": {
+        "operationId": "restore",
+        "tags": [
+          "第3轮"
+        ],
+        "summary": "撤销到本阶段历史修订，追加新修订",
+        "description": "当前处理人",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Restore"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/assignments/{assignment_id}/evidence": {
+      "post": {
+        "operationId": "evidence",
+        "tags": [
+          "第3轮"
+        ],
+        "summary": "检索项目规范与获准批注",
+        "description": "工作单参与人",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidenceQuery"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/projects/{project_id}/protocols": {
+      "post": {
+        "operationId": "protocol",
+        "tags": [
+          "第3轮"
+        ],
+        "summary": "录入规范并生成引用版本",
+        "description": "管理员",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Source"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Protocol"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/projects/{project_id}/settings": {
+      "patch": {
+        "operationId": "settings",
+        "tags": [
+          "第4轮"
+        ],
+        "summary": "更新项目配置",
+        "description": "管理员",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Settings"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/projects/{project_id}/cases/{case_id}/age": {
+      "patch": {
+        "operationId": "age",
+        "tags": [
+          "第4轮"
+        ],
+        "summary": "补录婴幼儿项目月龄",
+        "description": "管理员",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sample"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Age"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/collab/v1/projects/{project_id}/learning/jobs": {
+      "post": {
+        "operationId": "learn",
+        "tags": [
+          "第4轮"
+        ],
+        "summary": "创建训练任务",
+        "description": "获项目授权的管理员",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Learn"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "jobs",
+        "tags": [
+          "第4轮"
+        ],
+        "summary": "查询训练与验证状态",
+        "description": "管理员、项目医生",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false
+      }
+    },
+    "/api/collab/v1/projects/{project_id}/weights": {
+      "get": {
+        "operationId": "weights",
+        "tags": [
+          "第4轮"
+        ],
+        "summary": "查询权重代次及生效状态",
+        "description": "管理员、项目医生",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeightList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false
+      }
+    },
+    "/api/collab/v1/projects/{project_id}/learning/jobs/{job_id}/release": {
+      "post": {
+        "operationId": "release",
+        "tags": [
+          "第4轮"
+        ],
+        "summary": "发布或回滚权重",
+        "description": "获项目授权的管理员",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。异步执行时仅表示请求受理，以 status 为准。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-mock": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Release"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Role": {
+        "type": "string",
+        "enum": [
+          "student",
+          "reviewer",
+          "doctor"
+        ]
+      },
+      "State": {
+        "type": "string",
+        "enum": [
+          "assigned",
+          "annotating",
+          "in_review",
+          "revision_requested",
+          "in_final",
+          "finalized"
+        ]
+      },
+      "Action": {
+        "type": "string",
+        "enum": [
+          "submit",
+          "return_student",
+          "resubmit",
+          "escalate",
+          "send_doctor",
+          "return_reviewer",
+          "finalize",
+          "reopen"
+        ]
+      },
+      "Plane": {
+        "type": "string",
+        "enum": [
+          "axial",
+          "sagittal",
+          "coronal"
+        ]
+      },
+      "Intent": {
+        "type": "string",
+        "enum": [
+          "add",
+          "remove",
+          "reshape"
+        ]
+      },
+      "Tool": {
+        "type": "string",
+        "enum": [
+          "locate",
+          "compare",
+          "evidence",
+          "quality",
+          "preview",
+          "teaching",
+          "explain"
+        ]
+      },
+      "NoteKind": {
+        "type": "string",
+        "enum": [
+          "question",
+          "correction",
+          "explanation",
+          "return",
+          "dispute",
+          "resolution",
+          "risk"
+        ]
+      },
+      "JobState": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "validating",
+          "ready",
+          "published",
+          "rejected",
+          "failed",
+          "revoked"
+        ]
+      },
+      "Box": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minItems": 4,
+        "maxItems": 4,
+        "description": "显示图像中的整数 [x0,y0,x1,y1)，左上为原点，不包含右、下边界。"
+      },
+      "Labels": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "Timestamp": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "Months": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 216
+      },
+      "Message": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 240
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "current_lock_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "current_revision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "detail",
+          "request_id"
+        ]
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "is_admin": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "user_id",
+          "display_name",
+          "role",
+          "is_admin"
+        ]
+      },
+      "Login": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "username",
+          "password"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "minLength": 1
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "access_token",
+          "user",
+          "expires_at"
+        ]
+      },
+      "Ok": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "ok"
+        ]
+      },
+      "Ref": {
+        "type": "object",
+        "properties": {
+          "label_version_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "label_version_id",
+          "revision"
+        ]
+      },
+      "Location": {
+        "type": "object",
+        "properties": {
+          "plane": {
+            "$ref": "#/components/schemas/Plane"
+          },
+          "slice_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label_value": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "plane",
+          "slice_index",
+          "label_value"
+        ]
+      },
+      "Region": {
+        "type": "object",
+        "properties": {
+          "plane": {
+            "$ref": "#/components/schemas/Plane"
+          },
+          "slice_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label_value": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "box": {
+            "$ref": "#/components/schemas/Box"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "plane",
+          "slice_index",
+          "label_value",
+          "box"
+        ]
+      },
+      "Dataset": {
+        "type": "object",
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "labels": {
+            "$ref": "#/components/schemas/Labels"
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Method"
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "dataset_id",
+          "name",
+          "task_id",
+          "labels",
+          "methods"
+        ]
+      },
+      "Method": {
+        "type": "object",
+        "properties": {
+          "method_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "method_id",
+          "name",
+          "available",
+          "reason"
+        ]
+      },
+      "Sample": {
+        "type": "object",
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "assigned": {
+            "type": "boolean"
+          },
+          "age_months": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Months"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sequence": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "case_id",
+          "display_name",
+          "assigned",
+          "age_months",
+          "sequence"
+        ]
+      },
+      "NewProject": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dataset_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "method_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 3
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "name",
+          "dataset_id",
+          "task_id",
+          "method_id",
+          "member_ids"
+        ]
+      },
+      "Project": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dataset_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "method_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 3
+          },
+          "settings_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "learning_enabled": {
+            "type": "boolean"
+          },
+          "external_allowed": {
+            "type": "boolean"
+          },
+          "protocol_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "project_id",
+          "name",
+          "dataset_id",
+          "task_id",
+          "method_id",
+          "member_ids",
+          "settings_revision",
+          "learning_enabled",
+          "external_allowed",
+          "protocol_version"
+        ]
+      },
+      "Assign": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "case_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "student_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reviewer_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "doctor_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "case_id",
+          "student_id",
+          "reviewer_id",
+          "doctor_id"
+        ]
+      },
+      "Start": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_lock_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "method_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "expected_lock_version",
+          "method_id"
+        ]
+      },
+      "Run": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "ready",
+              "failed"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "assignment_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "weight_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "run_id",
+          "status",
+          "reason",
+          "assignment_id",
+          "version"
+        ]
+      },
+      "Snapshot": {
+        "type": "object",
+        "properties": {
+          "snapshot_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "initial",
+              "student",
+              "reviewer",
+              "doctor",
+              "return",
+              "dispute"
+            ]
+          },
+          "actor_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "parent_snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valid": {
+            "type": "boolean"
+          },
+          "active_seconds": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "snapshot_id",
+          "version",
+          "stage",
+          "actor_id",
+          "created_at",
+          "parent_snapshot_id",
+          "valid",
+          "active_seconds"
+        ]
+      },
+      "Note": {
+        "type": "object",
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NoteKind"
+          },
+          "author_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Region"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "resolved": {
+            "type": "boolean"
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "confirmed_error": {
+            "type": "boolean"
+          },
+          "reply_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before_snapshot_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "after_snapshot_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "assignment_id",
+          "note_id",
+          "kind",
+          "author_id",
+          "version",
+          "location",
+          "body",
+          "created_at",
+          "resolved",
+          "published",
+          "confirmed_error",
+          "reply_to"
+        ]
+      },
+      "Assignment": {
+        "type": "object",
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "project_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "case_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "student_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reviewer_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "doctor_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lock_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allowed_actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Action"
+            },
+            "minItems": 0
+          },
+          "can_edit": {
+            "type": "boolean"
+          },
+          "write_regions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Region"
+            },
+            "minItems": 0
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            },
+            "minItems": 0
+          },
+          "snapshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Snapshot"
+            },
+            "minItems": 0
+          },
+          "resume": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Location"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "assignment_id",
+          "project_id",
+          "task_id",
+          "case_id",
+          "student_id",
+          "reviewer_id",
+          "doctor_id",
+          "state",
+          "owner_id",
+          "lock_version",
+          "version",
+          "method_id",
+          "allowed_actions",
+          "can_edit",
+          "write_regions",
+          "notes",
+          "snapshots",
+          "resume"
+        ]
+      },
+      "Transition": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_lock_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label_version_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "active_seconds": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "expected_lock_version",
+          "label_version_id",
+          "expected_revision",
+          "action"
+        ]
+      },
+      "NewNote": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_lock_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label_version_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NoteKind"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Region"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reply_to": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "expected_lock_version",
+          "label_version_id",
+          "expected_revision",
+          "kind",
+          "location",
+          "body"
+        ]
+      },
+      "Publish": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_lock_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label_version_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "confirmed_error": {
+            "type": "boolean"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1
+          },
+          "before_snapshot_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "after_snapshot_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "expected_lock_version",
+          "label_version_id",
+          "expected_revision",
+          "confirmed_error",
+          "body"
+        ]
+      },
+      "Patch": {
+        "type": "object",
+        "properties": {
+          "bbox": {
+            "$ref": "#/components/schemas/Box"
+          },
+          "mask": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "bbox",
+          "mask"
+        ]
+      },
+      "ManualEdit": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_lock_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label_version_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "plane": {
+            "$ref": "#/components/schemas/Plane"
+          },
+          "slice_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label_value": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "manual_add": {
+            "$ref": "#/components/schemas/Patch"
+          },
+          "manual_remove": {
+            "$ref": "#/components/schemas/Patch"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "expected_lock_version",
+          "label_version_id",
+          "expected_revision",
+          "plane",
+          "slice_index",
+          "label_value"
+        ]
+      },
+      "Edge": {
+        "type": "object",
+        "properties": {
+          "letter": {
+            "type": "string",
+            "minLength": 1
+          },
+          "zh": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "letter",
+          "zh"
+        ]
+      },
+      "Orientation": {
+        "type": "object",
+        "properties": {
+          "top": {
+            "$ref": "#/components/schemas/Edge"
+          },
+          "bottom": {
+            "$ref": "#/components/schemas/Edge"
+          },
+          "left": {
+            "$ref": "#/components/schemas/Edge"
+          },
+          "right": {
+            "$ref": "#/components/schemas/Edge"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "top",
+          "bottom",
+          "left",
+          "right"
+        ]
+      },
+      "Frame": {
+        "type": "object",
+        "properties": {
+          "plane": {
+            "$ref": "#/components/schemas/Plane"
+          },
+          "slice_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label_value": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "label_version_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "image": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mask": {
+            "type": "string",
+            "minLength": 1
+          },
+          "protected_mask": {
+            "type": "string",
+            "minLength": 1
+          },
+          "orientation": {
+            "$ref": "#/components/schemas/Orientation"
+          },
+          "spacing": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "label_layers": {
+            "$ref": "#/components/schemas/Labels"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "plane",
+          "slice_index",
+          "label_value",
+          "label_version_id",
+          "revision",
+          "width",
+          "height",
+          "total",
+          "image",
+          "mask",
+          "protected_mask",
+          "orientation",
+          "spacing"
+        ]
+      },
+      "Event": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "actor_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "event": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Region"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "active_seconds": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "event_id",
+          "actor_id",
+          "event",
+          "version",
+          "at"
+        ]
+      },
+      "Diff": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "after": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "plane": {
+            "$ref": "#/components/schemas/Plane"
+          },
+          "slice_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label_value": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "added_pixels": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "removed_pixels": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "add_mask": {
+            "type": "string",
+            "minLength": 1
+          },
+          "remove_mask": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "before",
+          "after",
+          "plane",
+          "slice_index",
+          "label_value",
+          "width",
+          "height",
+          "added_pixels",
+          "removed_pixels",
+          "add_mask",
+          "remove_mask"
+        ]
+      },
+      "ArchiveItem": {
+        "type": "object",
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "snapshot_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "confirmed_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "case_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mask_sha256": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "assignment_id",
+          "snapshot_id",
+          "version",
+          "confirmed_at",
+          "case_id",
+          "task_id",
+          "mask_sha256"
+        ]
+      },
+      "Source": {
+        "type": "object",
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "locator": {
+            "type": "string",
+            "minLength": 1
+          },
+          "excerpt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "protocol",
+              "published_note",
+              "image_measurement"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "source_id",
+          "title",
+          "locator",
+          "excerpt",
+          "source_type"
+        ]
+      },
+      "Candidate": {
+        "type": "object",
+        "properties": {
+          "region_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bbox": {
+            "$ref": "#/components/schemas/Box"
+          },
+          "action": {
+            "$ref": "#/components/schemas/Intent"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "suggested",
+              "uncertain",
+              "blocked"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "add_mask": {
+            "type": "string",
+            "minLength": 1
+          },
+          "remove_mask": {
+            "type": "string",
+            "minLength": 1
+          },
+          "conflict_mask": {
+            "type": "string",
+            "minLength": 1
+          },
+          "added_pixels": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "removed_pixels": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "region_id",
+          "bbox",
+          "action",
+          "status",
+          "reason",
+          "add_mask",
+          "remove_mask",
+          "conflict_mask",
+          "added_pixels",
+          "removed_pixels",
+          "evidence_ids"
+        ]
+      },
+      "Preview": {
+        "type": "object",
+        "properties": {
+          "preview_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "base_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "minItems": 0
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "preview_id",
+          "base_revision",
+          "regions",
+          "expires_at",
+          "reason"
+        ]
+      },
+      "Receipt": {
+        "type": "object",
+        "properties": {
+          "tool": {
+            "$ref": "#/components/schemas/Tool"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "succeeded",
+              "no_change",
+              "blocked",
+              "failed",
+              "skipped"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "local",
+              "vision"
+            ]
+          },
+          "external_sent": {
+            "type": "boolean"
+          },
+          "added_pixels": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "removed_pixels": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "tool",
+          "status",
+          "mode",
+          "external_sent",
+          "added_pixels",
+          "removed_pixels",
+          "reason"
+        ]
+      },
+      "Focus": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/Region"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "location",
+          "reason",
+          "source_ids"
+        ]
+      },
+      "Ask": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_lock_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label_version_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "$ref": "#/components/schemas/Message"
+          },
+          "plane": {
+            "$ref": "#/components/schemas/Plane"
+          },
+          "slice_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label_value": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "local",
+              "vision"
+            ]
+          },
+          "consent_external": {
+            "type": "boolean"
+          },
+          "box": {
+            "$ref": "#/components/schemas/Box"
+          },
+          "intent": {
+            "$ref": "#/components/schemas/Intent"
+          },
+          "compare_to": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "conversation_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "expected_lock_version",
+          "label_version_id",
+          "expected_revision",
+          "message",
+          "plane",
+          "slice_index",
+          "label_value",
+          "mode",
+          "consent_external"
+        ]
+      },
+      "Reply": {
+        "type": "object",
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1
+          },
+          "focus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Focus"
+            },
+            "minItems": 0
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "minItems": 0
+          },
+          "receipts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Receipt"
+            },
+            "minItems": 0
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Preview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "teaching_draft": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "conversation_id",
+          "request_id",
+          "answer",
+          "focus",
+          "sources",
+          "receipts",
+          "preview",
+          "teaching_draft"
+        ]
+      },
+      "Accept": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_lock_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label_version_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "preview_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "region_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "expected_lock_version",
+          "label_version_id",
+          "expected_revision",
+          "preview_id",
+          "region_ids"
+        ]
+      },
+      "Restore": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_lock_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label_version_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "restore_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "expected_lock_version",
+          "label_version_id",
+          "expected_revision",
+          "restore_revision",
+          "reason"
+        ]
+      },
+      "EvidenceQuery": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "query": {
+            "$ref": "#/components/schemas/Message"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "query",
+          "limit"
+        ]
+      },
+      "Signal": {
+        "type": "object",
+        "properties": {
+          "signal_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "question",
+              "dispute",
+              "changed",
+              "neighbor",
+              "conflict"
+            ]
+          },
+          "location": {
+            "$ref": "#/components/schemas/Region"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "signal_id",
+          "kind",
+          "location",
+          "description",
+          "source_ids"
+        ]
+      },
+      "AgentInput": {
+        "type": "object",
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "target_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dataset_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "modality": {
+            "type": "string",
+            "minLength": 1
+          },
+          "age_months": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Months"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "request": {
+            "$ref": "#/components/schemas/Ask"
+          },
+          "signals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Signal"
+            },
+            "minItems": 0
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "minItems": 0
+          },
+          "allowed_tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tool"
+            },
+            "minItems": 0
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Turn"
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "assignment_id",
+          "version",
+          "role",
+          "target_name",
+          "dataset_id",
+          "modality",
+          "age_months",
+          "request",
+          "signals",
+          "sources",
+          "allowed_tools",
+          "history"
+        ]
+      },
+      "Turn": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "message",
+          "answer"
+        ]
+      },
+      "Conversation": {
+        "type": "object",
+        "properties": {
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Turn"
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "conversation_id",
+          "items"
+        ]
+      },
+      "Step": {
+        "type": "object",
+        "properties": {
+          "tool": {
+            "$ref": "#/components/schemas/Tool"
+          },
+          "signal_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "intent": {
+            "$ref": "#/components/schemas/Intent"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Region"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "tool",
+          "signal_ids",
+          "reason"
+        ]
+      },
+      "AgentPlan": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "minItems": 0
+          },
+          "ranked_signal_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 0
+          },
+          "clarification": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "steps",
+          "ranked_signal_ids",
+          "clarification"
+        ]
+      },
+      "ToolResults": {
+        "type": "object",
+        "properties": {
+          "receipts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Receipt"
+            },
+            "minItems": 0
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "minItems": 0
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Preview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_reply": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "receipts",
+          "sources",
+          "preview",
+          "model_reply"
+        ]
+      },
+      "Narrative": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string",
+            "minLength": 1
+          },
+          "focus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Focus"
+            },
+            "minItems": 0
+          },
+          "teaching_draft": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "answer",
+          "focus",
+          "teaching_draft"
+        ]
+      },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_settings_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "learning_enabled": {
+            "type": "boolean"
+          },
+          "external_allowed": {
+            "type": "boolean"
+          },
+          "method_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "protocol_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "expected_settings_revision",
+          "learning_enabled",
+          "external_allowed",
+          "method_id",
+          "protocol_version"
+        ]
+      },
+      "Protocol": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "title",
+          "body"
+        ]
+      },
+      "Age": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "age_months": {
+            "type": "integer",
+            "minimum": 6,
+            "maximum": 24
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "age_months"
+        ]
+      },
+      "Learn": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "assignment_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "snapshot_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "base_weight_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "next_assignment_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "assignment_id",
+          "snapshot_id",
+          "base_weight_id"
+        ]
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "project_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "age_group": {
+            "type": "string",
+            "minLength": 1
+          },
+          "assignment_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "snapshot_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_version": {
+            "$ref": "#/components/schemas/Ref"
+          },
+          "base_weight_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "candidate_weight_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "next_assignment_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "validation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Validation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "job_id",
+          "project_id",
+          "age_group",
+          "assignment_id",
+          "snapshot_id",
+          "source_version",
+          "base_weight_id",
+          "candidate_weight_id",
+          "status",
+          "reason",
+          "next_assignment_id",
+          "next_run_id",
+          "validation"
+        ]
+      },
+      "Validation": {
+        "type": "object",
+        "properties": {
+          "passed": {
+            "type": "boolean"
+          },
+          "policy_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "report_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "passed",
+          "policy_version",
+          "report_id",
+          "summary"
+        ]
+      },
+      "Release": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_weight_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "publish",
+              "rollback"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "expected_weight_id",
+          "action",
+          "reason"
+        ]
+      },
+      "Weight": {
+        "type": "object",
+        "properties": {
+          "weight_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "age_group": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parent_weight_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "source_job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "weight_id",
+          "age_group",
+          "parent_weight_id",
+          "generation",
+          "active",
+          "source_job_id"
+        ]
+      },
+      "Export": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "manifest",
+              "labels",
+              "feedback",
+              "weights"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "scope"
+        ]
+      },
+      "FileTicket": {
+        "type": "object",
+        "properties": {
+          "export_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "ready",
+              "failed"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "export_id",
+          "status",
+          "reason"
+        ]
+      },
+      "UserList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/User"
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      },
+      "DatasetList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Dataset"
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      },
+      "SampleList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sample"
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      },
+      "ProjectList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      },
+      "AssignmentList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Assignment"
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      },
+      "EventList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      },
+      "NoteList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      },
+      "SourceList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      },
+      "ArchiveItemList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArchiveItem"
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      },
+      "JobList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      },
+      "WeightList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Weight"
+            },
+            "minItems": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "错误码和处理办法见 README",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}
