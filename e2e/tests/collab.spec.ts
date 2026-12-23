@@ -150,7 +150,8 @@ test("整例起稿保留多类别查看，另一个会话的旧修订不能覆�
   }
   await expect(other.getByRole("alert").filter({hasText:"版本已变化"})).toBeVisible();
   await expect(button(other,"提交复核")).toBeDisabled();
-  await button(other,"放弃笔迹并刷新").click();
+  other.once("dialog",dialog=>dialog.accept());
+  await button(other,"放弃未保存内容并刷新").click();
   await expect(other.getByText("已保存 r1",{exact:true})).toBeVisible();
 });
 test("手机登录与非管理员的空收件箱",async({page:p})=>{
@@ -180,7 +181,7 @@ test("旧工作台入口、演示角色和缩略图只读当前单据，拒绝�
   await expect(p.getByRole("link",{name:"开始标注"})).toHaveCount(0);
   await button(p,"初学者").click();
   await button(p,"登录").click();
-  await expect(p.getByRole("heading",{name:"我的任务"})).toBeVisible();
+  await expect(p.getByRole("heading",{name:"我的标注"})).toBeVisible();
   await button(p,"退出登录").click();
   await assign(p);await start(p,"手动勾画");
   const paths:string[]=[];

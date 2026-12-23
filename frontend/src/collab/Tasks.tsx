@@ -1,15 +1,31 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
-import type { Assignment, Run } from "../../../contracts/collab/v1/contracts";
-import { demo, problem, stateNames } from "./client";
+import type { Assignment, Run, User } from "../../../contracts/collab/v1/contracts";
+import { demo, problem, stateNames, worklistNames } from "./client";
 import { Pending, Status, useRead, useWrite, type Workspace } from "./shared";
 import Editor from "./Editor";
 
-const titles={student:"我的任务",reviewer:"复核收件箱",doctor:"终审收件箱"};
 const empty={student:"暂无待标注病例",reviewer:"暂无待复核病例",doctor:"暂无待终审病例"};
 const mine=(a:Assignment,user:string)=>a.state!=="finalized"&&a.owner_id===user;
+const returned=(a:Assignment)=>a.state==="in_review"&&a.snapshots[a.snapshots.length-1]?.stage==="return";
+
+function taskState(a:Assignment,user:User){
+  if(!user.is_admin&&user.role==="student"&&!mine(a,user.user_id))return "已提交";
+  return returned(a)?"医生退回":stateNames[a.state];
+}
+
+function taskAction(a:Assignment,user:User,history:boolean){
+  if(user.role==="reviewer"&&a.can_edit)return returned(a)?"处理退回意见":"继续复核标注";
+  if(user.role==="doctor"&&returned(a))return "查看退回稿";
+  if(history)return "查看提交稿";
+  if(user.role==="reviewer")return "查看学生稿";
+  if(user.role==="doctor")return "查看送审稿";
+  return a.version?"继续标注":"开始标注";
+}
+
 export function Inbox({user,api,projects,datasets,refreshCatalog}:Workspace&{refreshCatalog:()=>void}){
   const result=useRead(s=>api.inbox(s),user.user_id);
+  const {inbox,records}=worklistNames(user);
   const [params,changeTab]=useSearchParams();
   const history=params.get("view")==="history";
   const setHistory=(on:boolean)=>changeTab(on?{view:"history"}:{});
@@ -26,10 +42,10 @@ export function Inbox({user,api,projects,datasets,refreshCatalog}:Workspace&{ref
     return ()=>window.removeEventListener("focus",onFocus);
   },[result.refresh,refreshCatalog]);
   return <div className="co-sheet">
-    <div className="co-heading"><div><div className="co-eyebrow">WORKLIST</div><h1>{reviewerRecords?"我的标注":titles[user.role]}</h1></div>
+    <div className="co-heading"><div><div className="co-eyebrow">WORKLIST</div><h1>{history&&records?records:inbox}</h1></div>
       <button onClick={refresh} disabled={result.loading}>刷新任务</button></div>
     <div className="co-tabs">
-      <button aria-pressed={!history} onClick={()=>setHistory(false)}>待我处理 · {active.length}</button>
+      <button aria-pressed={!history} onClick={()=>setHistory(false)}>{user.is_admin?"待我处理":{student:"待标注",reviewer:"待复核",doctor:"待终审"}[user.role]} · {active.length}</button>
       <button aria-pressed={history} onClick={()=>setHistory(true)}>{user.role==="student"?"已提交":user.role==="reviewer"?"我的标注":"历史记录"}</button>
     </div>
     {!result.data?<Pending state={result}/>:!rows.length?<section className="co-panel co-empty">
@@ -39,13 +55,17 @@ export function Inbox({user,api,projects,datasets,refreshCatalog}:Workspace&{ref
     </section>:rows.map(a=>{
       const project=projects.find(p=>p.project_id===a.project_id);
       const name=datasets.find(d=>d.task_id===a.task_id&&d.dataset_id===project?.dataset_id)?.name;
-      const label=user.role==="reviewer"&&a.can_edit?"继续复核标注":history?"查看提交稿":user.role==="reviewer"?"查看学生稿":user.role==="doctor"?"查看送审稿":a.version?"继续标注":"开始标注";
-      return <section key={a.assignment_id} className="co-panel co-row">
-        <div><span className="co-muted">{project?.name??a.project_id}　/　{name??a.task_id}</span>
-          <h2>{a.case_id}</h2><Status>{stateNames[a.state]}</Status>
-          <span className="co-muted">　{a.notes.length} 条批注{a.version?" · r"+a.version.revision:""}</span>
+      const questions=a.notes.filter(n=>n.kind==="question"&&n.author_id===a.student_id);
+      const needsRevision=user.role!=="student"&&returned(a);
+      const feedback=needsRevision?a.notes.filter(n=>n.kind==="return"&&n.author_id===a.doctor_id).slice(-1)[0]:undefined;
+      const preview=feedback??(user.role==="reviewer"?questions[0]:undefined);
+      return <section key={a.assignment_id} className={"co-panel co-row"+(needsRevision?" co-returned":"")}>
+        <div className="co-task-summary"><span className="co-muted">{project?.name??a.project_id}　/　{name??a.task_id}</span>
+          <h2>{a.case_id}</h2><Status>{taskState(a,user)}</Status>
+          <span className="co-muted">　{questions.length} 条{user.role==="student"?"疑问":"学生疑问"}{a.version?" · r"+a.version.revision:""}</span>
+          {preview&&<p className="co-task-preview">{feedback?"医生意见":"学生疑问"} · {preview.body}</p>}
         </div>
-        <Link state={{history}} className={history?"co-quiet":"co-primary"} to={"/collab/task/"+encodeURIComponent(a.assignment_id)}>{label}</Link>
+        <Link state={{history}} className={history&&!a.can_edit?"co-quiet":"co-primary"} to={"/collab/task/"+encodeURIComponent(a.assignment_id)}>{taskAction(a,user,history)}</Link>
       </section>;
     })}
   </div>;
@@ -103,7 +123,7 @@ export function Task(props:Workspace&{safeToLeave:()=>boolean}) {
   const project=projects.find(p=>p.project_id===a?.project_id);
   if(a?.version)return <div className="guided-editor imaging-page team-editor">
     <header className="editor-heading">
-      <div><span className="eyebrow">{project?.name??a.project_id} · {stateNames[a.state]}</span><h1>{a.case_id}</h1></div>
+      <div><span className="eyebrow">{project?.name??a.project_id} · {taskState(a,props.user)}</span><h1>{a.case_id}</h1></div>
       <Link className="btn" to={back} aria-label="返回任务" onClick={e=>{if(!props.safeToLeave())e.preventDefault();}}>← 返回任务</Link>
     </header>
     <Editor key={id} {...props} a={a} update={result.replace}/>
@@ -112,7 +132,7 @@ export function Task(props:Workspace&{safeToLeave:()=>boolean}) {
     <div className="co-heading">
       <div><Link to={back} aria-label="返回任务" onClick={e=>{if(!props.safeToLeave())e.preventDefault();}}>← 返回任务</Link>
         <h1>{a?.case_id??"病例标注"}</h1></div>
-      {a&&<div className="co-actions"><span>{project?.name??a.project_id}</span><Status>{stateNames[a.state]}</Status></div>}
+      {a&&<div className="co-actions"><span>{project?.name??a.project_id}</span><Status>{taskState(a,props.user)}</Status></div>}
     </div>
     {!a?<Pending state={result}/>:<Start {...props} a={a} key={id} refresh={result.refresh}/>}
   </div></div>;

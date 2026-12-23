@@ -3253,6 +3253,9 @@
             "type": "string",
             "minLength": 1
           },
+          "location": {
+            "$ref": "#/components/schemas/Region"
+          },
           "note_ids": {
             "type": "array",
             "items": {

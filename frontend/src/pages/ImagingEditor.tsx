@@ -50,10 +50,13 @@ export interface TeamSlice {
   path?:string;
   loader:typeof import("../lib/imaging").fetchFrame;
   guard:{expected_lock_version:number;expected_revision:number;label_version_id:Version};
-  editable:boolean; reviewing:boolean; vision:boolean;
+  editable:boolean; vision:boolean;
   save:(diff:Uint8Array)=>Promise<void>;
+  accept:(previewId:string,regionIds:string[],requestId:string,
+    patches:{manual_add:ReturnType<typeof patch>;manual_remove:ReturnType<typeof patch>})=>Promise<void>;
   focus?:Box;
-  question?:{box?:Box;onBox:(b:Box)=>void};
+  focusKind?:"return"|"question";
+  question?:{box?:Box;onBox:(b:Box)=>void;title?:string};
   controls:React.ReactNode;
   versions:React.ReactNode;
 }
@@ -71,10 +74,9 @@ export function EditSlice({team,frame,query,neighbor,lastSource,onNavigate,onSav
   indices,onBrowse,nativeFrames,privateCase,pending,switchingContext,allLabels,labels,requestedIndex}:EditProps) {
   const [box,setBox]=useState<Box|null>(neighbor?.box ?? frame.last_review_box ?? null);
   const infant=!!frame.infant_review;
-  const canAssist=team ? !!team.path && team.reviewing : !frame.completed;
+  const canAssist=team ? !!team.path && team.editable : !frame.completed;
   const canAsk=!team || team.vision;
   const asking=team?.question;
-  const reviewOnly=team && !team.editable && canAssist;
   const initialBoxes=useMemo(()=>draftBoxes(frame,query),[frame,query.label_value]);
   const [boxIndex,setBoxIndex]=useState(0);
   const [intent,setIntent]=useState<ReviewAction>(neighbor?.intent ?? "add");
@@ -88,6 +90,7 @@ export function EditSlice({team,frame,query,neighbor,lastSource,onNavigate,onSav
   const [brushSize,setBrushSize]=useState(5);
   const [preview,setPreview]=useState<Preview|null>(null);
   const [regions,setRegions]=useState<DecodedRegion[]>([]);
+  const selectable=useMemo(()=>regions.filter(r=>r.add.some(Boolean)||r.remove.some(Boolean)),[regions]);
   const [selected,setSelected]=useState<string[]>([]);
   const [focus,setFocus]=useState("");
   const [brush,setBrush]=useState(()=>new Uint8Array(frame.saved.length));
@@ -117,7 +120,7 @@ export function EditSlice({team,frame,query,neighbor,lastSource,onNavigate,onSav
   useEffect(()=>{
     if(!team)return;
     if(consentRequest)reveal(".imaging-consent",true);
-    else if(preview)reveal(".imaging-results",true);
+    else if(preview)reveal(selectable.length?".team-accept":".imaging-results",true);
   },[preview,consentRequest]);
   const [stale,setStale]=useState(false);
   const [scoreRetry,setScoreRetry]=useState(0);
@@ -188,10 +191,13 @@ export function EditSlice({team,frame,query,neighbor,lastSource,onNavigate,onSav
     generation.current++;setBusy("");setPreview(null);setRegions([]);setSelected([]);setFocus("");setComparison("step");setBrush(new Uint8Array(frame.saved.length));
     setEvaluation({key:""});setStale(false);setTool(nextTool);setRestore("");setPreviousStroke(null);
   }
-  function showInfantPreview(response:Preview) {
+  function showCandidates(response:Preview) {
     if(response.base_revision!==frame.revision)throw new Error("预览对应的标注已变化，请刷新后再框选。");
     const candidates=response.regions.map(r=>decodeRegion(r,frame.width,frame.height));
-    const ids=response.recommended_ids??[];
+    // Ordinary box corrections have no ranking. Preview usable changes immediately,
+    // while respecting an explicit empty recommendation or unranked infant candidates.
+    const ids=response.recommended_ids??(team&&!infant
+      ?candidates.filter(r=>r.add.some(Boolean)||r.remove.some(Boolean)).map(r=>r.region_id):[]);
     onDirect(false);setTool("box");setShowMask(true);setComparison("step");
     setPreview(response);setRegions(candidates);setSelected(ids);
     setFocus(ids[0]??(response.run_mode==="infant_local"?candidates[0]?.region_id:"")??"");setEvaluation({key:""});
@@ -213,7 +219,7 @@ export function EditSlice({team,frame,query,neighbor,lastSource,onNavigate,onSav
         : await api.post<Preview>(base+"/corrections/preview",{...query,...request,
             expected_revision:frame.revision,source_edit_id:source,mode:"local",consent_external:false});
       if(!mounted.current||id!==generation.current)return;
-      showInfantPreview(response);
+      showCandidates(response);
     } catch(e) {
       if(mounted.current&&id===generation.current){
         setError("本地候选生成失败。"+message(e));
@@ -339,7 +345,7 @@ export function EditSlice({team,frame,query,neighbor,lastSource,onNavigate,onSav
       if(answer.base_revision!==frame.revision)throw new Error("回复对应的标注修订已变化，请刷新后再问。");
       if(selecting){
         if(answer.preview?.run_mode!=="infant_vision")throw new Error("未收到有效的候选复核结果。");
-        showInfantPreview(answer.preview);
+        showCandidates(answer.preview);
         setModelAnswer({...answer,question});
         return;
       }
@@ -383,7 +389,13 @@ export function EditSlice({team,frame,query,neighbor,lastSource,onNavigate,onSav
   function saveTeam(next:boolean) {
     if(!team?.editable || !changed || stale || pending || busy)return;
     void action("team-save",async()=>{
-      await team.save(composed.mask.map((v,i)=>v===frame.saved[i]?0:v?1:2));
+      if(selection && selected.length){
+        const ids=regions.filter(r=>selected.includes(r.region_id)).map(r=>r.region_id);
+        const {preview_id,manual_add,manual_remove}=selection;
+        await team.accept(preview_id,ids,requestId(selectionKey),{manual_add,manual_remove});
+      }else{
+        await team.save(composed.mask.map((v,i)=>v===frame.saved[i]?0:v?1:2));
+      }
       if(!mounted.current)return;
       cacheBrush(new Uint8Array(0));discard();onDirty(false);
       setNotice("已保存第 "+(frame.slice_index+1)+" 片的修改。");
@@ -422,7 +434,7 @@ export function EditSlice({team,frame,query,neighbor,lastSource,onNavigate,onSav
   }
   const sourceMatches=lastSource && lastSource.index===frame.slice_index && lastSource.label===query.label_value && lastSource.plane===query.plane;
   const blocked=!!busy || !!asking || (readonly && !canAssist);
-  const canSave=!readonly && !blocked && !stale && (!!team || !!scored) && changed;
+  const canSave=!readonly && !blocked && !pending && !stale && (!!team || !!scored) && changed;
   const wholePreview=preview?.slice_context?.roi?.edit_goal==="remove_component";
   function editableNav(title:string,selector:string,shown:boolean){
     return shown&&<button type="button" onClick={()=>reveal(selector)}>{title}</button>;
@@ -461,7 +473,7 @@ export function EditSlice({team,frame,query,neighbor,lastSource,onNavigate,onSav
       {editableNav("Agent 复核","#agent-review",true)}
       {editableNav("疑问与交接",".team-handoff",true)}
     </nav>}
-    <h2>{allLabels?"全部标签":asking?"框选提问":reviewOnly?"终审复核":readonly?(team?"已提交的标注":"已完成的标注"):direct?"手动勾画":"单框纠错"}</h2>
+    <h2>{allLabels?"全部标签":asking?(asking.title??"框选提问"):readonly?(team?"已提交的标注":"已完成的标注"):direct?"手动勾画":"单框纠错"}</h2>
     <label className="imaging-transparency" title="向右拖动让切片上的标注变淡，100% 时隐藏标注">
       标注透明度
       <input type="range" min={0} max={100} step={1} value={transparency}
@@ -493,11 +505,10 @@ export function EditSlice({team,frame,query,neighbor,lastSource,onNavigate,onSav
       <section id="agent-review" className="imaging-control-section imaging-assistant-section" aria-label="助手复核">
       <h3>助手复核</h3>
       {team&&<p className="small">{labels[query.label_value]} · {planes[query.plane]}第 {frame.slice_index+1} 片<br/>
-        {direct?"选择纠错方式后在主切面拖框。":"在主切面拖框，松开后生成本地候选。"}
-        {reviewOnly?"终审仅预览，丢弃预览后可签署已保存稿。":""}</p>}
+        {direct?"选择纠错方式后在主切面拖框。":"在主切面拖框，松开后生成本地候选。"}</p>}
       {team?.focus&&!asking&&<button className="btn" disabled={blocked||dirty||stale} onClick={()=>{
         if(chooseReview())void localCandidates(team.focus!,"reshape");
-      }}>复核学生疑问框</button>}
+      }}>{team.focusKind==="return"?"复核医生意见框":"复核学生疑问框"}</button>}
       {infant && <div className="infant-guide">
         <strong>婴幼儿脑 T1{preview?.age_group?" · "+preview.age_group:""} · {labels[query.label_value]}</strong>
         <p>选一种纠错方式，在图上拖框。本机结合当前轮廓、灰度和邻片找出候选，可逐处勾选预览。</p>
@@ -570,17 +581,26 @@ export function EditSlice({team,frame,query,neighbor,lastSource,onNavigate,onSav
       <div className="imaging-actions"><button className="btn" disabled={blocked} aria-pressed={tool==="box"} onClick={chooseReview}>框选区域</button>
         <button className="btn" disabled={blocked} aria-pressed={tool==="pan"} onClick={()=>setTool("pan")}>平移</button>
         {box && <button className="btn" disabled={blocked||stale} onClick={()=>requestModelForBox(box,intent)}>{infant||team?"重新生成本地候选":"让模型重新判断此框"}</button>}</div>
-      {preview && <><ImagingEvidence preview={preview} regions={regions} selected={selected} disabled={blocked||stale}
-        onToggle={toggleCandidate} onFocus={id=>{setFocus(id);setComparison("step");}}/>
-        <div className="imaging-actions"><button className="btn" disabled={blocked||stale} onClick={()=>{setSelected([]);setFocus("");setBrush(new Uint8Array(frame.saved.length));}}>全部保持原样</button>
-          {regions.some(r=>r.status==="needs_review") && <button className="btn" disabled={blocked||stale}
-            onClick={()=>setSelected(regions.filter(r=>r.add.some(Boolean)||r.remove.some(Boolean)).map(r=>r.region_id))}>预览全部可修改区域</button>}
+      {preview && <>
+        {team&&selectable.length>0&&<div className="imaging-actions team-accept" aria-label="保存勾选区域">
+          <span className="small" role="status">{changed?"已选 "+selected.length+" 处"+(brush.some(Boolean)?"，含手绘调整":"")
+            :selected.length?"所选区域没有可保存的变化":"勾选下方区域后即可保存"}</span>
+          <button className="btn btn-primary" disabled={!canSave} onClick={()=>save(false)}>接受并保存本片修改</button>
+        </div>}
+        <ImagingEvidence preview={preview} regions={regions} selected={selected} disabled={blocked||stale}
+          onToggle={toggleCandidate} onFocus={id=>{setFocus(id);setComparison("step");}}/>
+        {team&&regions.length>0&&!selectable.length&&<p className="small">没有可保存的区域，可换框复核或手绘调整。</p>}
+        <div className="imaging-actions">{(!team||selectable.length>0||changed)&&<button className="btn" disabled={blocked||stale} onClick={()=>{setSelected([]);setFocus("");setBrush(new Uint8Array(frame.saved.length));}}>全部保持原样</button>}
+          {(team?selectable.length>1:regions.some(r=>r.status==="needs_review")) && <button className="btn" disabled={blocked||stale}
+            onClick={()=>setSelected(selectable.map(r=>r.region_id))}>预览全部可修改区域</button>}
           {!readonly&&(["brush","eraser"] as const).map(v=><button className="btn" key={v} data-action={v} aria-pressed={tool===v} disabled={blocked||stale}
             onClick={()=>{setTool(v);setComparison("step");setShowMask(true);}}>{v==="brush"?"画笔补入":"画笔擦除"}</button>)}</div>
         {!readonly && (tool==="brush" || tool==="eraser") && <label className="field">笔刷直径 · {brushSize} px<input type="range" min={1} max={30} value={brushSize} onChange={e=>setBrushSize(+e.target.value)}/></label>}
         {!team&&<SelectionScore score={scored} error={evaluation.key===selectionKey?evaluation.error ?? "":""} loading={!!selection}/>}
         {evaluation.key===selectionKey && evaluation.error && !stale && <button className="btn" onClick={()=>setScoreRetry(v=>v+1)}>重新评分</button>}
-        <div className="imaging-actions">{!readonly&&<><button className="btn btn-primary" disabled={!canSave} onClick={()=>save(false)}>接受并保存本片修改</button>
+        <div className="imaging-actions">{!readonly&&(!team||changed||selectable.length>0)&&<>
+          {!team&&<button className="btn btn-primary" disabled={!canSave} onClick={()=>save(false)}>接受并保存本片修改</button>}
+          {team&&!selectable.length&&<button className="btn btn-primary" disabled={!canSave} onClick={()=>save(false)}>保存手绘修改</button>}
           <button className="btn" disabled={!canSave||frame.slice_index>=frame.total-1} onClick={()=>save(true)}>保存并继续下一片</button></>}
           <button className="btn" disabled={blocked} onClick={()=>{discard();setNotice("已丢弃本次预览，原框已保留。");}}>丢弃预览</button></div></>}
       {sourceMatches && <div className="imaging-actions"><button className="btn" disabled={blocked||frame.slice_index===0} onClick={()=>propagate(-1)}>{infant||team?"本地复核前一片":"让模型复核前一片"}</button>

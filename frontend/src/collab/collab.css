@@ -167,6 +167,9 @@
 .co .co-tabs button {border:none;border-radius:0;background:transparent;color:var(--muted);padding:8px 4px 13px;border-bottom:3px solid transparent;}
 .co .co-tabs [aria-pressed="true"] {border-color:var(--teal);color:var(--teal)}
 .co-panel.co-row h2 {margin:6px 0 10px;overflow-wrap:anywhere;}
+.co-task-summary {flex:1 1 320px;min-width:0;overflow-wrap:anywhere;}
+.co-task-preview {margin:12px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;}
+.co-returned .co-pill {background:#f9e6da;color:#8b3e1d;}
 .co-empty {text-align:center;padding-block:72px;color:var(--muted)}
 .co-start {gap:18px;margin-top:20px}
 .co-start>div {display:flex;flex-direction:column;align-items:start;padding:24px;border:1px solid var(--line);border-radius:14px;background:#f8f5ef;}

@@ -1,0 +1,27 @@
+.team-editor .team-handoff .co-note {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.55;
+}
+.team-editor .team-handoff .co-note span { white-space: pre-wrap; }
+.team-editor .team-handoff .co-note[aria-pressed="true"] small { color: inherit; }
+.team-editor .team-earlier-returns { min-width: 0; font-size: 13px; }
+.team-editor .team-earlier-returns summary { cursor: pointer; color: var(--muted); }
+.team-editor .team-earlier-returns .co-note { margin-top: 8px; }
+.team-editor .team-review-actions .btn { flex: 1 1 auto; }
+.team-editor .team-accept {
+  justify-content: space-between;
+  margin: 12px 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--line-2);
+}
+.team-editor .team-accept .btn { flex: 1 0 auto; }
+.team-editor .team-accept .small { text-align: left; }
+.team-editor .team-handoff .co-ask textarea {
+  padding: 10px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.6;
+}

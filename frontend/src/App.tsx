@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import BranchedMenu, { type BranchedGroup } from "./components/BranchedMenu";
 import Collaboration, { Space, type Portal } from "./collab/Collaboration";
-import { roleNames } from "./collab/client";
+import { roleNames, worklistNames } from "./collab/client";
 import Admin from "./pages/Admin";
 import Annotation from "./pages/Annotation";
 import AssistantSettings from "./pages/AssistantSettings";
@@ -57,21 +57,21 @@ function WorkspaceShell(portal:Portal) {
   const library=!!integrated && user.is_admin;
   const home=user.is_admin?"/collab/dispatch":"/collab/inbox";
   const role=user.is_admin?"管理员":roleNames[user.role];
-  const group={student:"初学者工作台",reviewer:"研究生工作台",doctor:"医生工作台"}[user.role];
-  const inbox={student:"我的任务",reviewer:"复核收件箱",doctor:"终审收件箱"}[user.role];
-  const records={student:"我的标注",reviewer:"我的标注",doctor:"终审档案"}[user.role];
+  const group={student:"初学者工作台",reviewer:"高级标注者工作台",doctor:"医生工作台"}[user.role];
+  const {inbox,records:archive}=worklistNames(user);
+  const records=user.is_admin?null:archive;
   const menu=useMemo<BranchedGroup[]>(()=>[
     {label:user.is_admin?"项目管理":group,children:[
       ...(user.is_admin?[{value:"/collab/dispatch",label:"项目派单",href:"/collab/dispatch",icon:Layers01Icon}]:[]),
       {value:"/collab/inbox",label:inbox,href:"/collab/inbox",icon:PencilEdit02Icon},
-      ...(!user.is_admin?[{value:"/collab/inbox?view=history",label:records,href:"/collab/inbox?view=history",icon:Layers01Icon}]:[]),
+      ...(records?[{value:"/collab/inbox?view=history",label:records,href:"/collab/inbox?view=history",icon:Layers01Icon}]:[]),
     ]},...(library?MENU:[]),
   ],[user.is_admin,library,inbox,group,records]);
   const leave=(e:React.MouseEvent)=>{if(!safeToLeave())e.preventDefault();};
   useEffect(() => { window.scrollTo(0, 0); setDrawer(false); }, [loc.pathname]);
   useEffect(() => { setDrawer(false); }, [loc.search]);
-  const active=loc.pathname==="/collab/inbox"&&!user.is_admin&&loc.search==="?view=history"?loc.pathname+loc.search:
-    loc.pathname.startsWith("/collab/task/")?(loc.state?.history?"/collab/inbox?view=history":"/collab/inbox"):
+  const active=loc.pathname==="/collab/inbox"&&records&&new URLSearchParams(loc.search).get("view")==="history"?"/collab/inbox?view=history":
+    loc.pathname.startsWith("/collab/task/")?(records&&loc.state?.history?"/collab/inbox?view=history":"/collab/inbox"):
     loc.pathname.startsWith("/collab/")?loc.pathname:activeFor(loc.pathname,loc.search);
   if(loc.pathname==="/")return <Navigate to={home} replace/>;
 

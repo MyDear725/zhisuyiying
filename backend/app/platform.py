@@ -11,7 +11,7 @@ from pydantic import Field
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 
 from . import db, imaging_routes, imaging_workspace as ws, sample_surfaces
-from .collab import assignments, auth, imaging, projects, routes, runs, schemas
+from .collab import assignments, auth, imaging, projects, receipts, routes, runs, schemas
 from .collab.errors import CollabError, CollabRoute, not_found, require_access, fail
 
 
@@ -36,6 +36,13 @@ class VisionReview(schemas.Input):
     message: str = Field(min_length=1, max_length=240)
     previous_advice: str | None = Field(max_length=2000, default=None)
     consent_external: bool
+
+
+class AcceptPreview(schemas.RevisionWrite):
+    preview_id: schemas.Text
+    region_ids: list[schemas.Text] = Field(min_length=1)
+    manual_add: schemas.Patch | None = None
+    manual_remove: schemas.Patch | None = None
 
 
 class RestoreRevision(schemas.RevisionWrite):
@@ -124,13 +131,27 @@ def mount(app, library):
     def review_scope(conn, authorization, aid, body):
         user = auth.current_user(conn, authorization)
         a = assignments.visible_assignment(conn, aid, user)
-        require_access(bool(assignments._actions(a, user)))
+        require_access(assignments.can_edit(a, user))
         assignments.check_lock(a, body.model_dump())
         if (a["label_version_id"], a["revision"]) != (body.label_version_id, body.expected_revision):
             fail(409, "STALE_REVISION", "标注已更新，请重新读取")
         if isinstance(body, VisionReview):
             require_access(body.consent_external and projects.vision_allowed(conn, a["project_id"]))
         return a
+
+    def preview_scope(a):
+        # A handoff can change the operator without changing a single pixel.
+        return {k: a[k] for k in ("assignment_id", "owner_id", "lock_version")}
+
+    def checked_preview(conn, a, pid):
+        row = conn.execute("SELECT context,revision FROM imaging_previews WHERE id=? AND version_id=?",
+                           (pid, a["label_version_id"])).fetchone()
+        if not row:
+            fail(410, "INVALID_STATE", "预览已失效，请重新生成")
+        ctx = json.loads(row["context"])
+        if ctx.get("assignment_scope") != preview_scope(a) or row["revision"] != a["revision"]:
+            fail(409, "STALE_REVISION", "预览与当前处理阶段或修订不符，请重新生成")
+        return ctx
 
     def scoped_frame(conn, a, body):
         case, v = imaging._view(conn, team, a, body.plane, body.slice_index, body.label_value)
@@ -150,7 +171,7 @@ def mount(app, library):
         request = imaging_routes.Preview(case_id=a["case_id"], task_id=a["task_id"],
                                          **body.model_dump(exclude={"expected_lock_version"}))
         context, result = imaging_routes.suggest(request, conn, team, scoped_frame(conn, a, body))
-        return ws.remember(conn, context, result, validate=validate)
+        return ws.remember(conn, context, result, validate=validate, scope=preview_scope(a))
 
     @router.post("/assignments/{assignment_id}/ask")
     def ask(assignment_id: str, body: VisionReview, authorization: str | None = Header(None),
@@ -161,13 +182,40 @@ def mount(app, library):
             return review_scope(conn, authorization, assignment_id, body)
 
         a = validate()
+        if body.preview_id:
+            checked_preview(conn, a, body.preview_id)
         request = imaging_routes.SliceQuestion(case_id=a["case_id"], task_id=a["task_id"],
                                                **body.model_dump(exclude={"expected_lock_version"}))
         with closing(db.connect(library.db_path)) as source:
             config = resolve_config(source)
         frame = scoped_frame(conn, a, body)
         validate()
-        return imaging_routes.ask_about_frame(request, conn, frame, config=config, validate=validate)
+        return imaging_routes.ask_about_frame(request, conn, frame, config=config, validate=validate,
+                                              scope=preview_scope(a))
+
+    @router.post("/assignments/{assignment_id}/previews/accept")
+    def accept(assignment_id: str, body: AcceptPreview, authorization: str | None = Header(None),
+               conn=Depends(team_conn)):
+        user = auth.current_user(conn, authorization)
+        data = body.model_dump(exclude_none=True)
+        key = (user, "accept", assignment_id, data)
+        with ws.write(conn):
+            a = assignments.visible_assignment(conn, assignment_id, user)
+            if previous := receipts.replay(conn, *key):
+                return previous
+            assignments.prepare_edit(conn, a, user, data)
+            ctx = checked_preview(conn, a, body.preview_id)
+            imaging._view(conn, team, a, ctx["plane"], ctx["slice_index"], ctx["label_value"])
+            if len(set(body.region_ids)) != len(body.region_ids):
+                fail(422, "INVALID_REGION", "不能重复选择同一区域")
+            # Recompose from the saved preview, preserving the model plan and ROI protections.
+            edit = ws.compose(conn, data | {"accepted_region_ids": body.region_ids})
+            if not ws.save_edit(conn, edit)["edit_id"]:
+                fail(422, "INVALID_REGION", "所选区域没有可保存的修改")
+            conn.execute("UPDATE collab_assignments SET resume=? WHERE assignment_id=?",
+                         (assignments._resume(ctx), assignment_id))
+            result = assignments.view(conn, assignments.lookup(conn, assignment_id), user)
+            return receipts.save(conn, *key, result)
 
     @router.get("/assignments/{assignment_id}/history")
     def history(assignment_id: str, authorization: str | None = Header(None), conn=Depends(team_conn)):

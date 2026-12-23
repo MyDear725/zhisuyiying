@@ -155,7 +155,7 @@ def writable(row, rev):
         fail(409, "版本已更新或已完成，请刷新或派生草稿")
 
 
-def remember(conn, ctx, result, *, validate=None):
+def remember(conn, ctx, result, *, validate=None, scope=None):
     pid = uuid.uuid4().hex
     with write(conn):
         if validate is not None:
@@ -170,7 +170,7 @@ def remember(conn, ctx, result, *, validate=None):
                 pid,
                 ctx["label_version_id"],
                 ctx["expected_revision"],
-                json.dumps(ctx),
+                json.dumps(ctx if scope is None else ctx | {"assignment_scope": scope}),
                 json.dumps(result),
                 now + 3600,
             ),

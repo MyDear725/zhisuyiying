@@ -167,6 +167,7 @@ export type Transition = {
   expected_revision: number;
   action: Action;
   reason?: string;
+  location?: Region;
   note_ids?: Array<string>;
   active_seconds?: number;
 };

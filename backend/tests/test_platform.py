@@ -59,7 +59,7 @@ def test_platform_catalog_isolation_and_signed_export(settings):
         assert sent["state"] == "in_final"
         failure(client.get(endpoint + "/export", headers=doctor), 403)
         doctor_copy = ok(client.get(path, headers=doctor))
-        assert doctor_copy["allowed_actions"] == ["finalize"]
+        assert doctor_copy["allowed_actions"] == ["finalize", "return_reviewer"]
         final = ok(transition(doctor, "finalize", doctor_copy))
         assert final["state"] == "finalized" and not final["allowed_actions"]
         assert [s["stage"] for s in final["snapshots"]] == ["initial", "student", "reviewer", "doctor"]
@@ -118,12 +118,22 @@ def test_reviewer_agent_edits_signed_revisions_and_permissions(settings, monkeyp
         assert response["preview"]["regions"] and calls == ["加宽一像素"]
         assert ok(client.get(path, headers=reviewer)) == received
         before = pixels(frame(client, reviewer, path, **loc))
-        region = response["preview"]["regions"][0]
-        edit = guard(received) | loc | dict(request_id="agent", manual_add={"bbox": region["bbox"], "mask": region["add_mask"]})
-        failure(client.post(path+"/edits", headers=student, json=edit), 403)
-        updated = ok(client.post(path+"/edits", headers=reviewer, json=edit))
+        accept = endpoint + "/previews/accept"
+        def selection(job, preview, rid):
+            return guard(job) | dict(request_id=rid, preview_id=preview["preview_id"],
+                                     region_ids=[preview["regions"][0]["region_id"]])
+
+        edit = selection(received, response["preview"], "agent")
+        failure(client.post(accept, headers=student, json=edit), 403)
+        failure(client.post(accept, headers=reviewer, json=edit | {"region_ids": []}), 422)
+        failure(client.post(accept, headers=reviewer, json=edit | {"region_ids": ["missing"]}), 422)
+        failure(client.post(accept, headers=reviewer, json=edit | {"region_ids": edit["region_ids"] * 2}), 422)
+        updated = ok(client.post(accept, headers=reviewer, json=edit))
         assert updated["version"]["revision"] == 1 and updated["can_edit"]
-        assert ok(client.post(path+"/edits", headers=reviewer, json=edit)) == updated
+        assert ok(client.post(accept, headers=reviewer, json=edit)) == updated
+        failure(client.post(accept, headers=reviewer, json=edit | {"request_id": "second-use"}), 409)
+        entry = ok(client.get(endpoint+"/history", headers=reviewer))["history"][0]
+        assert entry["model_plan"] == response["edit_plan"] and entry["saved_pixels"]["added"] > 0
         assert pixels(frame(client, reviewer, path, **loc)) > before
         assert pixels(frame(client, student, path, **loc)) == before
         assert ok(client.get(path, headers=student))["version"] == signed["version"]
@@ -136,14 +146,35 @@ def test_reviewer_agent_edits_signed_revisions_and_permissions(settings, monkeyp
         restore = guard(updated) | loc | dict(request_id="restore", revision=0)
         restored = ok(client.post(endpoint+"/restore", headers=reviewer, json=restore))
         assert restored["version"]["revision"] == 2 and pixels(frame(client, reviewer, path, **loc)) == before
+        local = loc | dict(intent="add", edit_goal="widen", box=question["box"])
+        previous = ok(client.post(endpoint+"/preview", headers=reviewer, json=guard(restored) | local))
         sent = ok(client.post(path+"/transitions", headers=reviewer, json=guard(restored) |
                               dict(request_id="second",action="send_doctor")))
         assert not sent["can_edit"]
         assert [s["version"]["revision"] for s in sent["snapshots"]] == [0,0,2]
-        for actor in (reviewer, doctor):
-            failure(client.post(path+"/edits", headers=actor, json=edit | guard(sent) | {"request_id":"late"}),403)
-        ok(client.post(endpoint+"/preview", headers=doctor, json=guard(sent) | loc |
-                       dict(box=question["box"],intent="reshape")))
-        assert not ok(client.get(path, headers=doctor))["can_edit"]
+        failure(client.post(accept, headers=reviewer, json=edit | guard(sent) | {"request_id":"late"}),403)
+        # The pixel revision is identical, but the doctor's signature cannot use another operator's preview.
+        failure(client.post(accept, headers=doctor, json=selection(sent, previous, "other")), 409)
+        failure(client.post(endpoint+"/ask", headers=doctor, json=question | guard(sent) |
+                            {"preview_id": previous["preview_id"]}), 409)
+        assert len(calls) == 1
+        proposal = ok(client.post(endpoint+"/ask", headers=doctor, json=question | guard(sent)))["preview"]
+        assert ok(client.get(path, headers=doctor))["can_edit"]
+        # A new reviewer can only roll back edits within their own round.
+        failure(client.post(endpoint+"/restore", headers=doctor, json=restore | guard(sent)), 422)
+        corrected = ok(client.post(accept, headers=doctor, json=selection(sent, proposal, "agent")))
+        assert pixels(frame(client, doctor, path, **loc)) > before
+        assert pixels(frame(client, reviewer, path, **loc)) == before
+        reverted = ok(client.post(endpoint+"/restore", headers=doctor,
+                                  json=restore | guard(corrected) | {"revision": 2, "request_id": "own"}))
+        assert reverted["version"]["revision"] == 4 and pixels(frame(client, doctor, path, **loc)) == before
         ok(client.post(policy, headers=admin, json={"enabled":False}))
-        failure(client.post(endpoint+"/ask", headers=doctor, json=question | guard(sent)),403)
+        failure(client.post(endpoint+"/ask", headers=doctor, json=question | guard(reverted)),403)
+        preview = ok(client.post(endpoint+"/preview", headers=doctor, json=guard(reverted) | local))
+        selected = selection(reverted, preview, "local")
+        amended = ok(client.post(accept, headers=doctor, json=selected))
+        assert amended["version"]["revision"] == 5 and pixels(frame(client, doctor, path, **loc)) > before
+        final = ok(client.post(path+"/transitions", headers=doctor, json=guard(amended) |
+                               dict(request_id="sign-final", action="finalize")))
+        assert final["snapshots"][-1]["version"] == amended["version"]
+        failure(client.post(accept, headers=doctor, json=selected | {"request_id":"late"}),403)

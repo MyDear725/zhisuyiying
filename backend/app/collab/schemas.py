@@ -88,5 +88,6 @@ class Transition(RevisionWrite):
     action: Literal["submit", "return_student", "resubmit", "escalate", "send_doctor",
                     "return_reviewer", "finalize", "reopen"]
     reason: Text | None = None
+    location: Region | None = None
     note_ids: Annotated[list[Text], Field(min_length=1)] | None = None
     active_seconds: Index = 0

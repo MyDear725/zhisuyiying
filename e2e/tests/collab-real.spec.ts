@@ -43,13 +43,35 @@ test("真实协作服务 · 登录派单、跨账号查看同一修订、原框�
     await expect(p.getByLabel("三维显示来源")).toBeVisible();
     await expect(p.getByRole("heading",{name:"助手复核"})).toBeVisible();
   }
-  async function stroke(){
+  async function stroke(wide=false){
     await p.getByTestId("slice-canvas").scrollIntoViewIfNeeded();
     const r=(await p.getByTestId("slice-canvas").boundingBox())!;
-    await p.mouse.move(r.x+r.width*.46,r.y+r.height*.39);
+    await p.mouse.move(r.x+r.width*(wide ? .17 : .46),r.y+r.height*(wide ? .17 : .39));
     await p.mouse.down();
-    await p.mouse.move(r.x+r.width*.57,r.y+r.height*.54,{steps:8});
+    await p.mouse.move(r.x+r.width*(wide ? .83 : .57),r.y+r.height*(wide ? .83 : .54),{steps:8});
     await p.mouse.up();
+  }
+  async function acceptWiden(revision:number){
+    await button(p,"框选区域").click();
+    const local=p.waitForResponse(r=>r.url().endsWith("/preview"));
+    await stroke(true);
+    expect((await local).status()).toBe(200);
+    await p.getByLabel("用自己的话说明意图").fill("加宽");
+    const wider=p.waitForResponse(r=>r.url().endsWith("/preview"));
+    await button(p,"本地执行指令").click();
+    const preview=await (await wider).json();
+    expect(preview.regions.length).toBeGreaterThan(0);
+    const save=button(p,"接受并保存本片修改");
+    await expect(save).toBeEnabled();
+    await button(p,"全部保持原样").click();
+    await expect(save).toBeDisabled();
+    await p.getByRole("region",{name:"修改建议"}).getByRole("checkbox").first().check();
+    const saved=p.waitForResponse(r=>r.url().endsWith("/previews/accept"));
+    await save.click();
+    const answer=await saved;
+    expect(answer.request().postDataJSON().region_ids).toEqual([preview.regions[0].region_id]);
+    expect(answer.status()).toBe(200);
+    await expect(p.getByText("已保存 r"+revision,{exact:true})).toBeVisible();
   }
   try{
     await expect.poll(async()=>{
@@ -57,7 +79,7 @@ test("真实协作服务 · 登录派单、跨账号查看同一修订、原框�
       if(passwords.size!==4)return false;
       const resp=await request.get("/api/collab/v1/me");
       return resp.status()===401 && (await resp.json()).code==="UNAUTHENTICATED";
-    },{timeout:25000}).toBe(true);
+    },{timeout:65000}).toBe(true);
     expect((await request.get("/api/admin/imaging/tasks",{headers:{"X-Demo-Role":"teacher"}})).status()).toBe(401);
     await login("admin");
     await p.getByRole("link",{name:"开始标注",exact:true}).click();
@@ -87,6 +109,8 @@ test("真实协作服务 · 登录派单、跨账号查看同一修订、原框�
     await button(p,"退出登录").click();
     requests.length=0;
     await login("student");
+    await expect(p.getByRole("heading",{name:"我的标注"})).toBeVisible();
+    await expect(p.getByRole("link",{name:/项目派单|样本进度|数据集浏览/})).toHaveCount(0);
     await p.getByRole("link",{name:"开始标注"}).click();
     const surface=p.waitForResponse(r=>r.url().includes("/surface?"));
     await button(p,"手动勾画").click();
@@ -165,17 +189,45 @@ test("真实协作服务 · 登录派单、跨账号查看同一修订、原框�
     await expect(p.getByText("请确认这一处边缘",{exact:true})).toBeVisible();
     await quad();
     await expect(p.getByText("已保存 r2",{exact:true})).toBeVisible();
-    await expect(button(p,"保存本片")).toHaveCount(0);
+    await expect(button(p,"保存本片")).toBeVisible();
     const doctorPreview=p.waitForResponse(r=>r.url().endsWith("/preview"));
     await button(p,"复核学生疑问框").click();
     expect((await doctorPreview).status()).toBe(200);
     await button(p,"丢弃预览").click();
+    await button(p,"画笔").click();
+    await stroke();
+    await button(p,"保存本片").click();
+    await expect(p.getByText("已保存 r3",{exact:true})).toBeVisible();
+    await button(p,"退回修改").click();
+    await expect(button(p,"确认退回")).toBeDisabled();
+    await stroke();
+    await p.getByLabel("退回意见",{exact:true}).fill("请修正框内的边缘");
+    await button(p,"确认退回").click();
+    await expect(p.getByText("已退回给研究生",{exact:true})).toBeVisible();
+    await expect(button(p,"画笔")).toHaveCount(0);
+    await button(p,"退出登录").click();
+    await login("reviewer");
+    await p.getByRole("link",{name:"处理退回意见"}).click();
+    await expect(button(p,"定位医生意见 1")).toHaveAttribute("aria-pressed","true");
+    await expect(button(p,"复核医生意见框")).toBeVisible();
+    await expect(p.getByLabel("切片编号")).toHaveValue("8");
+    await button(p,"橡皮").click();
+    await stroke();
+    await button(p,"保存本片").click();
+    await expect(p.getByText("已保存 r4",{exact:true})).toBeVisible();
+    await button(p,"提交医生终审").click();
+    await button(p,"确认提交").click();
+    await expect(p.getByText("已提交给医生",{exact:true})).toBeVisible();
+    await button(p,"退出登录").click();
+    await login("doctor");
+    await p.getByRole("link",{name:"查看送审稿"}).click();
+    await expect(p.getByText("已保存 r4",{exact:true})).toBeVisible();
     await button(p,"确认终审通过").click();
     await button(p,"确认通过").click();
     await expect(p.getByText("终审已通过",{exact:true})).toBeVisible();
     const downloaded=p.waitForEvent("download");
     await button(p,"导出终审标注").click();
-    expect((await downloaded).suggestedFilename()).toMatch(/^approved-.*-r2\.zip$/);
+    expect((await downloaded).suggestedFilename()).toMatch(/^approved-.*-r4\.zip$/);
     await p.getByRole("link",{name:"返回任务"}).click();
     await expect(p.getByText("暂无待终审病例")).toBeVisible();
     await button(p,"历史记录").click();
@@ -215,8 +267,27 @@ test("真实协作服务 · 登录派单、跨账号查看同一修订、原框�
     await button(p,"取消发送").click();
     const mask=Buffer.from((await (await auto).json()).mask,"base64");
     expect(mask.includes(1)&&mask.includes(0)).toBe(true);
+    // A full-coverage draft has editable boundary candidates in both review stages.
+    await button(p,"提交复核").click();
+    await button(p,"确认提交").click();
+    await expect(p.getByText("已提交给研究生",{exact:true})).toBeVisible();
+    await button(p,"退出登录").click();
+    await login("reviewer");
+    await p.getByRole("link",{name:"继续复核标注"}).click();
+    await acceptWiden(1);
+    await button(p,"提交医生终审").click();
+    await button(p,"确认提交").click();
+    await expect(p.getByText("已提交给医生",{exact:true})).toBeVisible();
+    await button(p,"退出登录").click();
+    await login("doctor");
+    await p.getByRole("link",{name:"查看送审稿"}).click();
+    await acceptWiden(2);
+    await button(p,"确认终审通过").click();
+    await button(p,"确认通过").click();
+    await expect(p.getByText("终审已通过",{exact:true})).toBeVisible();
+    await expect(button(p,"画笔")).toHaveCount(0);
     expect(requests.some(path=>path.includes("/runs/"))).toBe(true);
-    expect(requests.every(path=>/^\/api\/platform\/v1\/projects\/\w+\/vision$/.test(path)||path.startsWith("/api/collab/v1/")||/^\/api\/platform\/v1\/assignments\/\w+\/(surface|preview|history|export)$/.test(path))).toBe(true);
+    expect(requests.every(path=>/^\/api\/platform\/v1\/projects\/\w+\/vision$/.test(path)||path.startsWith("/api/collab/v1/")||/^\/api\/platform\/v1\/assignments\/\w+\/(surface|preview|previews\/accept|history|export)$/.test(path))).toBe(true);
   }finally{
     lines.close();
     if(server.exitCode===null){const stopped=once(server,"exit");server.kill();await stopped;}

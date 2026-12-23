@@ -358,7 +358,7 @@ def suggest(body: Preview, conn, settings, frame):
     return body.model_dump(), proposed
 
 
-def ask_about_frame(body, conn, frame, *, config=None, validate=None):
+def ask_about_frame(body, conn, frame, *, config=None, validate=None, scope=None):
     """Use the same visual review and pixel plan for personal and scoped assignment frames."""
     def check_current():
         if validate is not None:
@@ -400,7 +400,7 @@ def ask_about_frame(body, conn, frame, *, config=None, validate=None):
         result = infant.rank(prior, body.message, ctx, im, mask, neighbors, config or resolve_config(conn))
         check_current()
         reviewed = ctx | {"consent_external": True, "candidate_review": result["execution"]}
-        result["preview"] = ws.remember(conn, reviewed, result["preview"], validate=check_current)
+        result["preview"] = ws.remember(conn, reviewed, result["preview"], validate=check_current, scope=scope)
         return result | {"base_revision": v["revision"]}
     result = ask_about_slice(body.message, context, im, mask, body.box, neighbors, regions,
                              config=config or resolve_config(conn), previous_advice=body.previous_advice)
@@ -422,7 +422,7 @@ def ask_about_frame(body, conn, frame, *, config=None, validate=None):
             result["execution"] = {"status":"blocked", "reason":str(exc)}
         else:
             execution_context["model_execution"] = proposed["execution"]
-            result["preview"] = ws.remember(conn, execution_context, proposed, validate=check_current)
+            result["preview"] = ws.remember(conn, execution_context, proposed, validate=check_current, scope=scope)
             result["execution"] = proposed["execution"] | {"reason":proposed["reason"]}
     return result | {"base_revision":v["revision"]}
 

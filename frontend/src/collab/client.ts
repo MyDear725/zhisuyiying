@@ -8,6 +8,13 @@ export const demo = import.meta.env.DEV && import.meta.env.MODE === "collab-mock
 export const localFixture = import.meta.env.DEV && import.meta.env.MODE === "collab-fixture";
 const root = "/api/collab/v1";
 export const roleNames = { student: "初学者", reviewer: "研究生", doctor: "终审医生" };
+export function worklistNames(user:User) {
+  switch(user.role){
+    case "student": return {inbox:user.is_admin?"我的任务":"我的标注",records:null};
+    case "reviewer": return {inbox:"复核收件箱",records:"我的标注"};
+    case "doctor": return {inbox:"终审收件箱",records:"终审档案"};
+  }
+}
 export const stateNames = { assigned: "待标注", annotating: "标注中", in_review: "待研究生复核",
   revision_requested: "待返修", in_final: "待医生终审", finalized: "已终审" };
 

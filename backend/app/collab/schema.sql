@@ -58,6 +58,13 @@ CREATE TABLE IF NOT EXISTS collab_snapshots (
     FOREIGN KEY(label_version_id,revision) REFERENCES imaging_history(version_id,revision)
 );
 CREATE INDEX IF NOT EXISTS collab_snapshots_by_assignment ON collab_snapshots(assignment_id);
+-- A second review can have the same revision. Bind draft notes to the handoff
+-- that opened the round, and expose only those actually attached to a return.
+CREATE TABLE IF NOT EXISTS collab_return_notes (
+    note_id TEXT PRIMARY KEY REFERENCES collab_notes(note_id),
+    reviewer_snapshot_id TEXT NOT NULL REFERENCES collab_snapshots(snapshot_id),
+    return_snapshot_id TEXT REFERENCES collab_snapshots(snapshot_id)
+);
 CREATE TABLE IF NOT EXISTS collab_receipts (
     user_id TEXT NOT NULL REFERENCES collab_users(user_id), request_id TEXT NOT NULL,
     signature TEXT NOT NULL, result TEXT NOT NULL, created_at TEXT NOT NULL,

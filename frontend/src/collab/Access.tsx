@@ -10,9 +10,9 @@ import dunes from "./scenery/dunes.webp";
 
 const identities = [
   {id:"admin", title:"管理员", image:peak, detail:"创建项目，分配任务"},
-  {id:"student", title:roleNames.student, image:shore, detail:"勾画影像，标记疑问"},
-  {id:"reviewer", title:roleNames.reviewer, image:forest, detail:"查阅学生标注与疑问"},
-  {id:"doctor", title:roleNames.doctor, image:dunes, detail:"查看待终审病例"},
+  {id:"student", title:roleNames.student, image:shore, detail:"勾画标注，框选提问"},
+  {id:"reviewer", title:roleNames.reviewer, image:forest, detail:"高级标注者 · 复核与精修"},
+  {id:"doctor", title:roleNames.doctor, image:dunes, detail:"修订终审，或退回修改"},
 ] as const;
 type Identity = typeof identities[number];
 type AccessProps = {renew?:Session; onLogin:(s:Session & {integrated?:boolean})=>void};
